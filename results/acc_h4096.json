@@ -1,0 +1,18 @@
+[
+ {
+  "arch": "dense",
+  "lr": 0.0003,
+  "seed": 1,
+  "steps": 960,
+  "acc": 0.043,
+  "union": 1.0
+ },
+ {
+  "arch": "dense",
+  "lr": 0.0005,
+  "seed": 1,
+  "steps": 960,
+  "acc": 0.043,
+  "union": 1.0
+ }
+]

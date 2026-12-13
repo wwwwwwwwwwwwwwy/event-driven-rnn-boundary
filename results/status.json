@@ -1,0 +1,10 @@
+{
+ "done_this_session": 10,
+ "elapsed_h": 0.06,
+ "avg_job_s": 25.3,
+ "eta_h": 26.8,
+ "remaining": 3814,
+ "last": "mqar4|event@0.002|H256|lr0.001|s0",
+ "acc": 0.0469,
+ "ms": 30.571
+}

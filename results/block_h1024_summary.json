@@ -1,0 +1,143 @@
+{
+ "runs": [
+  {
+   "arch": "dense",
+   "lr": 0.0001,
+   "seed": 0,
+   "acc": 0.316,
+   "ms": 64.12,
+   "union": 1.0
+  },
+  {
+   "arch": "block@8",
+   "lr": 0.0001,
+   "seed": 0,
+   "acc": 0.328,
+   "ms": 58.71,
+   "union": 0.25
+  },
+  {
+   "arch": "dense",
+   "lr": 0.0001,
+   "seed": 1,
+   "acc": 0.312,
+   "ms": 63.39,
+   "union": 1.0
+  },
+  {
+   "arch": "block@8",
+   "lr": 0.0001,
+   "seed": 1,
+   "acc": 0.332,
+   "ms": 60.57,
+   "union": 0.25
+  },
+  {
+   "arch": "dense",
+   "lr": 0.0001,
+   "seed": 2,
+   "acc": 0.312,
+   "ms": 63.61,
+   "union": 1.0
+  },
+  {
+   "arch": "block@8",
+   "lr": 0.0001,
+   "seed": 2,
+   "acc": 0.289,
+   "ms": 60.16,
+   "union": 0.25
+  },
+  {
+   "arch": "dense",
+   "lr": 0.0001,
+   "seed": 3,
+   "acc": 0.301,
+   "ms": 62.63,
+   "union": 1.0
+  },
+  {
+   "arch": "block@8",
+   "lr": 0.0001,
+   "seed": 3,
+   "acc": 0.344,
+   "ms": 59.86,
+   "union": 0.25
+  },
+  {
+   "arch": "dense",
+   "lr": 0.0001,
+   "seed": 4,
+   "acc": 0.32,
+   "ms": 64.63,
+   "union": 1.0
+  },
+  {
+   "arch": "block@8",
+   "lr": 0.0001,
+   "seed": 4,
+   "acc": 0.348,
+   "ms": 55.31,
+   "union": 0.25
+  },
+  {
+   "arch": "dense",
+   "lr": 0.0001,
+   "seed": 5,
+   "acc": 0.305,
+   "ms": 63.22,
+   "union": 1.0
+  },
+  {
+   "arch": "block@8",
+   "lr": 0.0001,
+   "seed": 5,
+   "acc": 0.316,
+   "ms": 60.22,
+   "union": 0.25
+  },
+  {
+   "arch": "dense",
+   "lr": 0.0001,
+   "seed": 6,
+   "acc": 0.316,
+   "ms": 63.62,
+   "union": 1.0
+  },
+  {
+   "arch": "block@8",
+   "lr": 0.0001,
+   "seed": 6,
+   "acc": 0.309,
+   "ms": 59.76,
+   "union": 0.25
+  },
+  {
+   "arch": "dense",
+   "lr": 0.0001,
+   "seed": 7,
+   "acc": 0.312,
+   "ms": 60.87,
+   "union": 1.0
+  },
+  {
+   "arch": "block@8",
+   "lr": 0.0001,
+   "seed": 7,
+   "acc": 0.348,
+   "ms": 58.22,
+   "union": 0.25
+  }
+ ],
+ "paired": {
+  "n": 8,
+  "dense_mean": 0.3118,
+  "block_mean": 0.3267,
+  "diff": -0.015,
+  "ci95": [
+   -0.0286,
+   -0.0005
+  ],
+  "ci_crosses_0": false
+ }
+}

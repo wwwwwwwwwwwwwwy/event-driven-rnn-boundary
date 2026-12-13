@@ -1,0 +1,1573 @@
+{
+ "meta": {
+  "role": "verifier",
+  "task": "t4",
+  "threads": 2,
+  "trained": false,
+  "doc_sha256_16": "39020519e11b3211",
+  "doc_bytes": 14345,
+  "targets": [
+   "t1 models3",
+   "t2 kernel_bench",
+   "t3 ANALYSIS.md",
+   "BRAINALG_RESULTS.md §0-§10",
+   "verify_doc.py"
+  ],
+  "n_items": 98,
+  "n_fail": 18,
+  "torch": "2.15.0+cpu"
+ },
+ "verdict": "needs_revision",
+ "sections": {
+  "S0": [
+   {
+    "item": "dense acc",
+    "doc_value": "0.312 ± 0.007",
+    "computed": "0.3122 ± 0.0071",
+    "consistent": true,
+    "note": "ddof=1"
+   },
+   {
+    "item": "event acc",
+    "doc_value": "0.296 ± 0.009",
+    "computed": "0.2962 ± 0.0087",
+    "consistent": true
+   },
+   {
+    "item": "配对 Δacc",
+    "doc_value": "-0.0160",
+    "computed": "-0.0160",
+    "consistent": true,
+    "note": "逐seed(E-D): -0.015 -0.023 -0.003 -0.012 -0.027 ; 全同号=True"
+   },
+   {
+    "item": "dense ms(旧,已撤回)",
+    "doc_value": "52.0 ± 0.8",
+    "computed": "52.048 ± 0.820",
+    "consistent": true,
+    "note": "h1024_5seed.json 仍是受污染计时"
+   },
+   {
+    "item": "ABBA dense ms",
+    "doc_value": "62.41 ± 2.32",
+    "computed": "62.409 ± 2.324",
+    "consistent": true,
+    "note": "n=8"
+   },
+   {
+    "item": "ABBA event ms",
+    "doc_value": "77.12 ± 8.05",
+    "computed": "77.121 ± 8.046",
+    "consistent": true
+   },
+   {
+    "item": "比值 0.816",
+    "doc_value": "0.816",
+    "computed": "0.8157 (per-block 均值) / 0.8092 (均值之比)",
+    "consistent": true,
+    "note": "doc 用 per-block 均值"
+   },
+   {
+    "item": "ratio 95% CI",
+    "doc_value": "[0.767, 0.862]",
+    "computed": "bootstrap [0.7670, 0.8618]",
+    "consistent": true,
+    "note": "bootstrap percentile 可复现；不含 1"
+   },
+   {
+    "item": "52.47/66.60 膨胀 27%",
+    "doc_value": "52.47 & 66.60, 27%",
+    "computed": "52.47 & 66.60, 26.93%",
+    "consistent": true,
+    "note": "同配置 dense/seed0"
+   },
+   {
+    "item": "line 6『数字全部来自 results/*.json』",
+    "doc_value": "全部来自 json",
+    "computed": "900步/参数/§7引用 均不在 json",
+    "consistent": false,
+    "note": "900步=_h1024_5s.py:5；参数=models2/3；§7=PRIOR_ART"
+   }
+  ],
+  "S7": [
+   {
+    "item": "精度差 0.3–2.7 pp",
+    "doc_value": "0.3–2.7 pp",
+    "computed": "0.3–2.7 pp",
+    "consistent": true
+   },
+   {
+    "item": "陈旧断言 line 182",
+    "doc_value": "收益只在 H≥1024 出现",
+    "computed": "文档中仍存在=True",
+    "consistent": false,
+    "note": "与 §0(0.816 更慢)/§4(交叉点不成立) 直接矛盾"
+   },
+   {
+    "item": "陈旧断言 line 184",
+    "doc_value": "墙钟只快 1.115×",
+    "computed": "文档中仍存在=True",
+    "consistent": false,
+    "note": "与 §0(0.816 更慢)/§4(交叉点不成立) 直接矛盾"
+   },
+   {
+    "item": "陈旧断言 line 188",
+    "doc_value": "并给出交叉点（H 在 512 与 1024 之间）",
+    "computed": "文档中仍存在=True",
+    "consistent": false,
+    "note": "与 §0(0.816 更慢)/§4(交叉点不成立) 直接矛盾"
+   }
+  ],
+  "S0b": [
+   {
+    "item": "dense acc (n=8)",
+    "doc_value": "0.312",
+    "computed": "0.3118 ± 0.0062",
+    "consistent": true,
+    "note": "从 runs 重算，与 paired.dense_mean 一致"
+   },
+   {
+    "item": "block@8 acc (n=8)",
+    "doc_value": "0.327",
+    "computed": "0.3267 ± 0.0210",
+    "consistent": true,
+    "note": "从 runs 重算"
+   },
+   {
+    "item": "配对 Δacc (dense-block)",
+    "doc_value": "-0.0150",
+    "computed": "-0.0150 (sd 0.0219)",
+    "consistent": true,
+    "note": "逐 seed: -0.012 -0.020 +0.023 -0.043 -0.028 -0.011 +0.007 -0.036"
+   },
+   {
+    "item": "Δacc bootstrap CI",
+    "doc_value": "[-0.0286, -0.0005]",
+    "computed": "[-0.0286, -0.0005]",
+    "consistent": true,
+    "note": "10000 次, seed=0, percentile"
+   },
+   {
+    "item": "Δacc t 检验 (df=7)",
+    "doc_value": "文档称『显著更高』",
+    "computed": "t=-1.93, 95%CI [-0.0333, +0.0033] 含 0",
+    "consistent": false,
+    "note": "bootstrap 与 t 区间结论相反；8 个种子里 2 个反向(seed [2, 6])"
+   },
+   {
+    "item": "dense ms (ABBA)",
+    "doc_value": "66.13 ± 5.88",
+    "computed": "66.134 ± 5.875",
+    "consistent": true,
+    "note": "n=8"
+   },
+   {
+    "item": "block@8 ms (ABBA)",
+    "doc_value": "61.02 ± 6.23",
+    "computed": "61.024 ± 6.226",
+    "consistent": true
+   },
+   {
+    "item": "dense/block8 比值",
+    "doc_value": "1.088",
+    "computed": "1.0882 (per-block 均值) / 1.0837 (均值之比)",
+    "consistent": true,
+    "note": "doc 用 per-block 均值"
+   },
+   {
+    "item": "比值 bootstrap CI",
+    "doc_value": "[1.032, 1.153]",
+    "computed": "[1.0316, 1.1527]",
+    "consistent": true,
+    "note": "10000 次 seed=0"
+   },
+   {
+    "item": "比值 t-CI (df=7)",
+    "doc_value": "[1.032, 1.153]",
+    "computed": "[1.0107, 1.1656]",
+    "consistent": true,
+    "note": "t-CI 下界也 >1，墙钟结论对方法稳健"
+   },
+   {
+    "item": "block@32 比值 + CI 跨 1",
+    "doc_value": "1.070 [0.995, 1.153] 跨 1",
+    "computed": "1.0697 [0.9953, 1.1527] 跨1=True",
+    "consistent": true
+   },
+   {
+    "item": "两条腿点估计都占优",
+    "doc_value": "帕累托改进",
+    "computed": "acc Δ 与 墙钟 比 的点估计都指向 block 更好",
+    "consistent": true,
+    "note": "点估计成立；但『精度显著更高』这一半在 t 检验下不成立"
+   },
+   {
+    "item": "三条限制是否充分",
+    "doc_value": "并集25% / 收益9% / 来自O(BH)非MAC",
+    "computed": "三条都真实，但缺 4 条边界",
+    "consistent": false,
+    "note": "缺: (1)acc 显著性只在 bootstrap 下成立(t 含 0, 2/8 seed 反向); (2)精度增益与『稀疏』混淆——block 门控本身是架构改动，无『同门控不稀疏』对照，归因不成立; (3)单任务/单宽度/900步/eval n=256; (4)25% 并集不在本文主打的 f≤0.5% 区间，§0b 不能支撑标题"
+   },
+   {
+    "item": "§0 与 §0b 的 dense 绝对 ms",
+    "doc_value": "62.41 (§0) / 66.13 (§0b)",
+    "computed": "同配置两次 ABBA 差 6.0%；比值法仍可比",
+    "consistent": true,
+    "note": "绝对 ms 跨会话漂 6%，doc 只在 §0 说『独占 CPU』，未提示两次不可混用"
+   },
+   {
+    "item": "两臂 lr 是否各自校准",
+    "doc_value": "§0 声称『各自最优 lr』",
+    "computed": "summary 里 lr 集合=[0.0001]",
+    "consistent": false,
+    "note": "§0b 两臂都固定 1e-4，没有 block 的 lr 扫描产物；若 block 在别的 lr 更好/更差，Δacc 会变"
+   },
+   {
+    "item": "summary.runs 的 ms 不能当 ABBA 用",
+    "doc_value": "66.13/61.02 (ABBA)",
+    "computed": "runs 自身 ms: dense 63.26 / block 59.10 → 比 1.070",
+    "consistent": true,
+    "note": "doc 正确地用了 timing_abba_block.json 而非训练侧 ms；若误用会得 1.070"
+   }
+  ],
+  "S2": [
+   {
+    "item": "控制器表 4 个 p",
+    "doc_value": "1.96/1.98/2.08/2.28%",
+    "computed": "1.96%/1.98%/2.08%/2.28%",
+    "consistent": true,
+    "note": "=union_measured eventf；按 f_target 升序: 0.001/0.002/0.005/0.01"
+   },
+   {
+    "item": "控制器表 4 个并集",
+    "doc_value": "24.1/24.3/25.1/26.3%",
+    "computed": "24.1%/24.3%/25.1%/26.3%",
+    "consistent": true
+   },
+   {
+    "item": "B_eff 表 7 点 U",
+    "doc_value": "2.5/4.9/9.1/19.0/32.2/49.4/76.9%",
+    "computed": "2.5%/4.9%/9.1%/19.0%/32.2%/49.4%/76.9%",
+    "consistent": true
+   },
+   {
+    "item": "B_eff 表 7 点 B_eff",
+    "doc_value": "51.0/49.2/47.4/41.9/38.6/33.7/28.6",
+    "computed": "51.03/49.20/47.35/41.94/38.57/33.73/28.55",
+    "consistent": true
+   },
+   {
+    "item": "B_eff 表 7 点 iid",
+    "doc_value": "3.2/6.3/12.1/27.5/47.5/72.6/96.2",
+    "computed": "3.15/6.26/12.14/27.54/47.51/72.55/96.25",
+    "consistent": true,
+    "note": "72.6 是 72.55 的向上舍入(0.05pp)"
+   },
+   {
+    "item": "拟合 14.57/-11.57/R²0.980",
+    "doc_value": "14.57/-11.57/0.980",
+    "computed": "14.567/-11.566/0.9803",
+    "consistent": true
+   },
+   {
+    "item": "旧首表已删除",
+    "doc_value": "77.5/22.5/10.5 不应再出现",
+    "computed": "出现=False",
+    "consistent": true,
+    "note": "captain 已删重复表"
+   }
+  ],
+  "S3": [
+   {
+    "item": "H=128 5% 加速",
+    "doc_value": "1.25×",
+    "computed": "1.248×",
+    "consistent": true
+   },
+   {
+    "item": "H=128 10% 加速",
+    "doc_value": "1.00×",
+    "computed": "1.000×",
+    "consistent": true
+   },
+   {
+    "item": "H=256 5% 加速",
+    "doc_value": "1.69×",
+    "computed": "1.688×",
+    "consistent": true
+   },
+   {
+    "item": "H=256 10% 加速",
+    "doc_value": "1.77×",
+    "computed": "1.767×",
+    "consistent": true
+   },
+   {
+    "item": "H=512 5% 加速",
+    "doc_value": "3.52×",
+    "computed": "3.525×",
+    "consistent": true
+   },
+   {
+    "item": "H=512 10% 加速",
+    "doc_value": "3.54×",
+    "computed": "3.544×",
+    "consistent": true
+   },
+   {
+    "item": "H=1024 5% 加速",
+    "doc_value": "6.48×",
+    "computed": "6.483×",
+    "consistent": true
+   },
+   {
+    "item": "H=1024 10% 加速",
+    "doc_value": "4.86×",
+    "computed": "4.858×",
+    "consistent": true
+   },
+   {
+    "item": "scatter 0/32 最好 0.74",
+    "doc_value": "0/32, 0.74×",
+    "computed": "0/32, 0.743×",
+    "consistent": true
+   }
+  ],
+  "S4": [
+   {
+    "item": "H=512 dense/event/比",
+    "doc_value": "26.18 / 34.99 / 0.748×",
+    "computed": "26.18 / 34.99 / 0.7482×",
+    "consistent": true
+   },
+   {
+    "item": "H=1024 比 0.816",
+    "doc_value": "0.816×",
+    "computed": "0.8157× (per-block)",
+    "consistent": true
+   }
+  ],
+  "S4b": [
+   {
+    "item": "坍缩 1.4% iid 6.2% acc 0.121 14 单元",
+    "doc_value": "1.4/6.2/0.121/14",
+    "computed": "1.36%/6.26%/0.121/13.9",
+    "consistent": true
+   },
+   {
+    "item": "宽度表 H=512 4.85% / H=1024 1.36%",
+    "doc_value": "4.85 / 1.36, 偏离 -22%/-78%",
+    "computed": "4.85 / 1.36, -22%/-78%",
+    "consistent": true
+   }
+  ],
+  "S5": [
+   {
+    "item": "v1 3 个 f_target 4~5%",
+    "doc_value": "4~5%",
+    "computed": "5.05%/4.30%/5.02%/7.56%",
+    "consistent": true,
+    "note": "第 4 个配置 @0.01 = 7.56%，doc 未提"
+   },
+   {
+    "item": "v2 2/15",
+    "doc_value": "2/15",
+    "computed": "pareto_h1024.json 2 行",
+    "consistent": true,
+    "note": "已修(原 1/15)"
+   },
+   {
+    "item": "11 配置→4 配置",
+    "doc_value": "4 个配置 1.96~2.28%",
+    "computed": "ctl n=4, ?",
+    "consistent": true,
+    "note": "已修"
+   }
+  ],
+  "S6": [
+   {
+    "item": "H=256 参数",
+    "doc_value": "90624",
+    "computed": "dense=90624 | event=90624 | eventf@0.002=90624 | eventx@0.002=90624 | hybrid=90624 | block@8f0.25=90624",
+    "consistent": true,
+    "note": "纯模型(不含独立读出层), n_in=97"
+   },
+   {
+    "item": "H=512 参数",
+    "doc_value": "312320",
+    "computed": "dense=312320 | event=312320 | eventf@0.002=312320 | eventx@0.002=312320 | hybrid=312320 | block@8f0.25=312320",
+    "consistent": true,
+    "note": "纯模型(不含独立读出层), n_in=97"
+   },
+   {
+    "item": "H=1024 参数",
+    "doc_value": "1148928",
+    "computed": "dense=1148928 | event=1148928 | eventf@0.002=1148928 | eventx@0.002=1148928 | hybrid=1148928 | block@8f0.25=1148928",
+    "consistent": true,
+    "note": "纯模型(不含独立读出层), n_in=97"
+   }
+  ],
+  "S9": [
+   {
+    "item": "Beff/并集 47.4→9.13%",
+    "doc_value": "47.4 / 9.13%",
+    "computed": "47.35 / 9.13%",
+    "consistent": true
+   },
+   {
+    "item": "55→10.53% / +15.3%",
+    "doc_value": "10.53 / +15.3%",
+    "computed": "10.53% / +15.3%",
+    "consistent": true,
+    "note": "与 p=0.00202 复算差 0.01pp"
+   },
+   {
+    "item": "60→11.43% / +25.1%",
+    "doc_value": "11.43 / +25.1%",
+    "computed": "11.43% / +25.1%",
+    "consistent": true
+   },
+   {
+    "item": "64→12.14% / +33.0%",
+    "doc_value": "12.14 / +33.0%",
+    "computed": "12.14% / +32.9%",
+    "consistent": true,
+    "note": "decision_nocollapse.U_beff64=0.1214 ✓"
+   }
+  ],
+  "S9b": [
+   {
+    "item": "前向小计 14.63",
+    "doc_value": "14.63",
+    "computed": "14.6300 (4 项×11 时间步)",
+    "consistent": true
+   },
+   {
+    "item": "反向+autograd 62.49",
+    "doc_value": "62.49",
+    "computed": "62.49 (=77.12-14.63，残差)",
+    "consistent": true,
+    "note": "是残差不是独立测量"
+   },
+   {
+    "item": "天花板 70.88 / 0.880",
+    "doc_value": "70.88 / 0.880",
+    "computed": "70.88 / 0.8805",
+    "consistent": true
+   },
+   {
+    "item": "表头单位",
+    "doc_value": "分量行标 ms/step",
+    "computed": "分量实为『每时间步』(_prof3.py:12-27 后×11)",
+    "consistent": true,
+    "note": "数值自洽；但表头把每时间步的 0.63/0.23/0.26/0.21 标成 ms/step，读者会误读"
+   }
+  ],
+  "S1": [
+   {
+    "item": "『代价是 10 个 run』",
+    "doc_value": "10 个 run",
+    "computed": "无任何产物可回溯",
+    "consistent": false
+   },
+   {
+    "item": "『f=0.2% 时只剩 1 个』",
+    "doc_value": "1 个",
+    "computed": "0.002×1024≈2.05 个，无产物",
+    "consistent": false
+   }
+  ],
+  "AUDIT": [
+   {
+    "item": "verify_doc 项数",
+    "doc_value": "captain 自称 56 项",
+    "computed": "49 check 源码行 + 7 布尔项；实跑项数见下",
+    "consistent": true,
+    "note": "captain 消息里写 56，实跑已 62（脚本在长）；以实跑为准"
+   },
+   {
+    "item": "自反检查(恒真项)",
+    "doc_value": "0",
+    "computed": "5 项: §6 循环内 3 项(hv in doc) + §9b 2 项(自己比自己)",
+    "consistent": false,
+    "note": "这些项无论数据如何都 PASS；§6 是纯字符串存在性检查，未接 models2"
+   },
+   {
+    "item": "§0b 精度是否从逐 seed 重算",
+    "doc_value": "应可独立验证",
+    "computed": "读取 summary['runs']=False（只用 paired 的存储字段）",
+    "consistent": false,
+    "note": "若 paired 的 diff/CI 算错，verify_doc 发现不了"
+   },
+   {
+    "item": "§0b 墙钟是否从逐块重算",
+    "doc_value": "应可独立验证",
+    "computed": "读取 block8['ms']=False（只用 ratio_vs_dense 的 3 个存储数）",
+    "consistent": false,
+    "note": "ratio 与 CI 不由 8 块数据复算"
+   },
+   {
+    "item": "§5 断言值是否仍在文档",
+    "doc_value": "文档现为 1.96~2.28%",
+    "computed": "仍断言 2.0(±0.15)=True",
+    "consistent": false,
+    "note": "check 的目标值 2.0 已不写在文档里，属陈旧断言（数值本身仍能过）"
+   },
+   {
+    "item": "§4b/§2 是否按 H 取对源",
+    "doc_value": "§4b→pareto_h1024(H=1024)；§2→union_measured(H=512)",
+    "computed": "含 pareto_h1024=True，含『不能混用』注释=True",
+    "consistent": true,
+    "note": "captain 上次踩过的坑，已修对"
+   },
+   {
+    "item": "verify_doc 实跑项数",
+    "doc_value": "56 项 0 不符",
+    "computed": "62 passed / 0 failed, exit=0",
+    "consistent": true,
+    "note": "实跑而非读源码计数"
+   },
+   {
+    "item": "覆盖缺口",
+    "doc_value": "应覆盖全部表格",
+    "computed": "verify_doc 未涉及: §2 控制器表逐点/§4b 宽度表/§9 中间两行/§7 三条陈旧断言/§1 两处",
+    "consistent": false,
+    "note": "本次 9 条 needs_revision 里 5 条 verify_doc 抓不到（自洽≠正确）"
+   }
+  ],
+  "t1": [
+   {
+    "item": "五臂参数相等(含读出)",
+    "doc_value": "94736",
+    "computed": "dense=94736 event@0.002=94736 hybrid@0.002=94736 block@8f0.25=94736 block@32f0.0625=94736",
+    "consistent": true,
+    "note": "n_in=97"
+   },
+   {
+    "item": "交接单分解式 65536+6656+4112",
+    "doc_value": "= 94736",
+    "computed": "= 76304 (差 18432)",
+    "consistent": false,
+    "note": "W_in 实为 25088；6656 对应 models3.__main__ 的 n_in=25"
+   },
+   {
+    "item": "20 步 forward 形状",
+    "doc_value": "(64,256)",
+    "computed": "(64, 256)",
+    "consistent": true
+   },
+   {
+    "item": "block 结构并集",
+    "doc_value": "0.25 / 0.0625",
+    "computed": "0.2500 / 0.0625",
+    "consistent": true
+   },
+   {
+    "item": "放电率 pair",
+    "doc_value": "0.00202 / 0.00203",
+    "computed": "0.00203 / 0.00201",
+    "consistent": true
+   },
+   {
+    "item": "acc dense",
+    "doc_value": "0.293",
+    "computed": "0.2930",
+    "consistent": true
+   },
+   {
+    "item": "acc event@0.002",
+    "doc_value": "0.168",
+    "computed": "0.1680",
+    "consistent": true
+   },
+   {
+    "item": "acc hybrid@0.002",
+    "doc_value": "0.258",
+    "computed": "0.2578",
+    "consistent": true
+   }
+  ],
+  "t2": [
+   {
+    "item": "表行数",
+    "doc_value": "117/54/27",
+    "computed": "117/54/27",
+    "consistent": true
+   },
+   {
+    "item": "nominal(eager) union-both",
+    "doc_value": "2.38~18.02",
+    "computed": "2.38~18.02",
+    "consistent": true
+   },
+   {
+    "item": "nominal(eager) union-gather",
+    "doc_value": "1.48~6.60",
+    "computed": "1.48~6.60",
+    "consistent": true
+   },
+   {
+    "item": "nominal(eager) col-mma",
+    "doc_value": "1.05~5.18",
+    "computed": "1.05~5.18",
+    "consistent": true
+   },
+   {
+    "item": "nominal >1.05× 格数",
+    "doc_value": "42",
+    "computed": "42/117",
+    "consistent": true
+   },
+   {
+    "item": "自跑 H=512 U=0.05",
+    "doc_value": "gather 6.51/both 13.92",
+    "computed": "gather 4.73/both 20.21",
+    "consistent": true,
+    "note": "判据: 同向且 2.2 倍内"
+   },
+   {
+    "item": "自跑 H=1024 U=0.05",
+    "doc_value": "gather 6.60/both 18.02",
+    "computed": "gather 9.59/both 49.54",
+    "consistent": false,
+    "note": "判据: 同向且 2.2 倍内"
+   },
+   {
+    "item": "自跑 H=256 U=0.10",
+    "doc_value": "gather 2.14/both 4.21",
+    "computed": "gather 3.56/both 6.39",
+    "consistent": true,
+    "note": "判据: 同向且 2.2 倍内"
+   }
+  ],
+  "t3": [
+   {
+    "item": "并集表 35 格 U=1-(1-f)^B",
+    "doc_value": "35 格",
+    "computed": "偏差>0.01pp 的 0 格",
+    "consistent": true,
+    "note": "[]"
+   },
+   {
+    "item": "反解表 20 格",
+    "doc_value": "20 格",
+    "computed": "不符 0 格",
+    "consistent": true,
+    "note": "[]"
+   },
+   {
+    "item": "§2.1 实测并集 (按 f 分组, n=2 lr)",
+    "doc_value": "9.18/23.05/33.79/48.05/78.32",
+    "computed": "9.18/23.05/33.79/48.05/78.32",
+    "consistent": true,
+    "note": "sweep 分组逻辑: 按 arch 解析 f，对 2 个 lr 取均值"
+   },
+   {
+    "item": "B_eff 拟合 8.32/-16.20/0.808",
+    "doc_value": "8.32/-16.20/0.808",
+    "computed": "8.33/-16.20/0.808",
+    "consistent": true
+   },
+   {
+    "item": "§7 S=1.115±0.019",
+    "doc_value": "1.115±0.019",
+    "computed": "1.1150±0.0189",
+    "consistent": true
+   },
+   {
+    "item": "§7 ΔA=-1.6pp t=-3.8",
+    "doc_value": "-0.0160/t=-3.8",
+    "computed": "-0.0160/t=-3.79",
+    "consistent": true
+   },
+   {
+    "item": "§6/§7 旁证 8 个数可回溯",
+    "doc_value": "全部有出处",
+    "computed": "命中: {} ; 未命中: ['4.72', '14.75', '12.58', '7.81', '1.131', '0.787', '0.747', '0.499']",
+    "consistent": false,
+    "note": "来自已被覆盖的 models3_smoke.json 23:35 快照"
+   },
+   {
+    "item": "§7 旁证 vs 当前产物",
+    "doc_value": "1.131/0.787/0.747/0.499",
+    "computed": "1.465/0.943/0.658/0.506",
+    "consistent": false,
+    "note": "当前文件 ts=23:40:27"
+   }
+  ]
+ },
+ "items": [
+  {
+   "section": "S0",
+   "item": "dense acc",
+   "doc_value": "0.312 ± 0.007",
+   "computed": "0.3122 ± 0.0071",
+   "consistent": true,
+   "note": "ddof=1"
+  },
+  {
+   "section": "S0",
+   "item": "event acc",
+   "doc_value": "0.296 ± 0.009",
+   "computed": "0.2962 ± 0.0087",
+   "consistent": true
+  },
+  {
+   "section": "S0",
+   "item": "配对 Δacc",
+   "doc_value": "-0.0160",
+   "computed": "-0.0160",
+   "consistent": true,
+   "note": "逐seed(E-D): -0.015 -0.023 -0.003 -0.012 -0.027 ; 全同号=True"
+  },
+  {
+   "section": "S0",
+   "item": "dense ms(旧,已撤回)",
+   "doc_value": "52.0 ± 0.8",
+   "computed": "52.048 ± 0.820",
+   "consistent": true,
+   "note": "h1024_5seed.json 仍是受污染计时"
+  },
+  {
+   "section": "S0",
+   "item": "ABBA dense ms",
+   "doc_value": "62.41 ± 2.32",
+   "computed": "62.409 ± 2.324",
+   "consistent": true,
+   "note": "n=8"
+  },
+  {
+   "section": "S0",
+   "item": "ABBA event ms",
+   "doc_value": "77.12 ± 8.05",
+   "computed": "77.121 ± 8.046",
+   "consistent": true
+  },
+  {
+   "section": "S0",
+   "item": "比值 0.816",
+   "doc_value": "0.816",
+   "computed": "0.8157 (per-block 均值) / 0.8092 (均值之比)",
+   "consistent": true,
+   "note": "doc 用 per-block 均值"
+  },
+  {
+   "section": "S0",
+   "item": "ratio 95% CI",
+   "doc_value": "[0.767, 0.862]",
+   "computed": "bootstrap [0.7670, 0.8618]",
+   "consistent": true,
+   "note": "bootstrap percentile 可复现；不含 1"
+  },
+  {
+   "section": "S0",
+   "item": "52.47/66.60 膨胀 27%",
+   "doc_value": "52.47 & 66.60, 27%",
+   "computed": "52.47 & 66.60, 26.93%",
+   "consistent": true,
+   "note": "同配置 dense/seed0"
+  },
+  {
+   "section": "S0",
+   "item": "line 6『数字全部来自 results/*.json』",
+   "doc_value": "全部来自 json",
+   "computed": "900步/参数/§7引用 均不在 json",
+   "consistent": false,
+   "note": "900步=_h1024_5s.py:5；参数=models2/3；§7=PRIOR_ART"
+  },
+  {
+   "section": "S7",
+   "item": "精度差 0.3–2.7 pp",
+   "doc_value": "0.3–2.7 pp",
+   "computed": "0.3–2.7 pp",
+   "consistent": true
+  },
+  {
+   "section": "S7",
+   "item": "陈旧断言 line 182",
+   "doc_value": "收益只在 H≥1024 出现",
+   "computed": "文档中仍存在=True",
+   "consistent": false,
+   "note": "与 §0(0.816 更慢)/§4(交叉点不成立) 直接矛盾"
+  },
+  {
+   "section": "S7",
+   "item": "陈旧断言 line 184",
+   "doc_value": "墙钟只快 1.115×",
+   "computed": "文档中仍存在=True",
+   "consistent": false,
+   "note": "与 §0(0.816 更慢)/§4(交叉点不成立) 直接矛盾"
+  },
+  {
+   "section": "S7",
+   "item": "陈旧断言 line 188",
+   "doc_value": "并给出交叉点（H 在 512 与 1024 之间）",
+   "computed": "文档中仍存在=True",
+   "consistent": false,
+   "note": "与 §0(0.816 更慢)/§4(交叉点不成立) 直接矛盾"
+  },
+  {
+   "section": "S0b",
+   "item": "dense acc (n=8)",
+   "doc_value": "0.312",
+   "computed": "0.3118 ± 0.0062",
+   "consistent": true,
+   "note": "从 runs 重算，与 paired.dense_mean 一致"
+  },
+  {
+   "section": "S0b",
+   "item": "block@8 acc (n=8)",
+   "doc_value": "0.327",
+   "computed": "0.3267 ± 0.0210",
+   "consistent": true,
+   "note": "从 runs 重算"
+  },
+  {
+   "section": "S0b",
+   "item": "配对 Δacc (dense-block)",
+   "doc_value": "-0.0150",
+   "computed": "-0.0150 (sd 0.0219)",
+   "consistent": true,
+   "note": "逐 seed: -0.012 -0.020 +0.023 -0.043 -0.028 -0.011 +0.007 -0.036"
+  },
+  {
+   "section": "S0b",
+   "item": "Δacc bootstrap CI",
+   "doc_value": "[-0.0286, -0.0005]",
+   "computed": "[-0.0286, -0.0005]",
+   "consistent": true,
+   "note": "10000 次, seed=0, percentile"
+  },
+  {
+   "section": "S0b",
+   "item": "Δacc t 检验 (df=7)",
+   "doc_value": "文档称『显著更高』",
+   "computed": "t=-1.93, 95%CI [-0.0333, +0.0033] 含 0",
+   "consistent": false,
+   "note": "bootstrap 与 t 区间结论相反；8 个种子里 2 个反向(seed [2, 6])"
+  },
+  {
+   "section": "S0b",
+   "item": "dense ms (ABBA)",
+   "doc_value": "66.13 ± 5.88",
+   "computed": "66.134 ± 5.875",
+   "consistent": true,
+   "note": "n=8"
+  },
+  {
+   "section": "S0b",
+   "item": "block@8 ms (ABBA)",
+   "doc_value": "61.02 ± 6.23",
+   "computed": "61.024 ± 6.226",
+   "consistent": true
+  },
+  {
+   "section": "S0b",
+   "item": "dense/block8 比值",
+   "doc_value": "1.088",
+   "computed": "1.0882 (per-block 均值) / 1.0837 (均值之比)",
+   "consistent": true,
+   "note": "doc 用 per-block 均值"
+  },
+  {
+   "section": "S0b",
+   "item": "比值 bootstrap CI",
+   "doc_value": "[1.032, 1.153]",
+   "computed": "[1.0316, 1.1527]",
+   "consistent": true,
+   "note": "10000 次 seed=0"
+  },
+  {
+   "section": "S0b",
+   "item": "比值 t-CI (df=7)",
+   "doc_value": "[1.032, 1.153]",
+   "computed": "[1.0107, 1.1656]",
+   "consistent": true,
+   "note": "t-CI 下界也 >1，墙钟结论对方法稳健"
+  },
+  {
+   "section": "S0b",
+   "item": "block@32 比值 + CI 跨 1",
+   "doc_value": "1.070 [0.995, 1.153] 跨 1",
+   "computed": "1.0697 [0.9953, 1.1527] 跨1=True",
+   "consistent": true
+  },
+  {
+   "section": "S0b",
+   "item": "两条腿点估计都占优",
+   "doc_value": "帕累托改进",
+   "computed": "acc Δ 与 墙钟 比 的点估计都指向 block 更好",
+   "consistent": true,
+   "note": "点估计成立；但『精度显著更高』这一半在 t 检验下不成立"
+  },
+  {
+   "section": "S0b",
+   "item": "三条限制是否充分",
+   "doc_value": "并集25% / 收益9% / 来自O(BH)非MAC",
+   "computed": "三条都真实，但缺 4 条边界",
+   "consistent": false,
+   "note": "缺: (1)acc 显著性只在 bootstrap 下成立(t 含 0, 2/8 seed 反向); (2)精度增益与『稀疏』混淆——block 门控本身是架构改动，无『同门控不稀疏』对照，归因不成立; (3)单任务/单宽度/900步/eval n=256; (4)25% 并集不在本文主打的 f≤0.5% 区间，§0b 不能支撑标题"
+  },
+  {
+   "section": "S0b",
+   "item": "§0 与 §0b 的 dense 绝对 ms",
+   "doc_value": "62.41 (§0) / 66.13 (§0b)",
+   "computed": "同配置两次 ABBA 差 6.0%；比值法仍可比",
+   "consistent": true,
+   "note": "绝对 ms 跨会话漂 6%，doc 只在 §0 说『独占 CPU』，未提示两次不可混用"
+  },
+  {
+   "section": "S0b",
+   "item": "两臂 lr 是否各自校准",
+   "doc_value": "§0 声称『各自最优 lr』",
+   "computed": "summary 里 lr 集合=[0.0001]",
+   "consistent": false,
+   "note": "§0b 两臂都固定 1e-4，没有 block 的 lr 扫描产物；若 block 在别的 lr 更好/更差，Δacc 会变"
+  },
+  {
+   "section": "S0b",
+   "item": "summary.runs 的 ms 不能当 ABBA 用",
+   "doc_value": "66.13/61.02 (ABBA)",
+   "computed": "runs 自身 ms: dense 63.26 / block 59.10 → 比 1.070",
+   "consistent": true,
+   "note": "doc 正确地用了 timing_abba_block.json 而非训练侧 ms；若误用会得 1.070"
+  },
+  {
+   "section": "S2",
+   "item": "控制器表 4 个 p",
+   "doc_value": "1.96/1.98/2.08/2.28%",
+   "computed": "1.96%/1.98%/2.08%/2.28%",
+   "consistent": true,
+   "note": "=union_measured eventf；按 f_target 升序: 0.001/0.002/0.005/0.01"
+  },
+  {
+   "section": "S2",
+   "item": "控制器表 4 个并集",
+   "doc_value": "24.1/24.3/25.1/26.3%",
+   "computed": "24.1%/24.3%/25.1%/26.3%",
+   "consistent": true
+  },
+  {
+   "section": "S2",
+   "item": "B_eff 表 7 点 U",
+   "doc_value": "2.5/4.9/9.1/19.0/32.2/49.4/76.9%",
+   "computed": "2.5%/4.9%/9.1%/19.0%/32.2%/49.4%/76.9%",
+   "consistent": true
+  },
+  {
+   "section": "S2",
+   "item": "B_eff 表 7 点 B_eff",
+   "doc_value": "51.0/49.2/47.4/41.9/38.6/33.7/28.6",
+   "computed": "51.03/49.20/47.35/41.94/38.57/33.73/28.55",
+   "consistent": true
+  },
+  {
+   "section": "S2",
+   "item": "B_eff 表 7 点 iid",
+   "doc_value": "3.2/6.3/12.1/27.5/47.5/72.6/96.2",
+   "computed": "3.15/6.26/12.14/27.54/47.51/72.55/96.25",
+   "consistent": true,
+   "note": "72.6 是 72.55 的向上舍入(0.05pp)"
+  },
+  {
+   "section": "S2",
+   "item": "拟合 14.57/-11.57/R²0.980",
+   "doc_value": "14.57/-11.57/0.980",
+   "computed": "14.567/-11.566/0.9803",
+   "consistent": true
+  },
+  {
+   "section": "S2",
+   "item": "旧首表已删除",
+   "doc_value": "77.5/22.5/10.5 不应再出现",
+   "computed": "出现=False",
+   "consistent": true,
+   "note": "captain 已删重复表"
+  },
+  {
+   "section": "S3",
+   "item": "H=128 5% 加速",
+   "doc_value": "1.25×",
+   "computed": "1.248×",
+   "consistent": true
+  },
+  {
+   "section": "S3",
+   "item": "H=128 10% 加速",
+   "doc_value": "1.00×",
+   "computed": "1.000×",
+   "consistent": true
+  },
+  {
+   "section": "S3",
+   "item": "H=256 5% 加速",
+   "doc_value": "1.69×",
+   "computed": "1.688×",
+   "consistent": true
+  },
+  {
+   "section": "S3",
+   "item": "H=256 10% 加速",
+   "doc_value": "1.77×",
+   "computed": "1.767×",
+   "consistent": true
+  },
+  {
+   "section": "S3",
+   "item": "H=512 5% 加速",
+   "doc_value": "3.52×",
+   "computed": "3.525×",
+   "consistent": true
+  },
+  {
+   "section": "S3",
+   "item": "H=512 10% 加速",
+   "doc_value": "3.54×",
+   "computed": "3.544×",
+   "consistent": true
+  },
+  {
+   "section": "S3",
+   "item": "H=1024 5% 加速",
+   "doc_value": "6.48×",
+   "computed": "6.483×",
+   "consistent": true
+  },
+  {
+   "section": "S3",
+   "item": "H=1024 10% 加速",
+   "doc_value": "4.86×",
+   "computed": "4.858×",
+   "consistent": true
+  },
+  {
+   "section": "S3",
+   "item": "scatter 0/32 最好 0.74",
+   "doc_value": "0/32, 0.74×",
+   "computed": "0/32, 0.743×",
+   "consistent": true
+  },
+  {
+   "section": "S4",
+   "item": "H=512 dense/event/比",
+   "doc_value": "26.18 / 34.99 / 0.748×",
+   "computed": "26.18 / 34.99 / 0.7482×",
+   "consistent": true
+  },
+  {
+   "section": "S4",
+   "item": "H=1024 比 0.816",
+   "doc_value": "0.816×",
+   "computed": "0.8157× (per-block)",
+   "consistent": true
+  },
+  {
+   "section": "S4b",
+   "item": "坍缩 1.4% iid 6.2% acc 0.121 14 单元",
+   "doc_value": "1.4/6.2/0.121/14",
+   "computed": "1.36%/6.26%/0.121/13.9",
+   "consistent": true
+  },
+  {
+   "section": "S4b",
+   "item": "宽度表 H=512 4.85% / H=1024 1.36%",
+   "doc_value": "4.85 / 1.36, 偏离 -22%/-78%",
+   "computed": "4.85 / 1.36, -22%/-78%",
+   "consistent": true
+  },
+  {
+   "section": "S5",
+   "item": "v1 3 个 f_target 4~5%",
+   "doc_value": "4~5%",
+   "computed": "5.05%/4.30%/5.02%/7.56%",
+   "consistent": true,
+   "note": "第 4 个配置 @0.01 = 7.56%，doc 未提"
+  },
+  {
+   "section": "S5",
+   "item": "v2 2/15",
+   "doc_value": "2/15",
+   "computed": "pareto_h1024.json 2 行",
+   "consistent": true,
+   "note": "已修(原 1/15)"
+  },
+  {
+   "section": "S5",
+   "item": "11 配置→4 配置",
+   "doc_value": "4 个配置 1.96~2.28%",
+   "computed": "ctl n=4, ?",
+   "consistent": true,
+   "note": "已修"
+  },
+  {
+   "section": "S6",
+   "item": "H=256 参数",
+   "doc_value": "90624",
+   "computed": "dense=90624 | event=90624 | eventf@0.002=90624 | eventx@0.002=90624 | hybrid=90624 | block@8f0.25=90624",
+   "consistent": true,
+   "note": "纯模型(不含独立读出层), n_in=97"
+  },
+  {
+   "section": "S6",
+   "item": "H=512 参数",
+   "doc_value": "312320",
+   "computed": "dense=312320 | event=312320 | eventf@0.002=312320 | eventx@0.002=312320 | hybrid=312320 | block@8f0.25=312320",
+   "consistent": true,
+   "note": "纯模型(不含独立读出层), n_in=97"
+  },
+  {
+   "section": "S6",
+   "item": "H=1024 参数",
+   "doc_value": "1148928",
+   "computed": "dense=1148928 | event=1148928 | eventf@0.002=1148928 | eventx@0.002=1148928 | hybrid=1148928 | block@8f0.25=1148928",
+   "consistent": true,
+   "note": "纯模型(不含独立读出层), n_in=97"
+  },
+  {
+   "section": "S9",
+   "item": "Beff/并集 47.4→9.13%",
+   "doc_value": "47.4 / 9.13%",
+   "computed": "47.35 / 9.13%",
+   "consistent": true
+  },
+  {
+   "section": "S9",
+   "item": "55→10.53% / +15.3%",
+   "doc_value": "10.53 / +15.3%",
+   "computed": "10.53% / +15.3%",
+   "consistent": true,
+   "note": "与 p=0.00202 复算差 0.01pp"
+  },
+  {
+   "section": "S9",
+   "item": "60→11.43% / +25.1%",
+   "doc_value": "11.43 / +25.1%",
+   "computed": "11.43% / +25.1%",
+   "consistent": true
+  },
+  {
+   "section": "S9",
+   "item": "64→12.14% / +33.0%",
+   "doc_value": "12.14 / +33.0%",
+   "computed": "12.14% / +32.9%",
+   "consistent": true,
+   "note": "decision_nocollapse.U_beff64=0.1214 ✓"
+  },
+  {
+   "section": "S9b",
+   "item": "前向小计 14.63",
+   "doc_value": "14.63",
+   "computed": "14.6300 (4 项×11 时间步)",
+   "consistent": true
+  },
+  {
+   "section": "S9b",
+   "item": "反向+autograd 62.49",
+   "doc_value": "62.49",
+   "computed": "62.49 (=77.12-14.63，残差)",
+   "consistent": true,
+   "note": "是残差不是独立测量"
+  },
+  {
+   "section": "S9b",
+   "item": "天花板 70.88 / 0.880",
+   "doc_value": "70.88 / 0.880",
+   "computed": "70.88 / 0.8805",
+   "consistent": true
+  },
+  {
+   "section": "S9b",
+   "item": "表头单位",
+   "doc_value": "分量行标 ms/step",
+   "computed": "分量实为『每时间步』(_prof3.py:12-27 后×11)",
+   "consistent": true,
+   "note": "数值自洽；但表头把每时间步的 0.63/0.23/0.26/0.21 标成 ms/step，读者会误读"
+  },
+  {
+   "section": "S1",
+   "item": "『代价是 10 个 run』",
+   "doc_value": "10 个 run",
+   "computed": "无任何产物可回溯",
+   "consistent": false
+  },
+  {
+   "section": "S1",
+   "item": "『f=0.2% 时只剩 1 个』",
+   "doc_value": "1 个",
+   "computed": "0.002×1024≈2.05 个，无产物",
+   "consistent": false
+  },
+  {
+   "section": "AUDIT",
+   "item": "verify_doc 项数",
+   "doc_value": "captain 自称 56 项",
+   "computed": "49 check 源码行 + 7 布尔项；实跑项数见下",
+   "consistent": true,
+   "note": "captain 消息里写 56，实跑已 62（脚本在长）；以实跑为准"
+  },
+  {
+   "section": "AUDIT",
+   "item": "自反检查(恒真项)",
+   "doc_value": "0",
+   "computed": "5 项: §6 循环内 3 项(hv in doc) + §9b 2 项(自己比自己)",
+   "consistent": false,
+   "note": "这些项无论数据如何都 PASS；§6 是纯字符串存在性检查，未接 models2"
+  },
+  {
+   "section": "AUDIT",
+   "item": "§0b 精度是否从逐 seed 重算",
+   "doc_value": "应可独立验证",
+   "computed": "读取 summary['runs']=False（只用 paired 的存储字段）",
+   "consistent": false,
+   "note": "若 paired 的 diff/CI 算错，verify_doc 发现不了"
+  },
+  {
+   "section": "AUDIT",
+   "item": "§0b 墙钟是否从逐块重算",
+   "doc_value": "应可独立验证",
+   "computed": "读取 block8['ms']=False（只用 ratio_vs_dense 的 3 个存储数）",
+   "consistent": false,
+   "note": "ratio 与 CI 不由 8 块数据复算"
+  },
+  {
+   "section": "AUDIT",
+   "item": "§5 断言值是否仍在文档",
+   "doc_value": "文档现为 1.96~2.28%",
+   "computed": "仍断言 2.0(±0.15)=True",
+   "consistent": false,
+   "note": "check 的目标值 2.0 已不写在文档里，属陈旧断言（数值本身仍能过）"
+  },
+  {
+   "section": "AUDIT",
+   "item": "§4b/§2 是否按 H 取对源",
+   "doc_value": "§4b→pareto_h1024(H=1024)；§2→union_measured(H=512)",
+   "computed": "含 pareto_h1024=True，含『不能混用』注释=True",
+   "consistent": true,
+   "note": "captain 上次踩过的坑，已修对"
+  },
+  {
+   "section": "AUDIT",
+   "item": "verify_doc 实跑项数",
+   "doc_value": "56 项 0 不符",
+   "computed": "62 passed / 0 failed, exit=0",
+   "consistent": true,
+   "note": "实跑而非读源码计数"
+  },
+  {
+   "section": "AUDIT",
+   "item": "覆盖缺口",
+   "doc_value": "应覆盖全部表格",
+   "computed": "verify_doc 未涉及: §2 控制器表逐点/§4b 宽度表/§9 中间两行/§7 三条陈旧断言/§1 两处",
+   "consistent": false,
+   "note": "本次 9 条 needs_revision 里 5 条 verify_doc 抓不到（自洽≠正确）"
+  },
+  {
+   "section": "t1",
+   "item": "五臂参数相等(含读出)",
+   "doc_value": "94736",
+   "computed": "dense=94736 event@0.002=94736 hybrid@0.002=94736 block@8f0.25=94736 block@32f0.0625=94736",
+   "consistent": true,
+   "note": "n_in=97"
+  },
+  {
+   "section": "t1",
+   "item": "交接单分解式 65536+6656+4112",
+   "doc_value": "= 94736",
+   "computed": "= 76304 (差 18432)",
+   "consistent": false,
+   "note": "W_in 实为 25088；6656 对应 models3.__main__ 的 n_in=25"
+  },
+  {
+   "section": "t1",
+   "item": "20 步 forward 形状",
+   "doc_value": "(64,256)",
+   "computed": "(64, 256)",
+   "consistent": true
+  },
+  {
+   "section": "t1",
+   "item": "block 结构并集",
+   "doc_value": "0.25 / 0.0625",
+   "computed": "0.2500 / 0.0625",
+   "consistent": true
+  },
+  {
+   "section": "t1",
+   "item": "放电率 pair",
+   "doc_value": "0.00202 / 0.00203",
+   "computed": "0.00203 / 0.00201",
+   "consistent": true
+  },
+  {
+   "section": "t1",
+   "item": "acc dense",
+   "doc_value": "0.293",
+   "computed": "0.2930",
+   "consistent": true
+  },
+  {
+   "section": "t1",
+   "item": "acc event@0.002",
+   "doc_value": "0.168",
+   "computed": "0.1680",
+   "consistent": true
+  },
+  {
+   "section": "t1",
+   "item": "acc hybrid@0.002",
+   "doc_value": "0.258",
+   "computed": "0.2578",
+   "consistent": true
+  },
+  {
+   "section": "t2",
+   "item": "表行数",
+   "doc_value": "117/54/27",
+   "computed": "117/54/27",
+   "consistent": true
+  },
+  {
+   "section": "t2",
+   "item": "nominal(eager) union-both",
+   "doc_value": "2.38~18.02",
+   "computed": "2.38~18.02",
+   "consistent": true
+  },
+  {
+   "section": "t2",
+   "item": "nominal(eager) union-gather",
+   "doc_value": "1.48~6.60",
+   "computed": "1.48~6.60",
+   "consistent": true
+  },
+  {
+   "section": "t2",
+   "item": "nominal(eager) col-mma",
+   "doc_value": "1.05~5.18",
+   "computed": "1.05~5.18",
+   "consistent": true
+  },
+  {
+   "section": "t2",
+   "item": "nominal >1.05× 格数",
+   "doc_value": "42",
+   "computed": "42/117",
+   "consistent": true
+  },
+  {
+   "section": "t2",
+   "item": "自跑 H=512 U=0.05",
+   "doc_value": "gather 6.51/both 13.92",
+   "computed": "gather 4.73/both 20.21",
+   "consistent": true,
+   "note": "判据: 同向且 2.2 倍内"
+  },
+  {
+   "section": "t2",
+   "item": "自跑 H=1024 U=0.05",
+   "doc_value": "gather 6.60/both 18.02",
+   "computed": "gather 9.59/both 49.54",
+   "consistent": false,
+   "note": "判据: 同向且 2.2 倍内"
+  },
+  {
+   "section": "t2",
+   "item": "自跑 H=256 U=0.10",
+   "doc_value": "gather 2.14/both 4.21",
+   "computed": "gather 3.56/both 6.39",
+   "consistent": true,
+   "note": "判据: 同向且 2.2 倍内"
+  },
+  {
+   "section": "t3",
+   "item": "并集表 35 格 U=1-(1-f)^B",
+   "doc_value": "35 格",
+   "computed": "偏差>0.01pp 的 0 格",
+   "consistent": true,
+   "note": "[]"
+  },
+  {
+   "section": "t3",
+   "item": "反解表 20 格",
+   "doc_value": "20 格",
+   "computed": "不符 0 格",
+   "consistent": true,
+   "note": "[]"
+  },
+  {
+   "section": "t3",
+   "item": "§2.1 实测并集 (按 f 分组, n=2 lr)",
+   "doc_value": "9.18/23.05/33.79/48.05/78.32",
+   "computed": "9.18/23.05/33.79/48.05/78.32",
+   "consistent": true,
+   "note": "sweep 分组逻辑: 按 arch 解析 f，对 2 个 lr 取均值"
+  },
+  {
+   "section": "t3",
+   "item": "B_eff 拟合 8.32/-16.20/0.808",
+   "doc_value": "8.32/-16.20/0.808",
+   "computed": "8.33/-16.20/0.808",
+   "consistent": true
+  },
+  {
+   "section": "t3",
+   "item": "§7 S=1.115±0.019",
+   "doc_value": "1.115±0.019",
+   "computed": "1.1150±0.0189",
+   "consistent": true
+  },
+  {
+   "section": "t3",
+   "item": "§7 ΔA=-1.6pp t=-3.8",
+   "doc_value": "-0.0160/t=-3.8",
+   "computed": "-0.0160/t=-3.79",
+   "consistent": true
+  },
+  {
+   "section": "t3",
+   "item": "§6/§7 旁证 8 个数可回溯",
+   "doc_value": "全部有出处",
+   "computed": "命中: {} ; 未命中: ['4.72', '14.75', '12.58', '7.81', '1.131', '0.787', '0.747', '0.499']",
+   "consistent": false,
+   "note": "来自已被覆盖的 models3_smoke.json 23:35 快照"
+  },
+  {
+   "section": "t3",
+   "item": "§7 旁证 vs 当前产物",
+   "doc_value": "1.131/0.787/0.747/0.499",
+   "computed": "1.465/0.943/0.658/0.506",
+   "consistent": false,
+   "note": "当前文件 ts=23:40:27"
+  }
+ ],
+ "needs_revision": [
+  {
+   "line": "182",
+   "where": "BRAINALG_RESULTS.md §7",
+   "issue": "「收益只在 H≥1024 出现」与 §0/§4 的结论直接矛盾（§0: 1024 上 0.816 更慢；§4: 交叉点假设不成立）",
+   "fix": "改为与 §0/§4 一致的口径，或删除该行"
+  },
+  {
+   "line": "184",
+   "where": "BRAINALG_RESULTS.md §7",
+   "issue": "「墙钟只快 1.115×」与 §0/§4 的结论直接矛盾（§0: 1024 上 0.816 更慢；§4: 交叉点假设不成立）",
+   "fix": "改为与 §0/§4 一致的口径，或删除该行"
+  },
+  {
+   "line": "188",
+   "where": "BRAINALG_RESULTS.md §7",
+   "issue": "「并给出交叉点（H 在 512 与 1024 之间）」与 §0/§4 的结论直接矛盾（§0: 1024 上 0.816 更慢；§4: 交叉点假设不成立）",
+   "fix": "改为与 §0/§4 一致的口径，或删除该行"
+  },
+  {
+   "line": 6,
+   "where": "BRAINALG_RESULTS.md §0",
+   "issue": "「数字全部来自 results/*.json」不成立（900 步来自脚本、参数来自 models2/3、§7 来自 PRIOR_ART）",
+   "fix": "改为「实测数字来自 results/*.json」"
+  },
+  {
+   "line": 60,
+   "where": "BRAINALG_RESULTS.md §1",
+   "issue": "「代价是 10 个 run」无产物支撑",
+   "fix": "删掉或改『若干次 run』"
+  },
+  {
+   "line": 68,
+   "where": "BRAINALG_RESULTS.md §1",
+   "issue": "「f=0.2% 时只剩 1 个」与 0.002×1024≈2 不符且无产物",
+   "fix": "给复算或改『约 2 个』"
+  },
+  {
+   "line": null,
+   "where": "t1 交接单",
+   "issue": "94736 的分解式加出来是 76304（W_in 写 6656，实为 25088）",
+   "fix": "改为 65536+25088+4112"
+  },
+  {
+   "line": null,
+   "where": "t2 交接单",
+   "issue": "range 声称是 nominal 表的 eager 子集，未写明 compile=False",
+   "fix": "补口径，否则与含 compile 的 0.80~18.02 混淆"
+  },
+  {
+   "line": null,
+   "where": "ANALYSIS.md §6(292-309)/§7(356-367)",
+   "issue": "4.72/14.75/12.58/7.81/1.131/0.787/0.747 在任何 results/* 里都不存在；当前 models3_smoke.json 给 1.465/0.943/0.658",
+   "fix": "标注为已覆盖快照并重跑，或改用当前产物"
+  }
+ ],
+ "t1_probe": {
+  "dense": {
+   "union_frac": 1.0,
+   "pair_rate": 1.0
+  },
+  "event@0.002": {
+   "union_frac": 0.0898,
+   "pair_rate": 0.00203
+  },
+  "hybrid@0.002": {
+   "union_frac": 0.0391,
+   "pair_rate": 0.00201
+  },
+  "block@8f0.25": {
+   "union_frac": 0.25,
+   "pair_rate": 0.25,
+   "G": 8,
+   "K_blocks": 2
+  },
+  "block@32f0.0625": {
+   "union_frac": 0.0625,
+   "pair_rate": 0.0625,
+   "G": 32,
+   "K_blocks": 2
+  }
+ },
+ "t2_rerun": {
+  "H512_U0.05": {
+   "mine": {
+    "gather": 4.73059054167691,
+    "both": 20.21394150737001
+   },
+   "stored": {
+    "dense": 1.0,
+    "union-gather": 6.509,
+    "union-both": 13.92,
+    "col-mma": 5.177,
+    "scatter": 0.228,
+    "block-gather": 0.042,
+    "block-cols": 0.029
+   }
+  },
+  "H1024_U0.05": {
+   "mine": {
+    "gather": 9.590644878241896,
+    "both": 49.5404955572979
+   },
+   "stored": {
+    "dense": 1.0,
+    "union-gather": 6.602,
+    "union-both": 18.023,
+    "col-mma": 3.929,
+    "scatter": 0.096,
+    "block-gather": 0.053,
+    "block-cols": 0.021
+   }
+  },
+  "H256_U0.1": {
+   "mine": {
+    "gather": 3.559910064177361,
+    "both": 6.394304412600801
+   },
+   "stored": {
+    "dense": 1.0,
+    "union-gather": 2.136,
+    "union-both": 4.215,
+    "col-mma": 1.881,
+    "scatter": 0.149,
+    "block-gather": 0.02,
+    "block-cols": 0.015
+   }
+  }
+ },
+ "skipped": []
+}

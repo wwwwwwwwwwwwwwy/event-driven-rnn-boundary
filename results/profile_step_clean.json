@@ -1,0 +1,11 @@
+{
+ "make_batch_ms": 11.28,
+ "forward_ms": 13.95,
+ "step_cached_ms": 41.87,
+ "step_fresh_ms": 54.91,
+ "backward_plus_opt_ms": 27.92,
+ "forward_share": 0.3332,
+ "backward_share": 0.6668,
+ "gen_share_of_fresh": 0.2054,
+ "protocol": "H=1024, batch=64, 30 iters, threads=6\uff1bstep_cached \u4e0d\u542b\u6570\u636e\u751f\u6210\uff0cstep_fresh \u542b"
+}

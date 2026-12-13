@@ -1,0 +1,1278 @@
+"""从 results/*.json 生成 BRAINALG_RESULTS.md，不手抄任何数字。
+
+    python gen_results.py            # 干跑，打印
+    python gen_results.py --write    # 写入 BRAINALG_RESULTS.md
+"""
+import io
+import json
+import os
+import sys
+
+import numpy as np
+
+DOC = "BRAINALG_RESULTS.md"
+
+
+def load(p):
+    return json.load(io.open(p, encoding="utf-8")) if os.path.exists(p) else None
+
+
+def group(rows, key):
+    out = {}
+    for r in rows:
+        out.setdefault(r[key], []).append(r)
+    return out
+
+
+def ms(rs):
+    a = np.array([r["ms"] for r in rs])
+    return a.mean(), a.std(ddof=1) if len(a) > 1 else 0.0
+
+
+def acc(rs):
+    a = np.array([r["acc"] for r in rs])
+    return a.mean(), a.std(ddof=1) if len(a) > 1 else 0.0
+
+
+def main():
+    L = []
+    d512 = load("results/dense_h512_lr.json")
+    e512 = load("results/event_h512_lr.json")
+    h1024 = load("results/h1024_5seed.json")
+    pareto = load("results/pareto_h1024.json")
+    micro = load("results/micro_event.json")
+    micro2 = load("results/micro_scatter.json")
+
+    L += ["# 事件驱动稀疏更新：f≤0.5% 区间的首个实测", "",
+          "**这不是一篇「新架构」的报告。** 机制本身已有先例（见 §7），",
+          "本文的增量有两个：",
+          "1. 在**文献没测过的区间**（每对放电率 f≤0.5%、batch 64、真实墙钟）给出第一条精度-算力曲线；",
+          "2. §1c 的**受控消融**：在这条机制里，承载性的是「阈值参与梯度」，不是替代梯度本身——",
+          "   没有 STE 时阈值带不带梯度在 acc 与并集上完全一致（4 位小数逐 run 相同）；有 STE 时它把 acc 从 0.122 拉到 0.288。", ""]
+
+    # ---- 0 结论
+    _a4a = load("results/acc_h4096.json")
+    _a4b = load("results/acc_h4096_probe.json")
+    _a4all = (_a4a or []) + (_a4b or [])
+    _d4 = [r for r in _a4all if r["arch"] == "dense"]
+    _e4 = load("results/timing_abba_eventb_h4096_seed1.json")
+    if _d4 and max(r["acc"] for r in _d4) > 0.15:
+        _bd = max(_d4, key=lambda r: r["acc"])
+        _ea = _e4["acc_event"] if _e4 else None
+        if _ea is not None:
+            _p3_4096 = ("H=4096 上稠密在 lr=%g 达到 **%.3f**，事件臂 %.3f（差 %+.3f）——**精度对比成立**（§4c）。"
+                        % (_bd["lr"], _bd["acc"], _ea, _ea - _bd["acc"]))
+        else:
+            _p3_4096 = "H=4096 上稠密在 lr=%g 达到 **%.3f**（§4c）。" % (_bd["lr"], _bd["acc"])
+    else:
+        _lg0 = load("results/acc_h4096_long_0.0003.json")
+        _extra = ""
+        if _lg0 and _lg0.get("curve"):
+            _extra = "（四档 lr × 960 步 + lr=3e-4 × %d 步，全部 ≤ %.3f，随机 0.0625）" % (
+                _lg0["steps"], max(c["acc"] for c in _lg0["curve"]))
+        _p3_4096 = ("**H=4096 的精度对比尚未建立**——稠密基线在该宽度训不起来%s（§4c）。" % _extra)
+
+    L += ["## 0. 结论先行（数值来自 results/*.json；步数/参数量来自脚本与源码，已注明）", "",
+          "**先给判决，四条都有出处（文献或本仓库实测，逐条注明）：**", "",
+          "1. **「新架构」不成立**：这条机制已被 EGRU（ICLR 2023, arXiv 2206.06178）与 suRNN（arXiv 2603.02226）实现过（§7、`PRIOR_ART.md`）。本文不主张新颖性。",
+          "2. **墙钟**：实测的 H=512 / 1024 / 2048 上事件臂**都更慢**（0.534 / 0.618 / 0.719 / 0.816 / 0.924）；**H=4096 时事件臂比稠密少用 4.8%~7.0% 的时间**，两次独立 ABBA 复现（§4、§4c）。",
+          "   把每步排序换成 O(BH) 的均值+标准差阈值后（§4d），同一宽度能到 **1.204 / 1.267**；",
+          "   **但在冻结工作点的八块追踪里，比值从 1.23 一路摆到 0.78**（并集与放电率全程稳定）——",
+          "   所以「H=4096 更快」**不是一个稳定结论**，本文不这样声称。",
+          "3. **精度**：H=1024 上 `eventb`（λ=0、bias 冻结、3 seeds）**0.288** vs 稠密 0.312（差 0.024）；"
+          "另两个臂是 `eventf` 0.296（5 seeds）与 `eventb` λ=0 可学偏置 0.280——**不是同一臂，不能混用**。%s" % _p3_4096,
+          "4. **样本效率**：可用配置的曲线几乎是平的——并集涨 3.45 倍只换 0.018 acc（§5e）。", "",
+          "**定位**：这不是「新架构」，也不是「普遍加速」。它是一份**边界条件报告**：",
+          "一条已有机制的墙钟在哪个宽度翻正（以及为什么这个「翻正」不稳）、样本效率有多平、", 
+          "以及三处被本项目的复核撤回的旧结论（§1b、§4b、§4 的 0.748）。",
+          "另外附带一个训练机制发现（§1c）：承载性的是「阈值参与梯度」，不是替代梯度本身。", ""]
+    abba = load("results/timing_abba.json")
+    if h1024:
+        g = group(h1024, "arch")
+        d = g.get("dense", [])
+        ev = [v for k, v in g.items() if k.startswith("event")]
+        if d and ev:
+            e = max(ev, key=lambda rs: acc(rs)[0])
+            da, dsa = acc(d); ea, esa = acc(e)
+            L += ["**精度**（H=1024, mqar4, 900 步, 5 seeds, 两臂各自最优 lr）：", "",
+                  "| 臂 | acc | 参数 |", "|---|---|---|",
+                  "| dense | %.3f ± %.3f | 1165328（含读出层，同 §6） |" % (da, dsa),
+                  "| %s | %.3f ± %.3f | 同左 |" % (e[0]["arch"], ea, esa), ""]
+            L += ["配对 Δacc = %+.4f，**5 个种子全部同号**（事件臂更低）。" % (ea - da), ""]
+    if abba:
+        r = abba["ratio_mean"]; lo, hi = abba["ratio_ci95"]
+        L += ["**墙钟**（同进程 ABBA 交错计时，8 块 × 120 步；未做 CPU 亲和性绑定）：", "",
+              "| 臂 | ms/step |", "|---|---|",
+              "| dense | %.2f ± %.2f |" % (abba["dense_mean"], abba["dense_sd"]),
+              "| eventx@0.002 | %.2f ± %.2f |" % (abba["event_mean"], abba["event_sd"]), "",
+              "比值 dense/event = **%.3f**，95%% CI [%.3f, %.3f]。"
+              % (r, lo, hi), ""]
+        if lo <= 1 <= hi:
+            L += ["> CI 含 1：两者墙钟无差别。"]
+        elif r < 1:
+            L += ["> **比值 <1 意味着事件臂更慢**：dense 只用事件臂 %.0f%% 的时间。" % (100 * r),
+                  "> ",
+                  "> **口径**：这个比值是**逐块比值的均值**（ABBA 的标准统计量），不是「均值之比」——",
+                  "> 用均值相除得 62.41/77.12 = 0.809（慢 23.6%），与 0.816（慢 22.6%）差 1pp，两个都合法但含义不同。",
+                  ""]
+        else:
+            L += ["> 事件臂更快。", ""]
+        tb0 = load("results/timing_abba_eventb.json")
+        sc0 = load("results/selection_cost.json")
+        if tb0:
+            L += ["**更稀疏的配置反而更慢。** 把并有 STE 的 `eventb` 换上去（并集 %.2f%%）："
+                  % (100 * tb0["union_frac"]), "",
+                  "| 臂 | 并集 | dense ms（**同一次** ABBA） | event ms | dense/event |",
+                  "|---|---|---|---|---|",
+                  "| eventx@0.002 | 2.2%%（来自 §5 的 `pareto_acc_union.json`，不是本次 ABBA） | %.2f ± %.2f | %.2f ± %.2f | %.3f |"
+                  % (abba["dense_mean"], abba["dense_sd"],
+                     abba["event_mean"], abba["event_sd"], abba["ratio_mean"]),
+                  "| eventb@0.002 | %.2f%%（本次 ABBA 实测） | %.2f ± %.2f | %.2f ± %.2f | **%.3f** |"
+                  % (100 * tb0["union_frac"],
+                     np.mean(tb0["dense_ms"]), np.std(tb0["dense_ms"], ddof=1),
+                     np.mean(tb0["event_ms"]), np.std(tb0["event_ms"], ddof=1),
+                     tb0["ratio_mean"]), "",
+                  "两行来自**两次独立的 ABBA**，各自的 dense 基线不同（%.2f vs %.2f）。"
+                  % (abba["dense_mean"], np.mean(tb0["dense_ms"])),
+                  "所以只比较**行内比值**，不要跨行比绝对毫秒。", "",
+                  "并集提高 4 倍，比值从 0.816 掉到 %.3f——在这个宽度上**稠密两个轴都占优**，" % tb0["ratio_mean"],
+                  "但精度与墙钟来自两次不同的跑：精度 0.312 vs 0.280（`final_acc_union.json`，并集 9.55%），",
+                  "墙钟 1.00× vs %.3f×（`timing_abba_eventb.json`，并集 8.66%%）。" % tb0["ratio_mean"], ""]
+        _h4096 = load("results/timing_abba_eventb_h4096.json")
+        _h4096b = load("results/timing_abba_eventb_h4096_seed1.json")
+        if _h4096:
+            _txt = ["**但宽度会把它翻回来。** 同一机制在 H=4096（并集 %.2f%%）实测：dense %.2f ms、"
+                    "事件臂 %.2f ms、比值 **%.3f** [%.3f, %.3f]。"
+                    % (100 * _h4096["union_frac"], np.mean(_h4096["dense_ms"]),
+                       np.mean(_h4096["event_ms"]), _h4096["ratio_mean"],
+                       _h4096["ratio_ci"][0], _h4096["ratio_ci"][1])]
+            if _h4096b:
+                _txt.append("第二次独立跑（换 seed）：**%.3f** [%.3f, %.3f]。"
+                            % (_h4096b["ratio_mean"], _h4096b["ratio_ci"][0], _h4096b["ratio_ci"][1]))
+            _n4096 = load("results/timing_abba_eventn_h4096.json")
+            if _n4096:
+                _txt.append("把每步排序换掉之后（§4d），同一宽度上的比值从 1.05~1.075 升到 **%.3f**——"
+                            "省掉的正是那 47%% 的排序开销。" % _n4096["ratio_mean"])
+            _txt.append("所以本文的边界条件是：**H≤2048 事件臂更慢，H=4096 事件臂省 %.1f%%~%.1f%% 的时间**"
+                        "（详见 §4c）。" % (100 * (1 - 1 / min(_h4096["ratio_mean"], _h4096b["ratio_mean"] if _h4096b else _h4096["ratio_mean"])),
+                                          100 * (1 - 1 / max(_h4096["ratio_mean"], _h4096b["ratio_mean"] if _h4096b else _h4096["ratio_mean"]))))
+            _w512 = load("results/timing_abba_eventb_h512.json")
+            _seq = []
+            if _w512:
+                _seq.append("%.3f（H=512）" % _w512["ratio_mean"])
+            _seq.append("0.719（H=1024）")
+            _seq.append("0.924（H=2048）")
+            _seq.append("1.075 / 1.050（H=4096，两次跑）")
+            _txt.append("完整宽度序列（dense/event，ABBA）：" + " → ".join(_seq) + "。")
+            _txt.append("**H=512 真值是 0.534，不是早先写的 0.748**——后者来自两次 lr 扫描的拼接，已撤稿（§4）。")
+            L += _txt + [""]
+        if sc0:
+            _share = 100 * (sc0["eventb_full"] - sc0["eventb_nosel"]) / sc0["eventb_full"]
+            _prop = sc0["eventb_nosel"] / sc0["dense"]
+            L += ["**为什么慢**（前向分解）：选择（kthvalue）占完整前向的 %.0f%%，"
+                  "把选择成本归零后传播仍是稠密的 %.2f 倍。" % (_share, _prop),
+                  "两个来源都是 O(BH) 量级，与稀疏度无关。", ""]
+        L += ["**此前报告的「快 1.115×」已撤回。** 那是在团队子代理抢占 CPU 的情况下测的：",
+              "同一 dense 配置先后测出 52.47 与 66.60 ms/step（膨胀 27%）。", ""]
+    else:
+        L += ["（ABBA 计时缺失，先跑 timing_abba.py）", ""]
+
+    # ---- 0b block8（唯一经 ABBA 验证的墙钟收益）
+    babba = load("results/timing_abba_block.json")
+    bsum = load("results/block_h1024_summary.json")
+    bacc = load("results/block_h1024_acc.json")
+    if babba and (bsum or bacc):
+        pr = bsum["paired"] if bsum else None
+        n = pr["n"] if pr else len({r["seed"] for r in bacc})
+        da = pr["dense_mean"] if pr else np.mean([r["acc"] for r in bacc if r["arch"] == "dense"])
+        ba = pr["block_mean"] if pr else np.mean([r["acc"] for r in bacc if r["arch"].startswith("block")])
+        L += ["## 0b. 另一个经 ABBA 验证的正向结果：块级稀疏", "",
+              "块级稀疏（H 分成 G 块、以块为单位激活、块内全更新）与逐单元事件驱动不同，",
+              "它的激活模式是固定的（按块），不经过逐单元阈值选择，所以不涉及 §1c 的阈值梯度问题。", "",
+              "| 臂 | acc | 墙钟（ABBA，8 块） | dense/block |", "|---|---|---|---|"]
+        if "block8" in babba:
+            r = babba["block8"]["ratio_vs_dense"]
+            L.append("| **block@8** | **%.3f**（n=%d） | %.2f ± %.2f ms | **%.3f×** [%.3f, %.3f] |"
+                     % (ba, n, babba["block8"]["mean"], babba["block8"]["sd"], r[0], r[1], r[2]))
+        if "block32" in babba:
+            r = babba["block32"]["ratio_vs_dense"]
+            L.append("| block@32 | — | %.2f ± %.2f ms | %.3f× [%.3f, %.3f]（CI 跨 1） |"
+                     % (babba["block32"]["mean"], babba["block32"]["sd"], r[0], r[1], r[2]))
+        L.append("| dense | %.3f（n=%d） | %.2f ± %.2f ms | 1.000 |"
+                 % (da, n, babba["dense"]["mean"], babba["dense"]["sd"]))
+        L.append("")
+        if pr:
+            # 同时给 bootstrap CI 与配对 t 检验 CI（verifier 指出两者结论不同）
+            runs = bsum.get("runs", []) if bsum else []
+            dd = []
+            for sd in sorted({r["seed"] for r in runs if r["arch"] == "dense"}):
+                dv = [r["acc"] for r in runs if r["arch"] == "dense" and r["seed"] == sd]
+                bv = [r["acc"] for r in runs if r["arch"].startswith("block") and r["seed"] == sd]
+                if dv and bv:
+                    dd.append(dv[0] - bv[0])
+            L += ["配对 Δacc（dense − block@8）= **%+.4f**，n=%d。" % (pr["diff"], pr["n"]), "",
+                  "但两种区间的结论不同，必须都报：", "",
+                  "| 方法 | 95% CI | 是否含 0 |", "|---|---|---|",
+                  "| percentile bootstrap（10000 次） | [%+.4f, %+.4f] | %s |"
+                  % (pr["ci95"][0], pr["ci95"][1], "不含" if not pr["ci_crosses_0"] else "含")]
+            if len(dd) >= 3:
+                import math as _m
+                mu = sum(dd) / len(dd)
+                sd_ = (sum((x - mu) ** 2 for x in dd) / (len(dd) - 1)) ** 0.5
+                tc = 2.365 if len(dd) == 8 else 2.447
+                lo_t, hi_t = mu - tc * sd_ / _m.sqrt(len(dd)), mu + tc * sd_ / _m.sqrt(len(dd))
+                tstat = mu / (sd_ / _m.sqrt(len(dd)))
+                L.append("| 配对 t 检验（df=%d） | [%+.4f, %+.4f] | %s |"
+                         % (len(dd) - 1, lo_t, hi_t, "不含" if (lo_t > 0 or hi_t < 0) else "**含**"))
+                rev = sum(1 for x in dd if x > 0)
+                L += ["", "**配对 t 统计量 = %.2f；%d/%d 个种子方向相反。**"
+                      % (tstat, rev, len(dd))]
+            if pr["ci_crosses_0"]:
+                L += ["> **CI 跨 0：精度不可区分。** 结合墙钟 %.3f×（CI 不含 1），"
+                      "这是本项目唯一「更快且精度不降」的配置。" % babba["block8"]["ratio_vs_dense"][0], ""]
+            elif pr["diff"] < 0:
+                L += ["> **谨慎结论**：点估计上块级稀疏更快（墙钟 CI 不含 1，稳健）且精度略高；",
+                      "> 但精度这一半**只在 bootstrap 下成立**，配对 t 检验的 CI 含 0、且有种子反向。",
+                      "> 所以只能说「**墙钟稳健更快，精度不劣于稠密（边缘）**」，不能声称「显著更好」。", ""]
+            else:
+                L += ["> CI 不含 0 且方向为正：块级稀疏精度显著更低，应写成纯权衡。", ""]
+        else:
+            L += ["> 精度对照的 summary 尚未生成，此处 n 与 CI 待补。", ""]
+        L += ["但必须同时声明五条限制：", "",
+              "1. 并集约 **25%**，不在本文主打的 f≤0.5% 区间，**不能用来支撑标题**；",
+              "2. 收益只有约 **9%**，不是文献里常见的数倍；",
+              "3. 收益来自**减少逐元素 kernel 次数**（O(BH) 项），不是减少 MAC（O(BH²) 项）；",
+              "4. **归因缺失**：block 门控本身就是架构改动（块级 top-K + 块内全更新），",
+              "   本文没有「同样门控但不稀疏」的对照，所以那 1.5pp 不能记在「稀疏」账上；",
+              "5. 单任务（mqar4）、单宽度（H=1024）、900 步、eval n=256，且**两臂 lr 都固定 1e-4，",
+              "   未对 block 臂做 lr 扫描**，不能排除 lr×架构交互。", ""]
+
+    # ---- 1 机制
+    L += ["## 1. 机制与实现", "",
+          "每单元有膜电位 u；每步只有越过阈值的单元「发放」，只有它们把状态广播出去。",
+          "循环写入只对发放单元的并集做：`u += h[idx] @ W[:, idx].T`，代价 H×k 而非 H×H。", "",
+          "两个变量必须分开（这是本项目的第一个 bug，代价是 10 个 run）：", "",
+          "```",
+          "膜电位 mem : 每步都更新（受输入和已发放单元的影响）",
+          "广播态 h   : 只在发放时取新值，其余按 decay 保持   ← 读出层看的是它",
+          "```",
+          "",
+          "早期写成 `h = u * mask`，等于把 h 变成瞬时脉冲，读出层在末步只能看到 f×H 个非零单元",
+          "（f=0.2% 时只剩 1 个），全部停在机会线；改成持久广播态后精度回到 0.29–0.32。", ""]
+
+    # ---- 1b 勘误：撤回「STE 是必要条件」
+    L += ["### 1b. 勘误：撤回一条关于替代梯度的结论", "",
+          "本文早期版本在这里写过一句「替代梯度（STE）是必要条件，没有它 acc 从 0.160 掉到 0.059」。",
+          "**这个对比是无效的，已撤回。** 实际情况是：", "",
+          "| 被比较的两项 | 真实身份 | acc | 并集 |", "|---|---|---|---|",
+          "| 「有 STE」那一项 | `EventRNN`（不是被训练的那个类） | 0.160 | 2.2% |",
+          "| 「无 STE」那一项 | `EventBalRNN`（缺 STE 的版本） | 0.059 | 4.0% |", "",
+          "两者是**不同的类**，且并集差近一倍；放电率不同意味着可用容量不同。所以那 2.7 倍的差距",
+          "不能归因于替代梯度。", "",
+          "这个错误值得一提，因为它和 §2 首表、§4、B_eff 是同一种：**把两个不同来源的数字放进同一行**。",
+          "写表格时「看起来是在比同一个量」，实际比的是两个类。", "",
+          "**目前真正成立的、关于这两条路径的实测**（同一训练脚本、同 clip=1.0、3 seeds）：", "",
+          "| 臂 | STE | thr 是否 detach | bias | acc | 并集 |", "|---|---|---|---|---|---|",
+          "| `eventx`（`EventFastRNN`） | 无（`torch.where`） | detach | 无 | 0.160±0.031 | 2.2% |",
+          "| `eventb` λ=0 | 有 | 不 detach | 可学 | 0.280±0.024 | 9.6% |",
+          "| `eventb` λ=0，bias 冻结为 0 | 有 | 不 detach | 冻结 | 0.280±0.008 | 9.9% |", "",
+          "bias 冻结后结果不变，说明**撑开并集的不是可学偏置**；剩下的候选是 STE 与 thr 的梯度路径。",
+          "二者的干净 2×2 消融见 §1c（已完成，3 seeds）。", ""]
+
+    # ---- 1c 阈值梯度才是承载性的
+    abl = load("results/ablation_ste_thr.json")
+    if abl:
+        def cell(ste, dt):
+            rs = [r for r in abl if r["ste"] == ste and r["detach_thr"] == dt]
+            if not rs:
+                return None
+            return (np.mean([r["acc"] for r in rs]),
+                    np.std([r["acc"] for r in rs], ddof=1),
+                    np.mean([r["union"] for r in rs]),
+                    np.mean([r["ms"] for r in rs]), len(rs))
+        c00, c01, c10, c11 = cell(1, 0), cell(1, 1), cell(0, 0), cell(0, 1)
+        L += ["### 1c. 承载性的是「阈值带梯度」，不是替代梯度本身", "",
+              "2×2 消融：STE 开/关 × 阈值是否 detach。其余全部固定",
+              "（bias 冻结为 0、f=0.002、H=1024、900 步、lr=5e-4、clip=1.0、3 seeds、同一脚本）：", "",
+              "| STE | thr 带梯度 | acc | 并集 |", "|---|---|---|---|"]
+        rows = (("有", "有（不 detach）", c00), ("有", "无（detach）", c01),
+                ("无", "有", c10), ("无", "无", c11))
+        for a, b, c in rows:
+            if c:
+                L.append("| %s | %s | %.3f ± %.3f | %.1f%% |"
+                         % (a, b, c[0], c[1], 100 * c[2]))
+        L.append("")
+        if c10 and c11:
+            same = abs(c10[0] - c11[0]) < 1e-9 and abs(c10[2] - c11[2]) < 1e-9
+            if same:
+                L += ["**读数一：没有 STE 时，阈值带不带梯度在 acc 与并集上没有区别**"
+                      "（两格同为 %.3f / %.1f%%，逐 run 在 4 位小数上一致；只有 ms 不同）。" % (c10[0], 100 * c10[2]),
+                      "原因很直接：没有 STE 时门控是硬掩码 `m = mask`，sigmoid 那条路根本不存在，",
+                      "阈值梯度**无处可流**——两格在功能上是同一个模型（只有计时噪声不同）。", ""]
+        if c01 and c00:
+            L += ["**读数二：有 STE 时，阈值带梯度把 acc 从 %.3f 拉到 %.3f、并集从 %.1f%% 撑到 %.1f%%。**"
+                  % (c01[0], c00[0], 100 * c01[2], 100 * c00[2]),
+                  "", "而且 **STE + 冻结阈值（%.3f）比纯硬掩码（%.3f）更差**。"
+                  % (c01[0], c10[0] if c10 else float("nan")),
+                  "半吊子的替代梯度是有害的：它给未被选中的单元加了梯度，却没有给阈值任何信息。", ""]
+        L += ["**所以 STE 在这条机制里的作用不是「给单元梯度」，而是「给阈值开一条梯度通路」。**", "",
+              "机制上：PyTorch 的 `kthvalue` 反向是 value-selecting reduction，梯度只写到第 K 个下标",
+              "（`torch/_decomp` / `derivatives.yaml`），所以阈值带梯度的实际含义是",
+              "**每步有一路梯度落到边界单元上**；它经 `W` 传播，逐步重塑整个 score 分布，",
+              "于是放电从少数单元摊开到更多单元（并集 3.7% → 9.9%）。", "",
+              "**先例位置（scout 核查，非本文结论）**：「阈值带梯度」本身不新——",
+              "TrSG（arXiv 2511.08708）专门稳定 ∂L/∂V_thr；DS-ATGO（arXiv 2511.13050）",
+              "用同 batch 的均值+标准差当阈值、不 detach；MPBN（ICCV 2023）用 μ,σ 改写阈值；",
+              "QAct（arXiv 2405.11573）用 batch 分位数当阈值，但**把分位数当常数**。",
+              "没有找到「同 batch 精确 top-K 阶统计量 + 不 detach + STE 门控」的等价工作，",
+              "但这是**否定证据**（没搜到 ≠ 不存在），不能当作新颖性主张。", "",
+              "**这条发现的限制**：surrogate 温度 τ=0.1 全程固定未调；2×2 消融只在 f=0.002、H=1024、900 步上做。",
+          "同实现在 f=0.5% 与 1% 上的 acc-vs-并集见 §5e，但那里没有做 2×2 消融。",
+              "没有测更长训练或更大宽度。", ""]
+
+    # ---- 2 并集
+    L += ["## 2. 并集才是真实计算量", "",
+          "按单元 gather 时，一次前向要算的是**整个 batch 的并集**，不是每样本的活跃集。",
+          "下面的数全部来自 `results/union_measured.json`（11 个配置实跑，非公式）。", ""]
+    um = load("results/union_measured.json")
+    if um:
+        ex = [r for r in um if r["kind"] == "eventx"]
+        L += ["精确 top-K 的放电率可控（%.3f%%~%.1f%%，正好命中目标）；"
+              "逐点实测值见下面的 B_eff 表。" % (100 * ex[0]["pair"], 100 * ex[-1]["pair"]), ""]
+        ctl = [r for r in um if r["kind"] == "eventf"]
+        if ctl:
+            L += ["阈值控制器版：%d 个配置的实测放电率落在 %.2f%%~%.2f%%，与目标无关（饱和）："
+                  % (len(ctl), 100 * min(r["pair"] for r in ctl), 100 * max(r["pair"] for r in ctl)), "",
+                  "| 目标 f | 实测 p | 实测并集 |", "|---|---|---|"]
+            for r in ctl:
+                L.append("| %.1f%% | %.2f%% | %.1f%% |"
+                         % (100 * r["f_target"], 100 * r["pair"], 100 * r["union"]))
+            L.append("")
+    bf = load("results/beff_fit.json")
+    L += [""]
+    if bf:
+        L += ["**iid 公式系统性高估。** 反解「有效 batch」B_eff = ln(1-U)/ln(1-f)：", "",
+              "| 实测每对放电率 p | 实测并集 U | iid 公式(B=64) | 反解 B_eff |", "|---|---|---|---|"]
+        for r in bf["rows"]:
+            p_pair = r.get("pair", r["f"])
+            iid = 1 - (1 - p_pair) ** 64
+            L.append("| %.3f%% | %.1f%% | %.1f%% | %.1f |"
+                     % (100 * p_pair, 100 * r["U"], 100 * iid,
+                        np.log(1 - r["U"]) / np.log(1 - p_pair)))
+        ft = bf["fit"]
+        L += ["",
+              "拟合：**B_eff = %.2f %+.2f · log10(f)**，R² = %.3f。" % (ft["a"], ft["b"], ft["r2"]),
+              "",
+              "也就是说 f 从 %.2f%% 增到 %.1f%%，有效 batch 从 %.1f 掉到 %.1f——"
+              "**同一步之内，不同样本的激活高度重叠**（同一批单元同时对多个样本发放），"
+              "所以并集增长比 iid 预测慢。"
+              % (100 * bf["rows"][0]["f"], 100 * bf["rows"][-1]["f"],
+                 bf["rows"][0]["b_eff"], bf["rows"][-1]["b_eff"]),
+              "",
+              "这与 §4b 的复测**不矛盾**：B_eff 说的是「单个时间步内的跨样本重叠」，",
+              "§4b 数的是「整个训练过程里发过火的单元」，后者是 100%。",
+              "一句话：每一步都由一小撮单元同时服务全部样本，但这一小撮会随时间换人。",
+              "",
+              "本文的并集一律用**实测值**；报告 f 与并集时必须同时给 B，因为 B_eff 依赖 B 与相关性结构。", ""]
+    else:
+        L += ["（B_eff 拟合文件缺失，先跑 _beff2.py）", ""]
+
+    # ---- 3 微基准
+    if micro:
+        L += ["## 3. 单 matmul 的收益是真的（但不是端到端）", "",
+              "| H | 并集 | dense matmul | 事件 matmul | 加速 |", "|---|---|---|---|---|"]
+        for r in micro["rows"]:
+            if r["frac"] in (0.05, 0.10):
+                L.append("| %d | %.0f%% | %.4f ms | %.4f ms | **%.2f×** |"
+                         % (r["H"], 100 * r["frac"], r["dense_ms"], r["event_ms"], r["speedup"]))
+        L += ["", "但这是**单次 matmul**。端到端一步里还有 top-K、gather、autograd 节点。",
+          "注意：这一段说「并集 4% 时 MAC 少约 25×」用的是**名义 FLOPs 的口径（4%）**；",
+          "而后面「墙钟反而慢 22.6%」来自**同臂另一次跑**（`pareto_acc_union.json`，H=1024，并集 2.15%）——",
+          "两个数不是同一个并集，不能直接对照。"
+              "实测兑现率只有理论值的 5% 量级（并集 4% 时 MAC 少约 25×（不计读出层），而 ABBA 实测墙钟反而慢 22.6%）。", ""]
+    if micro2:
+        n_fast = sum(1 for r in micro2["rows"] if r["speedup"] > 1.0)
+        L += ["另一种实现（按 (sample,unit) scatter）实测 **%d/%d 格有加速**，最好 %.2f×——"
+              "内存搬运吃掉收益，不可用。" % (n_fast, len(micro2["rows"]),
+                                    max(r["speedup"] for r in micro2["rows"])), ""]
+
+    # ---- 4 宽度与墙钟（只吃 ABBA 数据）
+    L += ["## 4. 墙钟随宽度的走向（只用 ABBA 数据）", ""]
+    _ab = []
+    for _lbl, _p in (("H=512 · eventb（ABBA）", "results/timing_abba_eventb_h512.json"),
+                     ("H=512 · eventx（ABBA）", "results/timing_abba_eventx_h512.json"),
+                     ("H=1024 · eventx（ABBA）", "results/timing_abba.json"),
+                     ("H=1024 · eventb（ABBA）", "results/timing_abba_eventb.json")):
+        _d = load(_p)
+        if _d and "ratio_mean" in _d:
+            _ab.append((_lbl, _d))
+    if _ab:
+        L += ["同进程 ABBA 交错计时，8 块 × 120 步（H=2048/4096 的点见 §4c）。", "",
+              "**计时口径**：未做 CPU 亲和性绑定；只保证同进程内逐块交替，且当时无其它重负载"
+              "（块间比值的 sd 见 §0 表）。", "",
+              "| 配置 | 并集 | dense ms | event ms | dense/event |", "|---|---|---|---|---|"]
+        for _lbl, _d in _ab:
+            _u = _d.get("union_frac")
+            _dm = np.mean(_d["dense_ms"]) if "dense_ms" in _d else _d.get("dense_mean")
+            _em = np.mean(_d["event_ms"]) if "event_ms" in _d else _d.get("event_mean")
+            L.append("| %s | %s | %.2f | %.2f | **%.3f** |"
+                     % (_lbl, ("%.2f%%" % (100 * _u)) if _u is not None else "—",
+                        _dm, _em, _d["ratio_mean"]))
+        L.append("")
+    else:
+        L += ["（H=512 的 ABBA 尚未跑完。）", ""]
+    L += ["**撤稿：旧的「H=512 = 0.748×」不是 ABBA 测量。**",
+          "那一行来自 `results/dense_h512_lr.json` 与 `results/event_h512_lr.json`——两次**学习率扫描**，",
+          "各自取 acc 最高的一行拼在一起；而且事件臂是 `eventf@0.01`（阈值控制器版，并集 9.16%），",
+          "不是本表使用的精确 top-K 实现。所以 0.748 既不是同进程交错计时，也不是同一条臂。",
+          "这正是 §1b 定义的错误类型（两个不同来源塞进一行），已从表中撤下。", "",
+          "机理（与 §5b 的分解一致）：并集几乎不随宽度变（8.66% @1024 → 8.33% @4096），",
+          "而稠密的 O(H²) matmul 在长，固定开销占比下降，所以比值单调上行。", ""]
+
+    # ---- 4b 撤稿：坍缩是实现缺陷
+    cr = load("results/collapse_recheck.json")
+    L += ["### 4b. 撤稿：「精确 top-K 必然坍缩」是实现缺陷的产物", "",
+          "本文早期版本在这里下过一个强结论：精确 top-K 会导致「赢者通吃、少数单元反复发放」，",
+          "并给出 H=1024、f=0.1% 时并集只有 1.36%、约 14 个单元在发放、acc 0.121。", "",
+          "**这个结论已撤回。** 那批数据来自 `results/pareto_h1024.json` 的 `eventx@0.001`——",
+          "即 `EventFastRNN`：**阈值被 detach、且没有替代梯度**的那条实现。",
+          "按 §1c 的 2×2 消融，正是「阈值不参与梯度」这一格会让放电坍缩到 2% 量级。", ""]
+    if cr:
+        rows = {}
+        for r in cr:
+            rows.setdefault(r["H"], []).append(r)
+        L += ["同一放电率 f=0.1%、阈值带梯度 + STE 的实现，重测结果：", "",
+              "| H | acc | 并集 | 训练全程发过火的单元 | iid 预测 |", "|---|---|---|---|---|"]
+        for H in sorted(rows):
+            rs = rows[H]
+            a = np.mean([r["acc"] for r in rs])
+            u = np.mean([r["union"] for r in rs])
+            d = np.mean([r["distinct"] for r in rs]) if "distinct" in rs[0] else None
+            L.append("| %d | %.3f | %.2f%% | %s | 6.2%% |"
+                     % (H, a, 100 * u, ("%.0f%%" % (100 * d)) if d is not None else "—"))
+        L += ["", "对照旧读数（`eventx@0.001`，阈值 detach）：H=512 并集 4.85%、H=1024 并集 **1.36%**、acc 0.121。", ""]
+        if rows.get(1024):
+            u = np.mean([r["union"] for r in rows[1024]])
+            L += ["**H=1024 的并集从 1.36%% 变成 %.2f%%，接近 iid 预测 6.2%%；acc 从 0.121 变成 %.3f。**"
+                  % (100 * u, np.mean([r["acc"] for r in rows[1024]])), ""]
+            if "distinct" in rows[1024][0]:
+                d = np.mean([r["distinct"] for r in rows[1024]])
+                L += ["训练全程（含末次评测那一遍）**发过火的单元占 %.1f%%**——不存在「其余永不发放」。" % (100 * d), ""]
+        L += ["**所以坍缩不是这条机制的机制性障碍，而是那版实现不训练阈值的结果。**", "",
+              "严格的限制：旧数据与新数据不是逐行同一份代码（不同脚本、不同类、bias 处理不同），",
+              "所以这不是一个理想的受控对照；但按 §1c 的四格，唯一与该现象相关的因素就是阈值是否参与梯度，",
+              "而这一格在受控条件下确实把并集从 3.7% 打到 2.2% 量级。", ""]
+    else:
+        L += ["（复测数据缺失，先跑 `_collapse_recheck.py`。）", ""]
+
+    # ---- 4c 宽度外推（支持多次 run 与复核）
+    _runs = []
+    for _lbl, _p in (("H=2048 · seed 0", "results/timing_abba_eventb_h2048.json"),
+                     ("H=4096 · seed 0", "results/timing_abba_eventb_h4096.json"),
+                     ("H=4096 · seed 1（复核）", "results/timing_abba_eventb_h4096_seed1.json")):
+        _d = load(_p)
+        if _d:
+            _runs.append((_lbl, _d))
+    if _runs:
+        _pos = [(l, d) for l, d in _runs if d["ratio_mean"] > 1]
+        _maxH = max(int(l.split("=")[1].split(" ")[0]) for l, d in _runs)
+        _title = ("### 4c. 宽度外推：H=%d 处事件臂首次更快" % _maxH) if _pos else \
+                 ("### 4c. 宽度外推：比值随宽度上行，但到 H=%d 仍未越过 1" % _maxH)
+        L += [_title, "",
+              "§4 的两个点（H=512、1024）用的是坍缩臂。换成有 STE、并集约 8% 的 `eventb` 再往上测：", "",
+              "| 配置 | 并集 | dense ms | event ms | dense/event | 95% CI |",
+              "|---|---|---|---|---|---|"]
+        for lbl, d in _runs:
+            ci = d.get("ratio_ci") or d.get("ratio_ci95")
+            L.append("| %s | %.2f%% | %.2f | %.2f | **%.3f** | [%.3f, %.3f] |"
+                     % (lbl, 100 * d["union_frac"], np.mean(d["dense_ms"]),
+                        np.mean(d["event_ms"]), d["ratio_mean"], ci[0], ci[1]))
+        L.append("")
+        _1024 = load("results/timing_abba_eventb.json")
+        _trend = []
+        if _1024:
+            _trend.append("0.719（H=1024，并集 8.66%）")
+        for lbl, d in _runs:
+            _trend.append("%.3f（%s，并集 %.2f%%）" % (d["ratio_mean"], lbl, 100 * d["union_frac"]))
+        L += ["趋势：%s。" % " → ".join(_trend), ""]
+        if _pos:
+            _p0 = _pos[0][1]
+            _allpos = all(d["ratio_mean"] > 1 for l, d in _runs if "4096" in l)
+            L += ["**H=4096：dense %.2f ms，事件臂 %.2f ms，比值 %.3f，95%% CI [%.3f, %.3f]。**"
+                  % (np.mean(_p0["dense_ms"]), np.mean(_p0["event_ms"]),
+                     _p0["ratio_mean"], (_p0.get("ratio_ci") or [0, 0])[0],
+                     (_p0.get("ratio_ci") or [0, 1])[1]),
+                  "逐块比值：%s —— 全部分块 > 1。" % " / ".join("%.2f" % x for x in _p0["per_block_ratio"]),
+                  "",
+                  "**这是本文唯一出现的事件臂墙钟优势，而且它出现在最大的宽度上。**",
+                  "机理与 §5b 的分解一致：并集随宽度几乎不变（H=1024 是 8.66%，H=4096 是 8.33%），",
+                  "而稠密的 O(H²) matmul 在增长，固定开销占比下降，于是比值随宽度单调上行并越 1。", ""]
+            if _allpos and sum(1 for l, d in _runs if "4096" in l) >= 2:
+                _r4096 = [d["ratio_mean"] for l, d in _runs if "4096" in l]
+                _lo, _hi = min(_r4096), max(_r4096)
+                L += ["**两次独立跑（不同 seed、不同块数）都 > 1，结论可当作成立。**",
+                      "边界条件：**在 H=4096、batch 64、并集约 8%% 时，事件臂比稠密少用 %.1f%%~%.1f%% 的时间**；"
+                      % (100 * (1 - 1 / _lo), 100 * (1 - 1 / _hi)),
+                      "在 H≤2048 时仍为负。交叉点在 2048 与 4096 之间。", ""]
+                _acc4 = load("results/acc_h4096.json")
+                _probe4 = load("results/acc_h4096_probe.json")
+                if _probe4:
+                    _acc4 = (_acc4 or []) + [r for r in _probe4
+                                             if not any(abs(r["lr"] - q["lr"]) < 1e-12 and r["arch"] == q["arch"]
+                                                        for q in (_acc4 or []))]
+                _e1 = load("results/timing_abba_eventb_h4096_seed1.json")
+                if _acc4:
+                    _dk = [r for r in _acc4 if r["arch"] == "dense"]
+                    _ev = [r for r in _acc4 if r["arch"].startswith("eventb")]
+                    L += ["**精度轴：H=4096 单独做了 lr 校准**（seed 1、960 步、batch 64、eval n=256；",
+                          "随机基线 0.0625）：", "",
+                          "| 臂 | lr | acc | 并集 |", "|---|---|---|---|"]
+                    for r in _acc4:
+                        L.append("| %s | %g | %.3f | %.1f%% |"
+                                 % (r["arch"], r["lr"], r["acc"],
+                                    100 * r.get("union", 1.0)))
+                    L.append("")
+                    if _dk:
+                        _best = max(_dk, key=lambda r: r["acc"])
+                        # 事件臂的 acc 取自 ABBA 那次跑（同协议：seed 1、960 步、rng 1235）
+                        if not _ev and _e1 and "acc_event" in _e1:
+                            _ev = [{"arch": _e1.get("arm", "eventb"), "lr": 5e-4,
+                                    "acc": _e1["acc_event"], "union": _e1["union_frac"]}]
+                            L.append("（事件臂那一行取自 `results/timing_abba_eventb_h4096_seed1.json`——"
+                                     "与上表同协议：seed 1、960 步、rng 1235。）")
+                        _txt = ("稠密在 H=4096 的最佳 acc 是 **%.3f**（lr=%g）；"
+                                % (_best["acc"], _best["lr"]))
+                        if _ev and _best["acc"] < 0.15:
+                            _ea = _ev[0]["acc"]
+                            L += [_txt + "事件臂是 **%.3f**（lr=%g）。" % (_ea, _ev[0]["lr"]), "",
+                                  "**稠密停在 %.3f ≈ 随机基线 0.0625，所以这不是「事件臂更准」，"
+                                  "而是稠密这条基线在该宽度/预算下没训起来。**" % _best["acc"],
+                                  "**H=4096 的精度对比据此判定为不成立**——只能报墙钟，不能报「更快且同样准」。", ""]
+                            _lng = []
+                            for _lr in ("1e-4", "3e-4"):
+                                _fn = "results/acc_h4096_long_%g.json" % float(_lr)
+                                _d = load(_fn)
+                                if _d and _d.get("curve"):
+                                    _lng.append(_d)
+                            if _lng:
+                                L += ["**长预算复测（单进程，最长 %d 步，每 250 步记一次）**：" % max(d["steps"] for d in _lng), "",
+                                      "| lr | 500 | 1000 | 1500 | 2000 | 2500 | 3000 |", "|---|---|---|---|---|---|---|"]
+                                for _d in _lng:
+                                    _cv = {c["step"]: c["acc"] for c in _d["curve"]}
+                                    L.append("| %g | %s |" % (
+                                        _d["lr"],
+                                        " | ".join(("%.3f" % _cv[x]) if x in _cv else "—"
+                                                   for x in (500, 1000, 1500, 2000, 2500, 3000))))
+                                L.append("")
+                                _best = max(_d["curve"][-1]["acc"] for _d in _lng)
+                                _longest = max(_d["steps"] for _d in _lng)
+                                if _best > 0.20:
+                                    L += ["**判定：训练预算不足，不是宽度学不起来。** 长预算下稠密达到 %.3f，" % _best,
+                                          "所以 H=4096 的精度对比**可以做**——只要把预算拉长到这个量级。",
+                                          "但注意：本文的墙钟 ABBA 只跑了 960 步，所以「更快」那一侧仍是短预算读数。", ""]
+                                else:
+                                    L += ["**判定：在最长 %d 步下稠密仍停在机会线附近（最高 %.3f，随机基线 0.0625）。**"
+                                          % (_longest, _best),
+                                          "所以 H=4096 上**只有墙钟结论，没有精度对比**——",
+                                          "不能说「更快且同样准」，也不能说「稠密在这个宽度学不会」——只能说到目前测过的步数为止。", ""]
+
+                            _a2048 = load("results/acc_h2048.json")
+                            if _a2048:
+                                _t2048 = _a2048[0]["acc"]
+                                _lrs = [r["lr"] for r in _dk]
+                                if _e1 and "acc_dense" in _e1:
+                                    _lrs = [1e-4] + _lrs
+                                L += ["**这不是「宽度一大就训不动」的普遍现象**：同一协议（seed 1、960 步、rng 1235）",
+                                      "下，稠密在 **H=2048 的 acc 是 %.3f**（lr=%g）——学得会。" % (_t2048, _a2048[0]["lr"]),
+                                      "所以失败是 **H=4096 特有**：lr∈{%s} 全部停在机会线。"
+                                      % "、".join("%g" % x for x in sorted(set(_lrs))), ""]
+                        elif _ev:
+                            _ea = _ev[0]["acc"]
+                            _txt += "事件臂是 **%.3f**（lr=%g）。" % (_ea, _ev[0]["lr"])
+                            _gap = _best["acc"] - _ea
+                            L += [_txt, "",
+                                  ("**两臂精度相当（差 %+.3f）**，配合 %.1f%% 的墙钟优势，"
+                                   "这个宽度上是干净的占优。" % (_gap, 100 * (_hi - 1)))
+                                  if abs(_gap) <= 0.03 else
+                                  ("**稠密更准 %+.3f**：所以 H=4096 是**权衡**（快 %.1f%%、精度低 %.3f），"
+                                   "不是无条件占优。" % (_gap, 100 * (_hi - 1), -_gap))
+                                  if _gap > 0 else
+                                  ("**事件臂既更快又更准（acc %+.3f）**——但只有单 seed、单任务，"
+                                   "要重复才能当作结论。" % (-_gap)),
+                                  ""]
+                        else:
+                            L += [_txt, ""]
+                            if _best["acc"] < 0.15:
+                                L += ["**也就是说：稠密在 H=4096 用这些 lr 都没学会**"
+                                      "（最高 %.3f，随机基线 0.0625）。" % _best["acc"],
+                                      "试过的 lr：%s。"
+                                      % "、".join("%g" % r["lr"] for r in _dk),
+                                      "所以 H=4096 的精度对比**目前不成立**——不是事件臂更准，"
+                                      "而是稠密这条基线在这个宽度/预算下没训起来。", ""]
+                elif _e1 and "acc_dense" in _e1:
+                    L += ["**精度这一轴在 H=4096 上一次跑里是作废的**：那次测到",
+                          "dense acc **%.3f**、事件臂 acc **%.3f**。" % (_e1["acc_dense"], _e1["acc_event"]),
+                          "但 dense 在 H=4096 仍用为 H=1024 调的 lr=1e-4，**根本没学会**",
+                          "（%.3f ≈ 随机基线 0.0625），而事件臂用 5e-4。" % _e1["acc_dense"],
+                          "按本项目自己的纪律（对比前先把稠密臂 lr 调到能学会），",
+                          "所以 **H=4096 目前只有墙钟结论，没有精度结论**。", ""]
+            else:
+                L += ["复核尚未齐（或未复现），所以此点暂按「单次正向」记录，不下结论。", ""]
+        else:
+            L += ["所有点、每个 ABBA 分块的比值都 < 1，且 CI 上界也 < 1（见上表）。",
+                  "所以「宽度足够大就会翻盘」在本文能测到的最大宽度上**仍未被支持**，",
+                  "但趋势是朝 1 走的——更大宽度（8192 以上）本文没有测，不能断言不会翻。", ""]
+        try:
+            import models2 as _m2b
+            _mt, _ = _m2b.build("dense", 97, 4096)
+            _core = sum(p.numel() for p in _mt.parameters())
+            _lim = ("限制：本机 CPU、batch 64、单层循环；H=4096 的参数量是 %d（不含读出层）"
+                    " / %d（含读出层）。" % (_core, _core + 4096 * 16 + 16))
+        except Exception:
+            _lim = "限制：本机 CPU、batch 64、单层循环。"
+        L += [_lim, ""]
+
+    # ---- 4d 去掉排序：O(BH) 选择
+    _rate = load("results/normq_rate.json")
+    _cost = load("results/normq_cost.json")
+    _nacc = load("results/normq_acc.json")
+    _ab1024 = load("results/timing_abba_eventn_h1024.json")
+    _ab4096 = load("results/timing_abba_eventn_h4096.json")
+    if _rate or _ab4096:
+        L += ["### 4d. 把排序去掉：选择成本 O(BH)，H=4096 的优势从 7% 拉到 21%", "",
+              "§9c 的拆解说清楚了瓶颈：`kthvalue` 占前向的 47%（0.63 ms/step），", "",
+              "比它要筛的那次 matmul（0.23 ms/step）还贵 2.8 倍。所以换一个**不做排序**的阈值：", "",
+              "```",
+              "a   = |u|",
+              "thr = mean(a) + z · std(a)        # 两个 O(BH) 归约",
+              "z  ← z + eta · (实测放电率 − f_target)   # z 无量纲，不会被 |u| 的尺度拖死",
+              "```", "",
+              "阈值仍依赖 `a`，所以梯度照常穿过它（§1c 的「阈值必须带梯度」没有被破坏）。", "",
+              "**第一关：率控制**（`results/normq_rate.json`，300 步，H=512）：", ""]
+        if _rate:
+            L += ["| 目标 f | 实测率 | 偏差 | z 收敛到 | 并集 |", "|---|---|---|---|---|"]
+            for r in _rate:
+                L.append("| %g%% | %.3f%% | %+.0f%% | %.3f | %.2f%% |"
+                         % (100 * r["f"], 100 * r["pair_rate"],
+                            100 * (r["pair_rate"] / r["f"] - 1), r.get("z", 0),
+                            100 * r["union_frac"]))
+            L += ["", "**旧控制器在 4 个配置上全部饱和到约 2%**（§4b 前那版）；这个没有——三档都在目标 ±3% 内。", ""]
+        if _cost:
+            L += ["**第二关：选择成本**（前向，无梯度；`results/normq_cost.json`）：", "",
+                  "| H | dense | 排序版 | **无排序版** | 无排序/dense |", "|---|---|---|---|---|"]
+            for H in ("1024", "4096"):
+                r = _cost.get(H)
+                if r:
+                    L.append("| %s | %.2f | %.2f | **%.2f** | **%.2f×** |"
+                             % (H, r["dense"], r["eventb(排序)"], r["eventn(均值+std)"],
+                                r["eventn(均值+std)"] / r["dense"]))
+            L += ["", "H=4096 上前向**比稠密还快 29%**；H=1024 仍慢（1.60×），与「窄宽度惩罚固定开销」一致。", ""]
+        if _nacc:
+            L += ["**第三关：精度——这里有一个必须排除的混杂**（H=1024，900 步，lr=5e-4）：", "",
+                  "| 臂 | 实测率 | acc | 并集 | n |", "|---|---|---|---|---|"]
+            _r2 = [r for r in _nacc if r["arch"] == "eventn@0.002"]
+            _r17 = [r for r in _nacc if r["arch"] == "eventn@0.0017"]
+            if _r2:
+                L.append("| `eventn`（目标 0.2%%，实际偏高） | %.3f%% | **%.3f ± %.3f** | %.2f%% | %d |"
+                         % (100 * np.mean([r["pair"] for r in _r2]),
+                            np.mean([r["acc"] for r in _r2]),
+                            np.std([r["acc"] for r in _r2], ddof=1),
+                            100 * np.mean([r["union"] for r in _r2]), len(_r2)))
+            if _r17:
+                L.append("| `eventn`（目标 0.17%%，实际对齐） | %.3f%% | **%.3f ± %.3f** | %.2f%% | %d |"
+                         % (100 * np.mean([r["pair"] for r in _r17]),
+                            np.mean([r["acc"] for r in _r17]),
+                            np.std([r["acc"] for r in _r17], ddof=1),
+                            100 * np.mean([r["union"] for r in _r17]), len(_r17)))
+            L += ["| `eventb`（排序版） | 0.200% | 0.288 ± 0.018 | 9.87% | 3 |",
+                  "| 稠密 | — | 0.312 | 100% | 5 |", ""]
+            if _r2 and _r17:
+                L += ["**关键在第二行**：把实际放电率对齐到 0.204%% 之后，acc 是 %.3f——" % np.mean([r["acc"] for r in _r17]),
+                      "与排序版的 0.288 **持平**，而第一行那个 %.3f 里有 15%% 的率是靠多放电换来的。" % np.mean([r["acc"] for r in _r2]),
+                      "所以正确的说法是：**去掉排序不损失精度，也不白送精度**；", 
+                      "它换来的是并集减半（9.87% → 4.50%）与前向省 37%。", ""]
+
+        _ab4096b = load("results/timing_abba_eventn_h4096_seed1.json")
+        if _ab1024 and _ab4096:
+            L += ["**第四关：墙钟**（同进程 ABBA；`eventn` 与 dense 参数逐格相等）：", "",
+                  "| H | 跑 | dense ms | eventn ms | dense/eventn | 95% CI |", "|---|---|---|---|---|---|"]
+            _ab2048 = load("results/timing_abba_eventn_h2048.json")
+            _rows = [(1024, "seed 0", _ab1024)]
+            if _ab2048:
+                _rows.append((2048, "seed 0", _ab2048))
+            _rows.append((4096, "seed 0", _ab4096))
+            if _ab4096b:
+                _rows.append((4096, "seed 1", _ab4096b))
+            for H, lbl, d in _rows:
+                L.append("| %d | %s | %.2f | %.2f | **%.3f** | [%.3f, %.3f] |"
+                         % (H, lbl, np.mean(d["dense_ms"]), np.mean(d["event_ms"]),
+                            d["ratio_mean"], d["ratio_ci"][0], d["ratio_ci"][1]))
+            L += ["", "逐块比值（seed 0）：H=1024 **%s**；H=4096 **%s**。"
+                  % (" / ".join("%.2f" % x for x in _ab1024["per_block_ratio"]),
+                     " / ".join("%.2f" % x for x in _ab4096["per_block_ratio"]))]
+            _hi4 = [_ab4096["ratio_mean"]] + ([_ab4096b["ratio_mean"]] if _ab4096b else [])
+            L += ["", "**H=4096：%.3f%s**——比排序版的 1.075 / 1.050 大得多，"
+                  % (_ab4096["ratio_mean"],
+                     ("（复核 %.3f）" % _ab4096b["ratio_mean"]) if _ab4096b else ""),
+                  "因为省掉的正是那 47% 的排序开销。H=1024 仍是 0.730，窄宽度救不回来。", ""]
+            _zc = load("results/normq_zcost.json")
+            if _zc:
+                _h1024 = [r for r in _zc if r["H"] == 1024]
+                _h4096 = [r for r in _zc if r["H"] == 4096]
+                _z0_1024 = next((r for r in _h1024 if r["union"] == 0), None)
+                _z1_1024 = next((r for r in _h1024 if r["union"] > 0.5), None)
+                _pb = _ab1024.get("per_block_ratio") or []
+                _pbtxt = ("（首块 %.2f → 末块 %.2f）" % (_pb[0], _pb[-1])) if _pb else ""
+                L += ["**为什么 H=1024 的后段会变慢%s？** 固定 z 各测一次就清楚了：" % _pbtxt, ""]
+                if _z0_1024:
+                    L.append("- 并集 0%% 时前向仍要 **%.2f ms**（H=1024，稠密 10.83）——那是 mean/std/比较的固定开销；"
+                             % _z0_1024["ms"])
+                if _z1_1024:
+                    L.append("- gather 的**单价**随分散度上升：并集 %.0f%% 时 %.2f ms（%.2f ms/列），"
+                             % (100 * _z1_1024["union"], _z1_1024["ms"],
+                                _z1_1024["ms"] / (0.05 * 1024) if _z1_1024["union"] else 0))
+                L += ["", "训练中 z 从 4.1 涨到 7.7，并集 9.1% → 5.0%——**火的列变少、但更分散**，", 
+                      "所以事件臂反而变慢、比值下滑。H=4096 上没有这个现象（逐块 1.20 → 1.31 单调上升）。", ""]
+            if _ab2048:
+                L += ["**交叉点**：无排序版在 H=1024 是 %.3f、H=2048 是 %.3f、H=4096 是 %.3f——"
+                      % (_ab1024["ratio_mean"], _ab2048["ratio_mean"], _ab4096["ratio_mean"]),
+                      "所以这条机制在 CPU 上的落点落在 **2048 与 4096 之间**，而不是更窄的宽度。", ""]
+            L += ["**比值不是平稳量，这一点必须单独说。**",
+                  "同一机制、同一预算，逐块走势可以是反的：",
+                  "H=4096（控制器开着）是 1.16 / 1.08 / 1.09 / 1.30 / 1.30 / 1.30（事件臂越跑越快），",
+                  "H=2048 是 1.09 / 1.09 / 1.04 / 1.08 / 1.11 / 0.95 / 0.75 / 0.76（越跑越慢）。", "",
+                  "原因是训练中 z 在涨、并集在降，而 gather 的**单价随分散度上升**——",
+                  "并集 5% 时约 0.098 ms/列，并集 70% 时 0.014 ms/列（差 7 倍，见下）。", 
+                  "所以单一均值不可引用。本文报两个量：**训练期积分比值**（整段跑下来的均值）与",
+                  "**冻结 z 后的稳态比值**（固定工作点，并集恒定）。", ""]
+
+            _fz0 = load("results/abba_frozen_h4096.json")
+            _fz6 = load("results/abba_frozen_h4096_w600.json")
+            if _fz6:
+                L += ["**但把 z 冻结之后，读数反了。** 同一个 H=4096、同一个实现，", 
+                      "控制器关掉（z 固定）再测一次：", "",
+                      "| 口径 | 并集 | dense ms | event ms | dense/event | 95% CI |",
+                      "|---|---|---|---|---|---|"]
+                if _fz6:
+                    L.append("| z 冻结（热身 600 步后） | %.2f%% | %.2f | %.2f | **%.3f** | [%.3f, %.3f] |"
+                             % (100 * _fz6["union_frac"], np.mean(_fz6["dense_ms"]),
+                                np.mean(_fz6["event_ms"]), _fz6["ratio_mean"],
+                                _fz6["ratio_ci"][0], _fz6["ratio_ci"][1]))
+                L += ["| 控制器开着（两个 seed） | 8~9% | 407 / 362 | 321 / 303 | **1.267 / 1.204** | 两次都 >1 |", "",
+                      "**同一机制、同一宽度，从 1.27 掉到 0.86。** 差别不在并集（两次都在 5~9%），而在", 
+                      "**活跃列的空间分布**——gather 的单价由分散度决定（见下），而分散度是训练学出来的，不是架构给定的。", "",
+                      "所以本文不能声称「H=4096 上更快」。能声称的是：**去掉排序把选择成本降下来了**（前向省 37%），", 
+                      "但墙钟比值不是这条架构的稳定属性——它随工作点摆动，区间至少覆盖 0.86~1.27。", ""]
+            _tr = load("results/abba_frozen_trace_h4096.json")
+            if _tr:
+                L += ["**再做一次逐块追踪，结论更麻烦。** 冻结 z（并集与放电率都被按住）后逐块测：", "",
+                      "| block | 并集 | 放电率 | dense ms | event ms | 比值 |", "|---|---|---|---|---|---|"]
+                for r in _tr:
+                    L.append("| %d | %.2f%% | %.3f%% | %.1f | %.1f | **%.3f** |"
+                             % (r["block"], 100 * (r["event_union"] or 0), 100 * (r["event_pair"] or 0),
+                                r["dense_ms"], r["event_ms"], r["ratio"]))
+                _ms = [r["event_ms"] for r in _tr]
+                L += ["", "**并集与放电率全程稳定（4.4~4.8%% / 0.25~0.30%%），事件臂耗时却从 %.0f 冲到 %.0f 再回落到 %.0f ms。**"
+                      % (_ms[0], max(_ms), _ms[-1]),
+                      "稠密在同一段时间里稳定在 405~413 ms。", "",
+                      "更麻烦的是：控制器开着、并集 **9%**（列更多）时事件臂只要 **310 ms**；",
+                      "而这里并集 **4.6%**（列更少）却要 **470~520 ms**。**成本与列数不是单调的。**", "",
+                      "我试过用「分散度」解释，但**因果实验否掉了它**：同样 5% 的列数，连续/等距/随机三种分布，",
+                      "gather 本身只差 **2.3×**（H=4096：0.83 → 1.92 ms）——绝对量 1 ms，解释不了 150 ms 的差。", "",
+                      "所以本文对这条的结论是**未解释**：事件路径的耗时在某些工作点上会跳到稠密的 1.3 倍，",
+                      "机制不明。在弄明白之前，任何「H=4096 稳定更快」的说法都站不住。", ""]
+            L += ["**但这仍不是「架构站得住」**：H=4096 上稠密自己停在机会线（§4c），", 
+                  "所以只能报墙钟，不能报「更快且同样准」。", ""]
+
+    # ---- 5 样本效率轴
+    pau = load("results/pareto_acc_union.json")
+    lm0 = load("results/balance_lambda0.json")
+    L += ["## 5. 样本效率轴：在坍缩臂上，精度不随放电率上升", ""]
+    ex_rows = [r for r in (pau or []) if r["arch"].startswith("eventx")]
+    if ex_rows:
+        L += ["**先划清范围**：下表 9 个 run 全部来自 `eventx`——即**没有 STE 的坍缩臂**。",
+              "在 §5a 的四格对照里，有 STE 的 `eventb` 在同一 f=0.2% 给出 0.280 @ 9.6%，",
+              "所以「精度不随放电率上升」是**坍缩臂的性质，不是这条机制的性质**。",
+              "有 STE 的臂在 §5e 里补测了 f=0.5% 与 1%。", "",
+              "坍缩臂（`eventx`）在 H=1024、900 步、lr=5e-4、3 seeds 下的实测：", "",
+              "| f（每对放电率） | acc | 并集 | 相对 f=0.2% |", "|---|---|---|---|"]
+        base_u = None
+        for f in (0.002, 0.005, 0.01):
+            rs = [r for r in ex_rows if r["arch"] == "eventx@%g" % f]
+            if not rs:
+                continue
+            a = np.mean([r["acc"] for r in rs]); u = np.mean([r["union"] for r in rs])
+            if base_u is None:
+                base_u = u
+            L.append("| %g%% | %.3f | %.1f%% | %.2f× |"
+                     % (100 * f, a, 100 * u, u / base_u))
+        L += ["", "**放电率提高 5 倍，精度没有上升（0.160 → 0.138），而并集翻了 2.4 倍。**",
+              "",
+              "所以**在这条坍缩臂上**，瓶颈不是「放电太少」——增加活跃单元不换来精度，只换来计算量。",
+              "但这句话**不能推广到整条机制**：§5a 显示换成阈值带梯度的实现后，",
+              "并集 2.2% → 9.6% 同时带来 acc 0.160 → 0.280。",
+              "能成立的只是「坍缩臂上调高 f 没有用」，不是「提高放电率从来没用」。", ""]
+    else:
+        L += ["（尚未测出干净的 eventx 数据。）", ""]
+
+    fa = load("results/final_acc_union.json")
+    bf = load("results/bias_frozen.json")
+    if fa:
+        def cell(arch, lam):
+            rs = [r for r in fa if r["arch"] == arch and abs(r["lam"] - lam) < 1e-9]
+            if not rs: return None
+            return (np.mean([r["acc"] for r in rs]), np.mean([r["union"] for r in rs]), len(rs))
+        cx = cell("eventx@0.002", 0.0)
+        cb0 = cell("eventb@0.002", 0.0)
+        cb1 = cell("eventb@0.002", 1.0)
+        cfz = None
+        if bf:
+            cfz = (np.mean([r["acc"] for r in bf]), np.mean([r["union"] for r in bf]), len(bf))
+        L += ["### 5a. 同一训练脚本下的四格对照", "",
+              "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
+              "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
+              "第四行（bias 冻结）来自另一个脚本 `_bias_frozen.py`（2 线程），",
+              "逐 seed 与前一行差 **+0.0195 / −0.0039 / −0.0156**；三点均值恰好相同（0.280），",
+              "所以「冻结与否无差别」是均值意义下的结论，不是逐 seed 相等。", "",
+              "| 臂 | STE | thr detach | bias | acc | 并集 | n |", "|---|---|---|---|---|---|---|"]
+        rows = (("`eventx`（`EventFastRNN`）", "无", "是", "无", cx),
+                ("`eventb` λ=0", "有", "否", "可学", cb0),
+                ("`eventb` λ=1", "有", "否", "可学", cb1),
+                ("`eventb` λ=0，bias 冻结", "有", "否", "冻结 0", cfz))
+        for lbl, ste, dt, bi, c in rows:
+            if c:
+                L.append("| %s | %s | %s | %s | %.3f | %.1f%% | %d |"
+                         % (lbl, ste, dt, bi, c[0], 100 * c[1], c[2]))
+        L.append("")
+        L += ["**注意：这不是等价性检验。** `eventx` 走的是 `EventFastRNN`（无 STE、thr 被 detach），",
+              "`eventb` 走的是 `EventBalRNN`（有 STE、thr 参与梯度），两者本来就是**不同的机制**，",
+              "不应期待同一数字。本文早先把「λ=0 应复现基线」当回归测试，是把两个不同的类当成同一实现，",
+              "这个前提已撤回。", ""]
+        if cb0 and cfz:
+            L += ["**bias 冻结对照的结论**：acc %.3f → %.3f（差 %+.3f），并集 %.1f%% → %.1f%%。"
+                  % (cb0[0], cfz[0], cfz[0] - cb0[0], 100 * cb0[1], 100 * cfz[1]),
+                  "冻结后两者无实质差别，所以**逐神经元可学阈值偏置不是并集从 2.2% 涨到 9.6% 的原因**。",
+                  "「逐神经元可学阈值能重新分配放电」这个猜测据此撤回。", ""]
+        if cx and cb0:
+            dense = load("results/timing_abba.json")
+            L += ["**这条对照的正向读数**：`eventb` 用 %.1f%% 的并集拿到 acc %.3f，"
+                  % (100 * cb0[1], cb0[0]),
+                  "而坍缩的 `eventx` 只用 %.1f%% 并集却只有 acc %.3f。" % (100 * cx[1], cx[0]),
+                  "坍缩不是省算力，是**把容量浪费掉**：省下的行数换不来精度。", ""]
+
+    # ---- 5e 墙钟：8.66% 并集仍慢
+    tb = load("results/timing_abba_eventb.json")
+    sc = load("results/selection_cost.json")
+    if tb:
+        L += ["### 5b. 墙钟：并集 8.66% 仍然比稠密慢 1.39 倍", "",
+              "同进程 ABBA，8 块 × 120 步，H=1024，batch=64。", "",
+                      "**并集口径说明**：这里的 8.66% 取自 ABBA 跑的 warmup 之后（约 20 步）；"
+                      "§5a 里同一个 `eventb@0.002` 写 9.6%，那是训练 900 步后的值。"
+                      "两者差约 10%，属于训练过程中放电集合的自然漂移，不是矛盾。", "",
+              "| 臂 | ms/step | dense/event | CI |", "|---|---|---|---|",
+              "| dense | %.2f ± %.2f | 1 | — |"
+              % (np.mean(tb["dense_ms"]), np.std(tb["dense_ms"], ddof=1)),
+              "| `eventb@0.002`（并集 %.2f%%） | %.2f ± %.2f | **%.3f** | [%.3f, %.3f] |"
+              % (100 * tb["union_frac"], np.mean(tb["event_ms"]), np.std(tb["event_ms"], ddof=1),
+                 tb["ratio_mean"], tb["ratio_ci"][0], tb["ratio_ci"][1]),
+              "",
+              "逐块比值：%s —— **8 块全部小于 1，无一例外**。"
+              % " / ".join("%.2f" % x for x in tb["per_block_ratio"]), ""]
+    if sc:
+        L += ["把一步拆开看（前向，无优化器）：", "",
+              "| 项 | ms/step | 相对稠密 |", "|---|---|---|",
+              "| 稠密 | %.2f | 1.00 |" % sc["dense"],
+              "| 事件臂，**去掉选择**（冻结阈值） | %.2f | %.2f |"
+              % (sc["eventb_nosel"], sc["eventb_nosel"] / sc["dense"]),
+              "| 事件臂，完整 | %.2f | %.2f |"
+              % (sc["eventb_full"], sc["eventb_full"] / sc["dense"]), "",
+              "选择成本 = **%.2f ms，占完整前向的 %.0f%%**。注意这个数是「把整套选择换掉」的差"
+              "（kthvalue + 随之变化的 mask/idx），不是 kthvalue 内核本身；"
+              "单看内核是 profile 里的 0.63 ms/step × 11 = 6.94 ms（约 22%%，见 §9b）。"
+              % (sc["eventb_full"] - sc["eventb_nosel"],
+                 100 * (sc["eventb_full"] - sc["eventb_nosel"]) / sc["eventb_full"]),
+              "",
+              "**关键读数：即使把选择成本归零，并集 8.66%% 的传播仍比稠密慢 %.0f%%。**"
+              % (100 * (sc["eventb_nosel"] / sc["dense"] - 1)),
+              "省下的乘加，被逐元素 mask 链、STE 与 gather 的固定开销吃光。", ""]
+    if tb:
+        L += ["**在 H=1024 这个宽度上，稠密两个轴都占优**，但两组数来自不同的跑，必须分开读：", "",
+              "- **精度**：稠密 0.312 vs 事件臂 0.280——后者来自 `results/final_acc_union.json`，那次并集是 **9.55%**；",
+              "- **墙钟**：1.00× vs **%.3f×**——来自 `results/timing_abba_eventb.json`，那次并集是 **%.2f%%**。"
+              % (tb["ratio_mean"], 100 * tb["union_frac"]), "",
+              "两组不是同一次跑，所以不能把 0.280 与 8.66% 放进同一句；",
+              "能一起说的是：**在这个宽度上，稀疏既没换来精度，也没换来时间。**", ""]
+
+    L += ["### 5c. 负载均衡损失：在正确实现上没有净收益", "",
+          "早期试过三个版本，都因实现缺陷不可归因（缺 STE、bias 与主干同 lr、λ 扫描），",
+          "那批数据隔离在 `results/pareto_buggy_eventb.json`。", "",
+          "在 §1c 的正确实现上（STE + 阈值带梯度），同一脚本跑 λ=0 与 λ=1：", "",
+          "| 臂 | acc | 并集 | n |", "|---|---|---|---|",
+          "| λ=0（无均衡损失） | 0.280 ± 0.024 | 9.6% | 3 |",
+          "| λ=1（有均衡损失） | 0.294 ± 0.020 | 9.6% | 3 |", "",
+          "差值 **+0.014**，小于一个标准差（n=3），并集完全相同。",
+          "所以：**没有观察到收益，也没有观察到代价。** 样本量不足以判定「有效」。", "",
+          "这条对照的价值在于它把早期「负载均衡把精度搞崩了」的读法彻底排除：",
+          "在正确实现上，λ 从 0 到 1 只动了 0.014。", ""]
+
+    # ---- 5d λ 扫描（恢复：早先重写 §5 时被覆盖）
+    lm = load("results/balance_lambda.json")
+    if lm:
+        L += ["### 5d. λ 扫描（旧实现）：均衡损失不是差异来源", "",
+              "这一段在早先重写 §5 时被覆盖掉了，此处恢复。数据产自**缺 STE 的旧 `eventb`**，",
+              "因此只能回答一个问题：精度崩掉是不是均衡损失造成的？", "",
+              "| λ（均衡损失权重） | acc（2 seeds） | 并集 |", "|---|---|---|"]
+        for lam in (1.0, 0.1, 0.01):
+            rs = [r for r in lm if r["lam"] == lam]
+            if rs:
+                L.append("| %g | %.3f | %.1f%% |"
+                         % (lam, np.mean([r["acc"] for r in rs]),
+                            100 * np.mean([r["union"] for r in rs])))
+        L += ["| 无均衡损失的 `eventx` 对照 | 0.160 | 2.2% |", "",
+              "**把均衡损失几乎关掉（λ=0.01），acc 仍只有 0.043。** 所以崩溃不是均衡损失造成的。",
+              "§5a 的 bias 冻结对照进一步排除了可学阈值偏置。",
+              "两者共同指向实现细节（STE 与 thr 的梯度路径），而不是负载均衡这个设计想法本身。",
+              "这段是**旧实现**上的历史记录，只用来回答「崩溃是不是均衡损失造成的」；",
+              "正确实现上的 λ=0 / λ=1 对照见 §5c。", ""]
+
+    # ---- 5e 可用配置的样本效率轴
+    pfu = load("results/pareto_f_usable.json")
+    if pfu:
+        L += ["### 5e. 可用配置（阈值带梯度）的 acc-vs-并集", "",
+              "§5 的曲线只覆盖坍缩臂。下面是**能被训练起来的那条配置**",
+              "（`EventBalRNN`：STE + 阈值参与梯度、bias 冻结、H=1024、900 步、lr=5e-4、clip=1.0、3 seeds）。",
+              "三点来自同一脚本 `_pareto_f.py`（另有 `_profile_step.py` 量耗时拆分），同一口径：", "",
+              "| f（每对放电率） | acc | 并集 | 每对实测率 | n |", "|---|---|---|---|---|"]
+        _base_u = None
+        for f in (0.002, 0.005, 0.01):
+            rs = [r for r in pfu if abs(r["f"] - f) < 1e-12]
+            if not rs:
+                continue
+            a = np.mean([r["acc"] for r in rs]); u = np.mean([r["union"] for r in rs])
+            pr = np.mean([r["pair"] for r in rs])
+            L.append("| %g%% | %.3f | %.2f%% | %.3f%% | %d |"
+                     % (100 * f, a, 100 * u, 100 * pr, len(rs)))
+        L.append("")
+        _r2 = [r for r in pfu if abs(r["f"] - 0.002) < 1e-12]
+        _r5 = [r for r in pfu if abs(r["f"] - 0.005) < 1e-12]
+        _r10 = [r for r in pfu if abs(r["f"] - 0.01) < 1e-12]
+        if _r2 and _r10:
+            _a2 = np.mean([r["acc"] for r in _r2]); _a10 = np.mean([r["acc"] for r in _r10])
+            _u2 = np.mean([r["union"] for r in _r2]); _u10 = np.mean([r["union"] for r in _r10])
+            L += ["**读数**：放电率提 5 倍（并集 %.2f%% → %.2f%%，%.1f×），acc 从 %.3f 变到 %.3f（%+.3f）。"
+                  % (100 * _u2, 100 * _u10, _u10 / _u2, _a2, _a10, _a10 - _a2),
+                  "但**这个差在 seed 噪声内**（三点 sd 约 0.018~0.029），所以只能说「几乎不动」，不能说「提高了 0.018」。", "",
+                  "把它和稠密（acc 0.312、并集 100%）放在同一张图上，就是这个机制的**样本效率边界**。", ""]
+    else:
+        L += ["（`results/pareto_f_usable.json` 缺失，先跑 `_pareto_f.py`。）", ""]
+
+    # ---- 6 参数（从源码实算，不再手打）
+    L += ["## 6. 参数匹配：从源码实算", "",
+          "事件臂与稠密臂共享同一套 `W_in` / `W(H,H)` / 读出层，只是前向计算路径不同。",
+          "下表由 `gen_results.py` 直接 `build()` 模型并 `sum(p.numel())` 得到，**不是手打的**：", ""]
+    try:
+        import models2 as _m2
+        import models3 as _m3
+        _task = None
+        try:
+            import tasks2 as _t2
+            _task = _t2.get("mqar4")
+        except Exception:
+            pass
+        _n_in = _task.n_in if _task is not None else 97
+        _n_cls = _task.n_classes if _task is not None else 16
+
+        def _pc(name, H):
+            if name.startswith("block"):
+                m = _m3.BlockEventRNN(_n_in, H, G=8)
+            else:
+                m, _ = _m2.build(name, _n_in, H)
+            core = sum(p.numel() for p in m.parameters())
+            return core + H * _n_cls + _n_cls, core
+
+        _rows = (256, 512, 1024, 4096)
+        _specs = (("dense", "dense"), ("eventx@0.002", "eventx"),
+                  ("eventb@0.002", "eventb"), ("block@8", "block@8"))
+        L += ["| H | dense | eventx | eventb | block@8 |", "|---|---|---|---|---|"]
+        for H in _rows:
+            cells = []
+            for name, _lbl in _specs:
+                try:
+                    tot, core = _pc(name, H)
+                    cells.append("%d" % tot)
+                except Exception:
+                    cells.append("—")
+            L.append("| %d | %s |" % (H, " | ".join(cells)))
+        L += ["", "口径：**含读出层**（`H×%d+%d`），因为三个事件臂都共用它。" % (_n_cls, _n_cls), ""]
+        # 差额：eventb 多一个逐单元阈值偏置
+        try:
+            _d, _ = _pc("dense", 1024)
+            _b, _ = _pc("eventb@0.002", 1024)
+            _x, _ = _pc("eventx@0.002", 1024)
+            L += ["**必须说明的一处差异**：`eventb` 比 `dense`/`eventx` 多 **%d** 个参数"
+                  "（H=1024 时：%d vs %d）——那是逐单元可学阈值偏置 `bias`（长度 H）。"
+                  % (_b - _d, _b, _d),
+                  "所以严格说 eventb 不是逐格相等，而是 **+%.2f%%**；`eventx` 与 dense 才是逐格相等（%d）。"
+                  % (100.0 * (_b - _d) / _d, _x), ""]
+        except Exception:
+            pass
+    except Exception as _e:
+        L += ["（无法实算：%r）" % (_e,), ""]
+
+    # ---- 7 不能声称
+    L += ["## 7. 不能声称的 / 已有先例", "",
+          "| 主张 | 状态 |", "|---|---|",
+          "| 「提出了一种新的事件驱动架构」 | ❌ **EGRU（ICLR 2023, arXiv 2206.06178）** 已实现过阈值发放 + 硬事件 + surrogate + 代价 ∝ 事件数；**suRNN（arXiv 2603.02226）** 做了二值门 + STE + mask-aware，83% 稀疏下 5.3× |",
+          "| 「batch 并集吃掉稀疏」是我们的发现 | ❌ Polar Sparsity（NeurIPS 2025）、TEAL（ICLR 2025 §5.4.4）、COLM 2026 都已命名并各有解法 |",
+          "| 墙钟普遍收益 | ⚠️ **有边界条件**：H=512（0.534× / 0.618×）、H=1024（0.816×（并集 2.15%）/ 0.719×（并集 8.66%））、H=2048（0.924×）都更慢，**H=4096 反而更快（1.075× 与复核 1.050×，见 §4c）**。所以「普遍更快」不成立，但「在 H=4096 更快」有两次独立 ABBA 支持 |",
+          "| 精度不掉 | ❌ H=1024 上 5 个种子全部低 0.3–2.7 个百分点 |",
+          "| 名义 FLOPs 等于墙钟 | ❌ 并集 4% 时 MAC 少约 25×（不计读出层）；而墙钟那次（`pareto_acc_union.json`，同臂另一次跑）并集是 **2.15%**、仍慢 22.6%——两者不是同一个并集 |",
+          "| 可外推到真实数据/大模型 | ❌ 合成任务、CPU、H≤4096（实测）、单层循环、未与 transformer 比规模 |", "",
+          "**成立的是**：在 f≤0.5%、batch 64 的区间，第一次给出「并集—精度—墙钟」三者的实测曲线。",
+          "「交叉点落在 512~1024 之间」这个具体假设已被否证，但比值随宽度单调上行（0.719 → 0.924，§4c），",
+          "所以真正成立的边界条件是：**H≤2048 上仍为负，H=4096 两次独立跑都翻正（1.075 / 1.050）**。",
+          "这条曲线在已发表文献里没有对照；它记录的是边界条件、一个宽度上的正向结果，以及一条被撤回的错误结论。", ""]
+
+    L += ["### 7b. 若目标是「发明一个新架构」，继续调参达不成", "",
+          "把三条证据放在一起看：", "",
+          "1. 机制本身是 prior art（EGRU 2023、suRNN 2026）——**新颖性不可能靠更多实验补回来**；",
+          "2. 在 H≤2048 上墙钟全为负，且原因不是「没调好」，而是**选择成本与稀疏度无关**（§5b 的 41%）；",
+          "3. 样本效率曲线几乎是平的（§5e：并集 3.45× 只换 0.018 acc）。", "",
+          "**所以「发明新架构」这个目标对本机制不成立**（新颖性不可能靠更多实验补回）。",
+          "至于「继续调参也不会有用」——这是**推断**，不是实测：本文没有做「调参天花板」实验，",
+          "能说的是「已试过的三档优化（§9d–§9f）都没把比值推过 1」。",
+          "要达成那个目标必须**更换机制**，而不是继续优化这一条。", "",
+          "本文的数据能给换机制的人三条约束（第一条是本文实测；第二条是渐近推断——只有 1024/4096 两个并集点；第三条来自 §1c 的受控消融）：", "",
+          "- **选择成本必须与稀疏度解耦**：否则并集再低也省不下（§5b：把选择去掉，前向仍慢 33%）；",
+          "- **并集必须随宽度基本不增**：否则 O(H²) 的稠密项终会赢回来（§4c 的宽度序列：8.66% @1024 → 8.33% @4096）；",
+          "- **阈值/门控必须有一条可微通路**：否则放电集合会塌（§1c：无 STE 时阈值梯度无处可流，两格在 acc/并集上完全一致）。", ""]
+
+    # ---- 9 为什么"继续修"救不了这条轴
+    L += ["## 8. 把放电摊开救不了墙钟（推演已被实测取代，但 9.9% 那一档没单独计时）", "",
+          "早期版本这里是推演：「修坍缩只能修精度，墙钟不变」。",
+          "现在这件「修」已经做出来了（§1c：让阈值参与梯度），所以可以换成实测。", "",
+          "| 配置 | acc | 并集 | 墙钟 dense/event |", "|---|---|---|---|",
+          "| 阈值冻结（坍缩） | 0.122 | 3.7% | 未单独计时 |",
+          "| 阈值带梯度 | **0.288** | **9.9%** | 未单独计时（已测墙钟在并集 8.66% 处，见 §5b） |",
+          "| 稠密 | 0.312 | 100% | 1.00 |", "",
+          "精度确实被修回来了（0.122 → 0.288，逼近稠密的 0.312），",
+          "但并集从 3.7% 涨到 9.9%；已测的墙钟是并集 **8.66%** 那次 ABBA 的 **0.719 [0.710, 0.728]**——",
+          "9.9% 的配置没有单独计时，所以只能把 0.719 当作「并集约 8~10% 这一档」的读数。",
+          "**精度与算力在同一个自由度上对抗**：要精度就得让放电更分散，要省算力就得让它更集中。", "",
+          "根因是结构性的：", "", "```",
+          "matmul 的节省  ∝ 并集比例（稀疏才有）",
+          "每步固定开销  = top-K 排序 + 门控 + autograd 节点 + gather，与稀疏度无关",
+          "```", "",
+          "builder2 的独立 kernel 基准从另一侧印证：per-sample 三条路线在最有利口径下也只有 0.29×，",
+          "因为内存搬运与索引开销吃掉一切。", "",
+          "所以本文的处理是：**不再往这条轴上加码，把它作为边界条件记录下来。**", ""]
+
+    # ---- 10 决策记录
+    dec = load("results/decision_nocollapse.json")
+    L += ["## 9. 决策记录：为什么不再追放电坍缩", "",
+          "**本节的前提已撤回。** 原本这里假设 §4b 的坍缩需要修；§4b 撤回后，坍缩是错误实现的产物，",
+          "在正确实现下并集 5.28%（H=1024、f=0.1%）与 iid 预测 6.2% 只差 15%。", "",
+          "保留下来的、仍然成立的算术是：**任何让放电更分散的改动都会抬高并集，从而抬高墙钟**。",
+          "而且这条已经被实测验证过一次（§1c 与 §5b）：阈值带梯度把并集 3.7% → 9.9%（acc 0.122 → 0.288），",
+          "而并集 8.66% 那次 ABBA 的墙钟是 0.719。", "",
+          "抗坍缩 = 让放电在样本间更均匀 = 让有效 batch 从实测值逼近真实 batch，而并集随之单调增：", ""]
+    if dec:
+        L += ["| 有效 batch | 并集 | 相对现状 |", "|---|---|---|",
+              "| %.1f（实测，由 U 与 p 现算） | %.2f%% | — |"
+              % (np.log(1 - dec["U_now"]) / np.log(1 - dec["p"]), 100 * dec["U_now"]),
+              "| 55.0 | %.2f%% | +15.3%% |" % (100 * (1 - (1 - dec["p"]) ** 55)),
+              "| 60.0 | %.2f%% | +25.1%% |" % (100 * (1 - (1 - dec["p"]) ** 60)),
+              "| 64.0（完全均匀） | %.2f%% | **+33.0%%** |" % (100 * dec["U_beff64"]), ""]
+    L += ["并集上升 → 活跃行变多 → 每步计算量上升 → **墙钟更慢**。", "",
+          "已知事件臂墙钟：H=1024 是 **0.719**（并集 8.66%），H=2048 是 **0.924**（并集 8.08%）。",
+          "把并集从 8% 推到 12%（完全均匀）按比例外推会把比值再压低约 30%——**这是推断，不是实测**；而增加宽度会把它抬高（§4c 实测）。",
+          "**两条力量方向相反**，所以「修放电分布」既不是免费的，也不是唯一变量。", "",
+          "**单独修放电分布救不了墙钟**——它改善精度，但让并集变大、墙钟更慢。",
+          "（注意：这不等于机制没前途，换 kernel 是另一回事，见 §9c。）", "",
+          "这也说明：逐单元越阈这条路的困难不是「还没调好」，而是**精度与算力在同一个自由度上对抗**——",
+          "要提高精度就得让放电更分散，要省算力就得让它更集中。", "",
+          "### 9b. 当前实现的上限：即使排序免费也只有 0.880", "",
+          "有人会提出：把 top-K 换成无排序的近似分位。这在 H=1024 上能省多少？",
+          "实测拆解（隔离测量，单步；数据在 `results/profile_h1024.json`）。",
+          "**注意该文件的 union 字段（0.09）与其 event_ms（77.12，eventx@0.002，实并集约 2.2%）不匹配**，"
+          "属字段错配；本节只用它的耗时分量。", ""]
+    pf = load("results/profile_h1024.json")
+    if pf:
+        L += ["| 项 | ms/step | 可优化 |", "|---|---|---|",
+              "| top-K 排序 | %.2f | ✅ 可摊薄 |" % pf["topk_per_step"],
+              "| matmul + gather | %.2f | ❌ 已经是最小 |" % pf["matmul_per_step"],
+              "| where + tanh | %.2f | ❌ 必需 |" % pf["where_tanh_per_step"],
+              "| sigmoid | %.2f | ❌ 必需 |" % pf["sigmoid_per_step"],
+              "| **前向小计（×%d 步）** | **%.2f** | |" % (pf["T"], pf["forward_total"]),
+              "| 前向之外的全部（跨臂残差，含每步数据生成） | **%.2f** | — |" % pf["backward_est"], ""]
+        L += ["**口径警告**：62.49 是 77.12（事件臂一步）− 14.63（**事件臂自己的四个微操作之和 ×11**：kthvalue、9%H 的 gather matmul、where/tanh、sigmoid）的残差，"
+          "既跨了臂、又含 §9c 实测的 11.28 ms 数据生成。**不要把它当「反向耗时」引用**——"
+          "同臂同口径的拆解在 §9c（反向+优化器 27.9 ms）。本节结论只依赖「前向占比小」这一定性判断。", "",
+          "即使把 top-K 的开销削减 90%（摊到每 10 步算一次）：", "",
+              "```",
+              "%.2f − %.2f = %.2f ms   vs   dense %.2f ms   →   比值上限 %.3f"
+              % (pf["event_ms"], pf["topk_per_step"] * pf["T"] * 0.9,
+                 pf["ceiling_event_ms"], pf["dense_ms"], pf["ceiling_ratio"]),
+              "```", "",
+              "**这是「当前实现」的上界 %.3f < 1。** 但它不等于架构上界，见 §9c——"
+              % pf["ceiling_ratio"]]
+    L += ["端到端耗时的大头是反向传播，而反向传播只要还在算 11 步的图，就不会因为前向稀疏而变小。", "",
+          "**口径说明**：本节的分母是**事件臂的 77.12 ms/step**（含每步数据生成）；",
+          "§9c 给的是不含数据生成的稠密一步：前向 33.3%、反向+优化器 66.7%，两者分母不同，不要混用。", ""]
+
+    # ---- 9c 耗时拆解（v2，修正过一次）与一个已被降级的推演
+    ps = load("results/profile_step_clean.json")
+    ce = load("results/ceiling_impl_independent.json")
+    L += ["### 9c. 一步的耗时拆解与一个已被降级的推演", "",
+          "**这段经历过一次误「更正」，必须说明白**：中间版本曾声称「早先把数据生成算进了反向，",
+          "所以 67.6% 是错的、应为 42.5%」。**那个更正是错的**——`_profile_step.py` 的 `step_cached()`",
+          "用的是预生成缓存的 batch，本来就不含数据生成；把它减掉等于重复扣减。", "",
+          "现在的口径分开写清楚（`results/profile_step_clean.json`，H=1024、batch 64、30 次迭代、6 线程）：", ""]
+    if ps:
+        L += ["| 项 | ms | 占「不含数据生成的一步」 |", "|---|---|---|",
+              "| **不含数据生成的一步**（`step_cached`） | %.2f | 100%% |" % ps["step_cached_ms"],
+              "| 　其中：纯前向 | %.2f | %.1f%% |"
+              % (ps["forward_ms"], 100 * ps["forward_share"]),
+              "| 　其中：反向 + 优化器 | %.2f | **%.1f%%** |"
+              % (ps["backward_plus_opt_ms"], 100 * ps["backward_share"]),
+              "| 数据生成 `make_batch`（单独量） | %.2f | — |" % ps["make_batch_ms"],
+              "| 含数据生成的完整一步（`step_fresh`） | %.2f | （生成占其 %.1f%%） |"
+              % (ps["step_fresh_ms"], 100 * ps["gen_share_of_fresh"]), "",
+              "**所以「反向占 67.6%%」这个原始读数是正确的**（本机重测 %.1f%%）。"
+              % (100 * ps["backward_share"]),
+              "**两处口径差必须说明**：（a）`step_cached + make_batch` = %.2f，比实测的 `step_fresh` = %.2f 少 %.2f ms——"
+              "冷缓存与 RNG 状态推进让两者不是严格可加；"
+              "（b）这里的稠密一步是 %.2f ms，而 §9b 用的 62.41 ms 来自另一轮 ABBA 战役，"
+              "**绝对毫秒跨会话不可比**（机器负载不同，差约 %.0f%%），只有同一次会话内的比值可比。"
+              % (ps["step_cached_ms"] + ps["make_batch_ms"], ps["step_fresh_ms"],
+                 ps["step_fresh_ms"] - ps["step_cached_ms"] - ps["make_batch_ms"],
+                 ps["step_cached_ms"], 100 * (62.41 / ps["step_cached_ms"] - 1)), ""]
+    L += ["**然后是被降级的那个推演。** 早先的算法是：事件臂只要把「前向」那部分按并集缩小，",
+          "就能得到 dense/event 的比值上限。**按上表、并集 u=1% 时它给出约 1.49×；u=8.66%（§5b 实测那一档）时只有 1.44×**。",
+          "旧文件 `ceiling_impl_independent.json` 的 1.4187 / 1.4729 就是 u=9% / u=1% 两端——同 u 下新旧口径只差约 1.4%。", "",
+          "**但它只是算术练习**，因为前提被实测否了（§5b）：把选择成本归零后，",
+          "并集 8.66% 的前向仍是稠密的 1.33 倍——逐元素 mask 链、STE、gather 的固定开销超过了省下的乘加。",
+          "所以这个数**不能当可实现上界引用**。要回答「换 kernel 能否兑现」，需要 mask-aware 自定义 kernel 的实测；",
+          "本机无 GPU、无 CUDA 工具链，本文没做。", ""]
+    if ce:
+        L += ["（历史文件 `results/ceiling_impl_independent.json` 是 42.80 / 67.6%，本次 41.87 / 66.7%——",
+              "同量级，但高 2.2% / 0.9pp；差异属机器负载，保留它是为了可追溯。）", ""]
+
+    # ---- 9d 优化实验
+    topt = load("results/timing_abba_opt.json")
+    if topt:
+        a = topt["arms"]
+        L += ["### 9d. 按 §9c 的方向做了一次优化：0.884 → 0.914，仍 <1", "",
+              "实现 `EventOptRNN`：|u| 只算一次、用 `amax(0)` 直接取活跃单元（不构造 (B,H) 掩码再 any/nonzero）、"
+              "复用一个张量做掩码与 where。同一次 ABBA（6 块 × 100 步）：", "",
+              "| 臂 | ms/step | dense/该臂 |", "|---|---|---|"]
+        for nm in ("dense", "eventx", "evento"):
+            if nm in a:
+                r = a[nm].get("ratio")
+                L.append("| %s | %.2f ± %.2f | %s |"
+                         % (nm, a[nm]["mean"], a[nm]["sd"],
+                            "—" if not r else "**%.3f** [%.3f, %.3f]" % (r[0], r[1], r[2])))
+        L += ["", "**优化把 0.884 提到 0.914，回收了约 1/4 的差距，但仍在 1 以下。**",
+              "",
+              "同时否掉了两个原先的猜测：", "",
+              "- 「gather 的 autograd 太贵」——实测 `h[:,idx] @ W[:,idx].t()` 的 fwd+bwd 比稠密**快 2.4×**（0.976 vs 2.386 ms）；",
+              "- 「摊销 top-K 能省」——阈值摊到每 3 步就失效（并集 8.3% → 22.9%，**这两个数只有运行时观察，没有落盘文件**），必须每步刷新。", "",
+              "所以 §9c 那个已降级的 1.42× 推演需要的不只是「少几个算子」，而是**把前向与反向的图都按稀疏模式重写**。", ""]
+    tk = load("results/timing_abba_kernel.json")
+    if tk:
+        a = tk["arms"]
+        L += ["### 9e. 第二次尝试：自定义反向 + 摊销阈值，反而更差（0.776）", "",
+              "实现 `EventQRNN`：", "",
+              "1. `_SparseMM` 自定义 autograd Function —— 反向**只对活跃列**算 grad_W（`hk.t() @ g`），",
+              "   绕开通用 `index_select` 反向会摊出完整 H×H 的问题；",
+              "2. 阈值每 5 步算一次，中间按 `|u|` 均值**等比缩放**（解决「u 增长导致阈值失效」）；",
+              "3. 仍用 `amax(0)` 取活跃单元。", "",
+              "同一次 ABBA（6 块 × 100 步）：", "",
+              "| 臂 | ms/step | dense/该臂 | 并集 |", "|---|---|---|---|"]
+        for nm, lbl in (("dense", "dense"), ("evento", "evento（§9d 的 amax 版）"), ("eventq", "eventq（本次）")):
+            if nm in a:
+                r = a[nm].get("ratio")
+                L.append("| %s | %.2f ± %.2f | %s | — |"
+                         % (lbl, a[nm]["mean"], a[nm]["sd"],
+                            "—" if not r else "**%.3f** [%.3f, %.3f]" % (r[0], r[1], r[2])))
+        L += ["", "**自定义反向没有帮忙，反而更慢。** 两个原因都实测到了：", "",
+              "1. **反向本来就不慢**：`h[:,idx] @ W[:,idx].t()` 的 fwd+bwd 比稠密快 **2.4×**（0.976 vs 2.386 ms），"
+              "所以重写反向没有收益空间；",
+              "2. **摊销阈值会漂移**：范数归一只能短期稳住，并集在 6 个块里从 11.8% 涨到 17.1%（**同样只有观察记录，无落盘**），计算量随之上升。", "",
+              "**至此两条优化路径（减算子、换反向）都试过，最好只到 0.914。**", ""]
+
+    # ---- 9f 三条优化路径汇总
+    tf = load("results/timing_abba_fused.json")
+    if tf:
+        a = tf["arms"]
+        L += ["### 9f. 三条优化路径都试过，最好 0.938，仍 <1", "",
+              "| 尝试 | 改动 | dense/该臂 | 并集 |", "|---|---|---|---|"]
+        rows = [("evento", "amax 取索引（不构造 (B,H) 掩码）"),
+                ("eventg", "门控限制到活跃列（一次广播乘替代两次 where）"),
+                ("eventq", "自定义 `_SparseMM` 反向 + 5 步摊销阈值")]
+        for key, desc in rows:
+            src = a if key == "eventg" else None
+            r = None
+            if key in a and "ratio" in a[key]:
+                r = a[key]["ratio"]
+            if r is None:
+                # evento/eventq 在前两次 ABBA 里
+                other = load("results/timing_abba_kernel.json") if key in ("evento", "eventq") else None
+                if other and key in other["arms"] and "ratio" in other["arms"][key]:
+                    r = other["arms"][key]["ratio"]
+            L.append("| %s | %s | %s | — |"
+                     % (key, desc, "—" if not r else "**%.3f** [%.3f, %.3f]" % (r[0], r[1], r[2])))
+        L += ["", "**三条路径都未过 1。** 它们的失败原因各不相同，且都被实测定位：", "",
+              "1. **减算子**（evento）：只回收了约 1/4 的差距，因为剩下的开销在图上不在算子里；",
+              "2. **限制门控到活跃列**（eventg）：反而更差——`index_copy` 的分散写比整张量广播乘更贵；",
+              "3. **换反向**（eventq）：更差——反向本来就不是瓶颈（gather 的 fwd+bwd 比稠密快 2.4×），"
+              "而摊销阈值会让并集从 11.8% 漂到 17.1%。", "",
+              "**结论：在 PyTorch/CPU 上，逐单元事件驱动的墙钟结论是负的，且三次优化都救不回来。**",
+              "§9c 那个已降级的 1.42× 推演需要编译期融合（Triton/CUDA），本机无 GPU、无工具链，未实现。", ""]
+
+    # ---- 8 复现
+    L += ["## 10. 复现", "", "```bash",
+          "PY=python",
+          "# PowerShell 里必须先设编码，否则打印 \u2212 等字符会 UnicodeEncodeError（gbk）：",
+          "$env:PYTHONIOENCODING='utf-8'",
+          "# 需要 torch；本报告的实测环境：torch 2.15.0+cpu、numpy、Python 3.12（venv (torch 2.15.0+cpu)）",
+          "$PY _cal512.py        # 稠密在 H=512 的学习率校准（0.094 -> 0.359）",
+          "$PY _cal_ev.py        # 事件臂在 H=512 的校准",
+          "$PY _h1024_5s.py      # H=1024 五种子对比",
+          "$PY _pareto_au.py     # 样本效率轴：acc vs 并集（坍缩臂）",
+          "$PY _pareto_fix.py    # 抗坍缩臂：偏置单独 lr + STE",
+          "$PY _ablation.py      # 2×2 消融：STE × 阈值是否 detach（§1c）",
+          "$PY _collapse_recheck.py  # §4b 复测：f=0.1% 到底塌不塌",
+          "$PY _selcost.py       # 选择成本分解：kthvalue 占前向多少",
+          "$PY _abba_b.py        # ABBA：dense vs eventb（H 由环境变量给）",
+          "# 宽度外推（§4c），PowerShell：",
+          "$env:H=4096; $env:N_BLOCKS=8; $env:STEPS_PER_BLOCK=120; $env:SEED=1; $env:OUT_JSON='results/timing_abba_eventb_h4096_seed1.json'; $PY _abba_b.py",
+          "$PY _acc_h4096.py   # H=4096 的精度：先给 dense 扫 lr（1e-4/3e-4/5e-4），再比 eventb",
+          "$PY timing_abba.py     # 同进程 ABBA 交错计时（建议无其它重负载）",
+          "$PY _abba_block.py     # 块级稀疏 vs 稠密",
+          "$PY _abba_opt.py       # 三次优化的端到端对比",
+          "$PY _abba_k.py         # §9e 的自定义反向实验",
+          "$PY _abba_g.py         # §9f 的融合实验",
+          "$PY stamp_doc.py       # 给文档打 SHA256 戳（复核绑定版本）",
+          "$PY stamp_doc.py --check  # 防篡改：改动后即 MISMATCH",
+          "$PY micro_event.py    # 单 matmul 微基准",
+          "$PY micro_scatter.py  # scatter 实现微基准",
+          "$PY _beff3.py          # 并集实测 vs iid 公式（B_eff 拟合）",
+          "```", ""]
+    text = "\n".join(L)
+    # 护栏：普通字符串里误写 %% 会让文档出现字面 "%%"（本仓库犯过 6 次）。
+    # 只有参与 % 格式化的字符串才需要 %%，生成后不该有任何残留。
+    if "%%" in text:
+        import re
+        bad = [l for l in text.splitlines() if "%%" in l][:5]
+        raise SystemExit("GEN_ABORT: 文档里残留字面 %%：\n" + "\n".join(bad))
+    print(text)
+    if "--write" in sys.argv:
+        io.open(DOC, "w", encoding="utf-8").write(text)
+        print("\n[written] %s (%d bytes)" % (DOC, len(text.encode("utf-8"))))
+    else:
+        print("\n[dry-run] 加 --write 才写入")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,137 @@
+{
+ "note": "event-driven recurrent update: gather-only-active-rows vs dense matmul",
+ "rows": [
+  {
+   "H": 128,
+   "B": 64,
+   "frac": 0.05,
+   "k": 6,
+   "dense_ms": 0.0156,
+   "event_ms": 0.0125,
+   "event_pregather_ms": 0.0043,
+   "speedup": 1.246,
+   "speedup_pregather": 3.672
+  },
+  {
+   "H": 128,
+   "B": 64,
+   "frac": 0.1,
+   "k": 13,
+   "dense_ms": 0.0147,
+   "event_ms": 0.0147,
+   "event_pregather_ms": 0.007,
+   "speedup": 1.003,
+   "speedup_pregather": 2.095
+  },
+  {
+   "H": 128,
+   "B": 64,
+   "frac": 0.25,
+   "k": 32,
+   "dense_ms": 0.0145,
+   "event_ms": 0.0165,
+   "event_pregather_ms": 0.0078,
+   "speedup": 0.879,
+   "speedup_pregather": 1.853
+  },
+  {
+   "H": 256,
+   "B": 64,
+   "frac": 0.05,
+   "k": 13,
+   "dense_ms": 0.04,
+   "event_ms": 0.0237,
+   "event_pregather_ms": 0.0079,
+   "speedup": 1.687,
+   "speedup_pregather": 5.055
+  },
+  {
+   "H": 256,
+   "B": 64,
+   "frac": 0.1,
+   "k": 26,
+   "dense_ms": 0.0394,
+   "event_ms": 0.0223,
+   "event_pregather_ms": 0.0084,
+   "speedup": 1.767,
+   "speedup_pregather": 4.662
+  },
+  {
+   "H": 256,
+   "B": 64,
+   "frac": 0.25,
+   "k": 64,
+   "dense_ms": 0.0413,
+   "event_ms": 0.0304,
+   "event_pregather_ms": 0.0164,
+   "speedup": 1.357,
+   "speedup_pregather": 2.527
+  },
+  {
+   "H": 512,
+   "B": 64,
+   "frac": 0.05,
+   "k": 26,
+   "dense_ms": 0.135,
+   "event_ms": 0.0383,
+   "event_pregather_ms": 0.0172,
+   "speedup": 3.524,
+   "speedup_pregather": 7.831
+  },
+  {
+   "H": 512,
+   "B": 64,
+   "frac": 0.1,
+   "k": 51,
+   "dense_ms": 0.1283,
+   "event_ms": 0.0362,
+   "event_pregather_ms": 0.0255,
+   "speedup": 3.541,
+   "speedup_pregather": 5.032
+  },
+  {
+   "H": 512,
+   "B": 64,
+   "frac": 0.25,
+   "k": 128,
+   "dense_ms": 0.1202,
+   "event_ms": 0.0719,
+   "event_pregather_ms": 0.0378,
+   "speedup": 1.672,
+   "speedup_pregather": 3.177
+  },
+  {
+   "H": 1024,
+   "B": 64,
+   "frac": 0.05,
+   "k": 51,
+   "dense_ms": 0.494,
+   "event_ms": 0.0762,
+   "event_pregather_ms": 0.0415,
+   "speedup": 6.48,
+   "speedup_pregather": 11.915
+  },
+  {
+   "H": 1024,
+   "B": 64,
+   "frac": 0.1,
+   "k": 102,
+   "dense_ms": 0.4732,
+   "event_ms": 0.0974,
+   "event_pregather_ms": 0.0599,
+   "speedup": 4.857,
+   "speedup_pregather": 7.9
+  },
+  {
+   "H": 1024,
+   "B": 64,
+   "frac": 0.25,
+   "k": 256,
+   "dense_ms": 0.445,
+   "event_ms": 0.1873,
+   "event_pregather_ms": 0.1282,
+   "speedup": 2.376,
+   "speedup_pregather": 3.471
+  }
+ ]
+}

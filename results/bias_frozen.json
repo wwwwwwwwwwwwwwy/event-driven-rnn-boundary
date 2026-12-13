@@ -1,0 +1,23 @@
+[
+ {
+  "freeze": true,
+  "seed": 0,
+  "acc": 0.2773,
+  "union": 0.0989,
+  "bias_absmean": 0.0
+ },
+ {
+  "freeze": true,
+  "seed": 1,
+  "acc": 0.2734,
+  "union": 0.1005,
+  "bias_absmean": 0.0
+ },
+ {
+  "freeze": true,
+  "seed": 2,
+  "acc": 0.2891,
+  "union": 0.0971,
+  "bias_absmean": 0.0
+ }
+]

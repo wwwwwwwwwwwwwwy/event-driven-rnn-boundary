@@ -1,0 +1,82 @@
+[
+ {
+  "block": 0,
+  "dense_ms": 411.65,
+  "dense_union": 1.0,
+  "dense_pair": 1.0,
+  "event_ms": 335.03,
+  "event_union": 0.0441,
+  "event_pair": 0.00251,
+  "ratio": 1.229
+ },
+ {
+  "block": 1,
+  "event_ms": 440.87,
+  "event_union": 0.0439,
+  "event_pair": 0.00251,
+  "dense_ms": 413.33,
+  "dense_union": 1.0,
+  "dense_pair": 1.0,
+  "ratio": 0.938
+ },
+ {
+  "block": 2,
+  "dense_ms": 406.37,
+  "dense_union": 1.0,
+  "dense_pair": 1.0,
+  "event_ms": 521.15,
+  "event_union": 0.0462,
+  "event_pair": 0.00274,
+  "ratio": 0.78
+ },
+ {
+  "block": 3,
+  "event_ms": 513.61,
+  "event_union": 0.0463,
+  "event_pair": 0.00276,
+  "dense_ms": 407.87,
+  "dense_union": 1.0,
+  "dense_pair": 1.0,
+  "ratio": 0.794
+ },
+ {
+  "block": 4,
+  "dense_ms": 404.9,
+  "dense_union": 1.0,
+  "dense_pair": 1.0,
+  "event_ms": 505.36,
+  "event_union": 0.0459,
+  "event_pair": 0.00279,
+  "ratio": 0.801
+ },
+ {
+  "block": 5,
+  "event_ms": 488.62,
+  "event_union": 0.0476,
+  "event_pair": 0.00293,
+  "dense_ms": 408.47,
+  "dense_union": 1.0,
+  "dense_pair": 1.0,
+  "ratio": 0.836
+ },
+ {
+  "block": 6,
+  "dense_ms": 408.1,
+  "dense_union": 1.0,
+  "dense_pair": 1.0,
+  "event_ms": 470.31,
+  "event_union": 0.0484,
+  "event_pair": 0.00301,
+  "ratio": 0.868
+ },
+ {
+  "block": 7,
+  "event_ms": 479.97,
+  "event_union": 0.0486,
+  "event_pair": 0.00294,
+  "dense_ms": 403.85,
+  "dense_union": 1.0,
+  "dense_pair": 1.0,
+  "ratio": 0.841
+ }
+]

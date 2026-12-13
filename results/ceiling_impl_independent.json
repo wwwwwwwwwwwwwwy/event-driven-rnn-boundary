@@ -1,0 +1,12 @@
+{
+ "dense_full_ms": 42.8,
+ "dense_forward_ms": 13.88,
+ "dense_backward_ms": 28.92,
+ "backward_share": 0.6757,
+ "ceilings": {
+  "0.09": 1.4187,
+  "0.05": 1.4453,
+  "0.02": 1.4659,
+  "0.01": 1.4729
+ }
+}

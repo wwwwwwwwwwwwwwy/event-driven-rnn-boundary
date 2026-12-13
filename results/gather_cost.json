@@ -1,0 +1,12 @@
+{
+ "H": 1024,
+ "k": 92,
+ "dense_fb": 2.3864,
+ "gather_fb": 0.9758,
+ "slowdown_fb": 0.409,
+ "dense_f": 0.9419,
+ "gather_f": 0.2046,
+ "fwd_ratio": 0.217,
+ "grad_numel": 1048576,
+ "used_cols": 92
+}

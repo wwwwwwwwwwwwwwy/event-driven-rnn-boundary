@@ -1,0 +1,90 @@
+[
+ {
+  "kind": "eventx",
+  "f_target": 0.0005,
+  "pair": 0.0005,
+  "union": 0.0252,
+  "H": 512,
+  "B": 64
+ },
+ {
+  "kind": "eventx",
+  "f_target": 0.001,
+  "pair": 0.00101,
+  "union": 0.0485,
+  "H": 512,
+  "B": 64
+ },
+ {
+  "kind": "eventx",
+  "f_target": 0.002,
+  "pair": 0.00202,
+  "union": 0.0913,
+  "H": 512,
+  "B": 64
+ },
+ {
+  "kind": "eventx",
+  "f_target": 0.005,
+  "pair": 0.00502,
+  "union": 0.1903,
+  "H": 512,
+  "B": 64
+ },
+ {
+  "kind": "eventx",
+  "f_target": 0.01,
+  "pair": 0.01002,
+  "union": 0.3219,
+  "H": 512,
+  "B": 64
+ },
+ {
+  "kind": "eventx",
+  "f_target": 0.02,
+  "pair": 0.02,
+  "union": 0.4941,
+  "H": 512,
+  "B": 64
+ },
+ {
+  "kind": "eventx",
+  "f_target": 0.05,
+  "pair": 0.05,
+  "union": 0.7688,
+  "H": 512,
+  "B": 64
+ },
+ {
+  "kind": "eventf",
+  "f_target": 0.001,
+  "pair": 0.01962,
+  "union": 0.2411,
+  "H": 512,
+  "B": 64
+ },
+ {
+  "kind": "eventf",
+  "f_target": 0.002,
+  "pair": 0.01985,
+  "union": 0.2434,
+  "H": 512,
+  "B": 64
+ },
+ {
+  "kind": "eventf",
+  "f_target": 0.005,
+  "pair": 0.02082,
+  "union": 0.2514,
+  "H": 512,
+  "B": 64
+ },
+ {
+  "kind": "eventf",
+  "f_target": 0.01,
+  "pair": 0.02284,
+  "union": 0.2628,
+  "H": 512,
+  "B": 64
+ }
+]

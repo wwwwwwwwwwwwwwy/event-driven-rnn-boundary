@@ -1,0 +1,16 @@
+{
+ "topk_per_step": 0.6306,
+ "matmul_per_step": 0.2272,
+ "where_tanh_per_step": 0.2581,
+ "sigmoid_per_step": 0.2141,
+ "T": 11,
+ "H": 1024,
+ "B": 64,
+ "union": 0.09,
+ "forward_total": 14.63,
+ "event_ms": 77.12,
+ "dense_ms": 62.41,
+ "backward_est": 62.49,
+ "ceiling_event_ms": 70.88,
+ "ceiling_ratio": 0.8805
+}

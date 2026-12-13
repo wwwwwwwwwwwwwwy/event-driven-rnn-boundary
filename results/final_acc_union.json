@@ -1,0 +1,65 @@
+[
+ {
+  "arch": "eventx@0.002",
+  "lam": 0.0,
+  "seed": 0,
+  "acc": 0.1914,
+  "union": 0.0208
+ },
+ {
+  "arch": "eventx@0.002",
+  "lam": 0.0,
+  "seed": 1,
+  "acc": 0.1289,
+  "union": 0.0215
+ },
+ {
+  "arch": "eventx@0.002",
+  "lam": 0.0,
+  "seed": 2,
+  "acc": 0.1602,
+  "union": 0.0223
+ },
+ {
+  "arch": "eventb@0.002",
+  "lam": 0.0,
+  "seed": 0,
+  "acc": 0.2578,
+  "union": 0.0922
+ },
+ {
+  "arch": "eventb@0.002",
+  "lam": 0.0,
+  "seed": 1,
+  "acc": 0.2773,
+  "union": 0.0987
+ },
+ {
+  "arch": "eventb@0.002",
+  "lam": 0.0,
+  "seed": 2,
+  "acc": 0.3047,
+  "union": 0.0957
+ },
+ {
+  "arch": "eventb@0.002",
+  "lam": 1.0,
+  "seed": 0,
+  "acc": 0.3164,
+  "union": 0.0952
+ },
+ {
+  "arch": "eventb@0.002",
+  "lam": 1.0,
+  "seed": 1,
+  "acc": 0.2773,
+  "union": 0.0951
+ },
+ {
+  "arch": "eventb@0.002",
+  "lam": 1.0,
+  "seed": 2,
+  "acc": 0.2891,
+  "union": 0.0965
+ }
+]

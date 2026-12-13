@@ -1,0 +1,154 @@
+[
+ {
+  "arch": "eventb@0.002",
+  "seed": 0,
+  "acc": 0.094,
+  "curve": [
+   0.059,
+   0.059,
+   0.094
+  ],
+  "union": 0.0265,
+  "pair": 0.002
+ },
+ {
+  "arch": "eventb@0.002",
+  "seed": 1,
+  "acc": 0.059,
+  "curve": [
+   0.047,
+   0.059,
+   0.059
+  ],
+  "union": 0.0272,
+  "pair": 0.002
+ },
+ {
+  "arch": "eventb@0.002",
+  "seed": 2,
+  "acc": 0.055,
+  "curve": [
+   0.074,
+   0.055,
+   0.055
+  ],
+  "union": 0.0316,
+  "pair": 0.002
+ },
+ {
+  "arch": "eventb@0.005",
+  "seed": 0,
+  "acc": 0.055,
+  "curve": [
+   0.059,
+   0.082,
+   0.055
+  ],
+  "union": 0.0771,
+  "pair": 0.005
+ },
+ {
+  "arch": "eventb@0.005",
+  "seed": 1,
+  "acc": 0.062,
+  "curve": [
+   0.062,
+   0.062,
+   0.062
+  ],
+  "union": 0.0802,
+  "pair": 0.005
+ },
+ {
+  "arch": "eventb@0.005",
+  "seed": 2,
+  "acc": 0.055,
+  "curve": [
+   0.055,
+   0.055,
+   0.055
+  ],
+  "union": 0.0848,
+  "pair": 0.00501
+ },
+ {
+  "arch": "eventb@0.01",
+  "seed": 0,
+  "acc": 0.059,
+  "curve": [
+   0.059,
+   0.062,
+   0.059
+  ],
+  "union": 0.1695,
+  "pair": 0.00999
+ },
+ {
+  "arch": "eventb@0.01",
+  "seed": 1,
+  "acc": 0.062,
+  "curve": [
+   0.062,
+   0.062,
+   0.062
+  ],
+  "union": 0.176,
+  "pair": 0.01
+ },
+ {
+  "arch": "eventb@0.002",
+  "lam": 1.0,
+  "seed": 0,
+  "acc": 0.0586,
+  "union": 0.0266,
+  "bias_absmean": 0.0007
+ },
+ {
+  "arch": "eventb@0.002",
+  "lam": 1.0,
+  "seed": 1,
+  "acc": 0.0586,
+  "union": 0.029,
+  "bias_absmean": 0.0007
+ },
+ {
+  "arch": "eventb@0.002",
+  "lam": 1.0,
+  "seed": 0,
+  "acc": 0.0586,
+  "union": 0.0395,
+  "bias_absmean": 0.0005
+ },
+ {
+  "arch": "eventb@0.002",
+  "lam": 1.0,
+  "seed": 1,
+  "acc": 0.0625,
+  "union": 0.0382,
+  "bias_absmean": 0.0005
+ },
+ {
+  "arch": "eventb@0.002",
+  "lam": 1.0,
+  "seed": 2,
+  "acc": 0.0547,
+  "union": 0.0352,
+  "bias_absmean": 0.0005
+ },
+ {
+  "arch": "eventb@0.005",
+  "lam": 1.0,
+  "seed": 0,
+  "acc": 0.0586,
+  "union": 0.0566,
+  "bias_absmean": 0.0005
+ },
+ {
+  "arch": "eventb@0.005",
+  "lam": 1.0,
+  "seed": 1,
+  "acc": 0.0625,
+  "union": 0.0554,
+  "bias_absmean": 0.0005
+ }
+]

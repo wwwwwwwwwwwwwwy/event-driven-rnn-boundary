@@ -1,0 +1,20 @@
+[
+ {
+  "arch": "eventb@0.002",
+  "seed": 0,
+  "acc": 0.3047,
+  "union": 0.0928
+ },
+ {
+  "arch": "eventb@0.002",
+  "seed": 1,
+  "acc": 0.2695,
+  "union": 0.0954
+ },
+ {
+  "arch": "eventb@0.002",
+  "seed": 2,
+  "acc": 0.3125,
+  "union": 0.0919
+ }
+]

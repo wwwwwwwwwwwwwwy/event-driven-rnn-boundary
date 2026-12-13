@@ -1,0 +1,712 @@
+"""架构库：全部返回 hidden 序列（list of (B,H)），读出层统一在主循环里。
+
+设计原则：每个架构只写"状态怎么更新"，其余（读出、损失、评估）共享，
+这样参数匹配、学习率校准、失败率统计对所有架构一视同仁。
+"""
+import math
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+
+class DenseRNN(nn.Module):
+    """基准：全连接循环，每步全量更新。"""
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.8):
+        super().__init__()
+        self.H, self.lam = H, lam
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            h = torch.tanh(self.lam * h + self.W_in(x[:, t]) + h @ self.W.t())
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
+class GRUNet(nn.Module):
+    fam = "rnn"
+
+    def __init__(self, n_in, H):
+        super().__init__()
+        self.rnn = nn.GRU(n_in, H, batch_first=True)
+
+    def forward(self, x):
+        h, _ = self.rnn(x)
+        return [h[:, t] for t in range(x.shape[1])]
+
+    def extra(self):
+        return {}
+
+
+class LSTMNet(nn.Module):
+    fam = "rnn"
+
+    def __init__(self, n_in, H):
+        super().__init__()
+        self.rnn = nn.LSTM(n_in, H, batch_first=True)
+
+    def forward(self, x):
+        h, _ = self.rnn(x)
+        return [h[:, t] for t in range(x.shape[1])]
+
+    def extra(self):
+        return {}
+
+
+class BlockDiagRNN(nn.Module):
+    """块对角循环：nb 个独立块，块间无连接。参数比同 H 稠密少 nb 倍。"""
+    fam = "rnn"
+
+    def __init__(self, n_in, H, nb=8, lam=0.8):
+        super().__init__()
+        assert H % nb == 0
+        self.H, self.nb, self.bs, self.lam = H, nb, H // nb, lam
+        self.W_in = nn.Linear(n_in, H)
+        self.Wb = nn.Parameter(torch.randn(nb, self.bs, self.bs) * (1.2 / math.sqrt(self.bs)))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.nb, self.bs, device=x.device)
+        out = []
+        for t in range(T):
+            rec = torch.einsum("bij,bkj->bik", h, self.Wb)
+            u = torch.tanh(self.lam * h + self.W_in(x[:, t]).view(B, self.nb, self.bs) + rec)
+            h = u
+            out.append(h.reshape(B, self.H))
+        return out
+
+    def extra(self):
+        return {}
+
+
+class DiagSSM(nn.Module):
+    """对角状态空间（S4-lite）：A 为可学习对角衰减，输入直接驱动。"""
+    fam = "ssm"
+
+    def __init__(self, n_in, H):
+        super().__init__()
+        self.H = H
+        self.W_in = nn.Linear(n_in, H)
+        self.log_a = nn.Parameter(torch.linspace(-1.0, 0.5, H))   # 多时间尺度
+        self.W_out_state = nn.Parameter(torch.randn(H) * 0.1)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        a = torch.sigmoid(self.log_a)
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            h = a * h + (1 - a) * torch.tanh(self.W_in(x[:, t]))
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {}
+
+
+class AttnBlock(nn.Module):
+    """小型因果自注意力（1 层），作为"transformer 类"参照。"""
+    fam = "attn"
+
+    def __init__(self, n_in, H, n_head=4):
+        super().__init__()
+        self.H, self.nh = H, n_head
+        self.embed = nn.Linear(n_in, H)
+        self.qkv = nn.Linear(H, 3 * H)
+        self.proj = nn.Linear(H, H)
+        self.ln = nn.LayerNorm(H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        e = self.embed(x)
+        q, k, v = self.qkv(e).chunk(3, dim=-1)
+        d = self.H // self.nh
+        q = q.view(B, T, self.nh, d).transpose(1, 2)
+        k = k.view(B, T, self.nh, d).transpose(1, 2)
+        v = v.view(B, T, self.nh, d).transpose(1, 2)
+        att = (q @ k.transpose(-2, -1)) / math.sqrt(d)
+        mask = torch.triu(torch.ones(T, T, device=x.device), diagonal=1).bool()
+        att = att.masked_fill(mask, float("-inf")).softmax(-1)
+        o = (att @ v).transpose(1, 2).reshape(B, T, self.H)
+        o = self.ln(e + self.proj(o))
+        return [o[:, t] for t in range(T)]
+
+    def extra(self):
+        return {}
+
+
+class HopfieldMem(nn.Module):
+    """现代 Hopfield / 联想记忆：维护一个 key-value 记忆槽，按相似度检索。"""
+    fam = "mem"
+
+    def __init__(self, n_in, H, n_slots=32, beta=8.0):
+        super().__init__()
+        self.H, self.S, self.beta = H, n_slots, beta
+        self.W_in = nn.Linear(n_in, H)
+        self.keys = nn.Parameter(torch.randn(n_slots, H) * 0.5)
+        self.vals = nn.Parameter(torch.zeros(n_slots, H))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        out = []
+        for t in range(T):
+            q = self.W_in(x[:, t])
+            w = (self.beta * q @ self.keys.t()).softmax(-1)      # (B,S)
+            r = w @ self.vals
+            out.append(torch.tanh(q + r))
+        return out
+
+    def extra(self):
+        return {}
+
+
+class DeltaNet(nn.Module):
+    """Delta 规则 / 线性注意力式快权重：S 为 (H,H) 记忆，按误差修正写入。"""
+    fam = "mem"
+
+    def __init__(self, n_in, H, eta=0.5):
+        super().__init__()
+        self.H, self.eta = H, eta
+        self.W_in = nn.Linear(n_in, H)
+        self.W_k = nn.Linear(H, H, bias=False)
+        self.W_v = nn.Linear(H, H, bias=False)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        S = torch.zeros(B, self.H, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            q = torch.tanh(self.W_in(x[:, t]))
+            k = torch.tanh(self.W_k(q))
+            v = self.W_v(q)
+            recall = torch.einsum("bi,bij->bj", k, S)
+            S = S + self.eta * torch.einsum("bi,bj->bij", k, v - recall)
+            out.append(torch.tanh(q + torch.einsum("bi,bij->bj", k, S)))
+        return out
+
+    def extra(self):
+        return {}
+
+
+class EventRNN(nn.Module):
+    """事件驱动：只有越过阈值的单元更新；循环写入只碰 batch 并集里的行。
+
+    f_target 控制每 (样本,单元) 的放电率；batch 并集 ≈ 1-(1-f)^B，决定真实计算量。
+    """
+    fam = "event"
+
+    def __init__(self, n_in, H, lam=0.8, f_target=0.05, tau=0.1, decay=0.9):
+        super().__init__()
+        self.H, self.lam, self.decay = H, lam, decay
+        self.f_target, self.tau = f_target, tau
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+        self.last_frac, self.last_pair, self.last_nnz = 1.0, 1.0, H
+        self._pair, self._nnz = [], []
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        u = torch.zeros(B, self.H, device=x.device)
+        h = torch.zeros(B, self.H, device=x.device)
+        idx = torch.arange(self.H, device=x.device)
+        out = []
+        for t in range(T):
+            u = self.lam * u + self.W_in(x[:, t])
+            if idx.numel() > 0:
+                u = u + h[:, idx] @ self.W[:, idx].t()
+            # 全局 top-K：在整个 (B,H) 上取 K = f * B * H 个最大膜电位。
+            # 好处：放电率精确可控，不受 batch 离散化限制（分位数法只能取 1/B 的倍数）。
+            K = max(1, int(round(self.f_target * B * self.H)))
+            scores = u.abs().flatten()
+            thr = scores.kthvalue(scores.numel() - K + 1).values
+            hard = (u.abs() >= thr).float()
+            soft = torch.sigmoid((u.abs() - thr) / self.tau)
+            m = soft - soft.detach() + hard
+            # ★ 修正：h 是持久广播状态（未发放按 decay 保持），发放单元取新值。
+            #   旧写法 h = u*m 让读出层在末步只看到 f×H 个非零单元（f=0.2% 时只剩 1 个）→ 全部停在机会线。
+            h = h * self.decay * (1.0 - m) + m * torch.tanh(u)
+            u = u * (1.0 - hard)
+            union = hard.sum(0) > 0
+            idx = union.nonzero(as_tuple=False).flatten()
+            if self.training:
+                self._nnz.append(int(union.sum()))
+                self._pair.append(float(hard.mean()))
+            out.append(h)
+        if self._nnz:
+            self.last_nnz = int(sum(self._nnz) / len(self._nnz))
+            self.last_frac = self.last_nnz / self.H
+            self.last_pair = float(sum(self._pair) / len(self._pair))
+        self._nnz, self._pair = [], []
+        return out
+
+    def extra(self):
+        return {"union_frac": round(self.last_frac, 4),
+                "pair_rate": round(self.last_pair, 5)}
+
+
+
+
+class EventFastRNN(nn.Module):
+    """事件驱动快版：反馈控制器调阈值（无排序）+ torch.where 选分支（无 STE）。
+
+    三点优化（依据分段计时：top-K 占理论下限 65%，sigmoid 软掩码纯属多余）：
+      1. 阈值用比例控制器逼近目标放电率：thr += eta*(实际率 - f_target)。O(BH) 比较，无排序。
+      2. 不需要 STE：h = where(mask, tanh(u), h*decay)，梯度自然从被选中的分支流回。
+      3. 循环写入仍只碰活跃列（并集），这是算力节省的来源。
+    """
+    fam = "event"
+
+    def __init__(self, n_in, H, lam=0.8, f_target=0.002, decay=0.9, eta=0.02, exact_rate=False):
+        super().__init__()
+        self.H, self.lam, self.decay = H, lam, decay
+        self.f_target, self.eta = f_target, eta
+        self.exact_rate = exact_rate
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+        self.register_buffer("thr", torch.tensor(0.5))
+        self.last_frac, self.last_pair = 1.0, 1.0
+        self._u, self._p = [], []
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        u = torch.zeros(B, self.H, device=x.device)
+        h = torch.zeros(B, self.H, device=x.device)
+        idx = torch.arange(self.H, device=x.device)
+        out = []
+        for t in range(T):
+            u = self.lam * u + self.W_in(x[:, t])
+            if idx.numel() > 0:
+                u = u + h[:, idx] @ self.W[:, idx].t()
+            if self.exact_rate:
+                K = max(1, int(round(self.f_target * B * self.H)))
+                flat = u.abs().flatten()
+                self.thr = flat.kthvalue(flat.numel() - K + 1).values.detach()
+            mask = u.abs() >= self.thr
+            if self.training:
+                with torch.no_grad():
+                    rate = mask.float().mean()
+                    self.thr.add_(self.eta * (rate - self.f_target) * u.abs().mean().clamp(min=1e-3))
+                    self._u.append(int((mask.any(0)).sum()))
+                    self._p.append(float(rate))
+            h = torch.where(mask, torch.tanh(u), h * self.decay)
+            u = torch.where(mask, torch.zeros_like(u), u)
+            idx = mask.any(0).nonzero(as_tuple=False).flatten()
+            out.append(h)
+        if self._u:
+            self.last_frac = float(sum(self._u) / len(self._u)) / self.H
+            self.last_pair = float(sum(self._p) / len(self._p))
+        self._u, self._p = [], []
+        return out
+
+    def extra(self):
+        return {"union_frac": round(self.last_frac, 4),
+                "pair_rate": round(self.last_pair, 5)}
+
+
+
+
+class EventOptRNN(nn.Module):
+    """mask-aware 优化版：摊销阈值 + amax 取索引 + 复用 |u|。
+
+    优化点（依据实测：gather 本身比稠密快 2.4x，所以瓶颈在别处）：
+      1. 阈值每 R 步算一次（摊销 top-K），中间复用；
+      2. 用 |u|.amax(0) >= thr 直接得到活跃单元，避免构造 (B,H) 布尔掩码再 any/nonzero；
+      3. |u| 只算一次，掩码与 where 复用同一个张量。
+    """
+    fam = "event"
+
+    def __init__(self, n_in, H, lam=0.8, f_target=0.002, decay=0.9, refresh=1):
+        super().__init__()
+        self.H, self.lam, self.decay = H, lam, decay
+        self.f_target, self.refresh = f_target, refresh
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+        self.register_buffer("thr", torch.tensor(0.5))
+        self.last_frac, self.last_pair = 1.0, 1.0
+        self._u, self._p = [], []
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        u = torch.zeros(B, self.H, device=x.device)
+        h = torch.zeros(B, self.H, device=x.device)
+        idx = torch.arange(self.H, device=x.device)
+        out = []
+        step = 0
+        for t in range(T):
+            u = self.lam * u + self.W_in(x[:, t])
+            if idx.numel() > 0:
+                u = u + h[:, idx] @ self.W[:, idx].t()
+            auc = u.abs()
+            if self.training and (step % self.refresh == 0):
+                with torch.no_grad():
+                    K = max(1, int(round(self.f_target * B * self.H)))
+                    flat = auc.flatten()
+                    self.thr = flat.kthvalue(flat.numel() - K + 1).values.detach()
+            hot = auc.amax(0) >= self.thr          # (H,) 布尔，不经 (B,H)
+            idx = hot.nonzero(as_tuple=False).flatten()
+            mask = auc >= self.thr                 # 仍需 (B,H) 做 where
+            h = torch.where(mask, torch.tanh(u), h * self.decay)
+            u = torch.where(mask, torch.zeros_like(u), u)
+            if self.training:
+                self._p.append(float(mask.float().mean()))
+                self._u.append(int(idx.numel()))
+            out.append(h)
+            step += 1
+        if self._u:
+            self.last_frac = float(sum(self._u) / len(self._u)) / self.H
+            self.last_pair = float(sum(self._p) / len(self._p))
+        self._u, self._p = [], []
+        return out
+
+    def extra(self):
+        return {"union_frac": round(self.last_frac, 4),
+                "pair_rate": round(self.last_pair, 5)}
+
+
+
+class _SparseMM(torch.autograd.Function):
+    """mask-aware 自定义反向：只对活跃列算 grad_W，再 scatter 回去。
+
+    通用 index_select 的反向会把梯度摊成完整的 H×H；这里显式只算 k 列。
+    """
+    @staticmethod
+    def forward(ctx, hk, Wk, idx, H):
+        ctx.save_for_backward(hk, Wk)
+        ctx.idx = idx
+        ctx.H = H
+        return hk @ Wk                         # (B,k) @ (k,H) -> (B,H)
+
+    @staticmethod
+    def backward(ctx, g):
+        hk, Wk = ctx.saved_tensors              # hk (B,k), Wk (k,H)
+        grad_hk = g @ Wk.t()                    # (B,H)@(H,k) -> (B,k)
+        grad_Wk = hk.t() @ g                    # (k,B)@(B,H) -> (k,H)
+        return grad_hk, grad_Wk, None, None
+
+
+class EventQRNN(nn.Module):
+    """事件驱动 + 摊销阈值（范数归一）+ mask-aware 自定义反向。
+
+    三个改动，各自针对一处实测开销：
+      1. 阈值每 refresh 步算一次，中间按 |u| 的均值等比缩放（解决"u 增长导致失效"）；
+      2. 循环写入用 _SparseMM，反向只算活跃列的 grad_W；
+      3. 用 amax(0) 取活跃单元，不构造 (B,H) 掩码再 any/nonzero。
+    """
+    fam = "event"
+
+    def __init__(self, n_in, H, lam=0.8, f_target=0.002, decay=0.9, refresh=5, clip=3.0):
+        super().__init__()
+        self.H, self.lam, self.decay = H, lam, decay
+        self.f_target, self.refresh, self.clip = f_target, refresh, clip
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+        self.register_buffer("thr", torch.tensor(0.5))
+        self.register_buffer("scale", torch.tensor(1.0))
+        self.last_frac, self.last_pair = 1.0, 1.0
+        self._u, self._p = [], []
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        u = torch.zeros(B, self.H, device=x.device)
+        h = torch.zeros(B, self.H, device=x.device)
+        idx = torch.arange(self.H, device=x.device)
+        out, step = [], 0
+        for t in range(T):
+            u = self.lam * u + self.W_in(x[:, t])
+            if idx.numel() > 0:
+                Wk = self.W[:, idx]                       # (H,k)
+                u = u + _SparseMM.apply(h[:, idx], Wk.t(), idx, self.H)
+            auc = u.abs()
+            mean_auc = auc.mean()
+            if self.training and (step % self.refresh == 0):
+                with torch.no_grad():
+                    K = max(1, int(round(self.f_target * B * self.H)))
+                    flat = auc.detach().flatten()
+                    self.thr = flat.kthvalue(flat.numel() - K + 1).values.detach()
+                    self.scale = mean_auc.detach().clamp(min=1e-6)
+            thr_eff = self.thr * (mean_auc / (self.scale + 1e-8)).clamp(1.0 / self.clip, self.clip)
+            hot = auc.amax(0) >= thr_eff
+            idx = hot.nonzero(as_tuple=False).flatten()
+            mask = auc >= thr_eff
+            h = torch.where(mask, torch.tanh(u), h * self.decay)
+            u = torch.where(mask, torch.zeros_like(u), u)
+            if self.training:
+                self._p.append(float(mask.float().mean()))
+                self._u.append(int(idx.numel()))
+            out.append(h)
+            step += 1
+        if self._u:
+            self.last_frac = float(sum(self._u) / len(self._u)) / self.H
+            self.last_pair = float(sum(self._p) / len(self._p))
+        self._u, self._p = [], []
+        return out
+
+    def extra(self):
+        return {"union_frac": round(self.last_frac, 4), "pair_rate": round(self.last_pair, 5)}
+
+
+
+class EventGRNN(nn.Module):
+    """门控限制到活跃列：把两次完整 (B,H) 的 where 换成 一次 (B,H) 乘 + 只对 (B,k) 运算。
+
+    这是纯 PyTorch 能做到的最后一种融合（没有编译器/GPU 时的替代）。
+    """
+    fam = "event"
+
+    def __init__(self, n_in, H, lam=0.8, f_target=0.002, decay=0.9):
+        super().__init__()
+        self.H, self.lam, self.decay = H, lam, decay
+        self.f_target = f_target
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+        self.register_buffer("thr", torch.tensor(0.5))
+        self.last_frac, self.last_pair = 1.0, 1.0
+        self._u, self._p = [], []
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        u = torch.zeros(B, self.H, device=x.device)
+        h = torch.zeros(B, self.H, device=x.device)
+        idx = torch.arange(self.H, device=x.device)
+        out = []
+        for t in range(T):
+            u = self.lam * u + self.W_in(x[:, t])
+            if idx.numel() > 0:
+                u = u + h[:, idx] @ self.W[:, idx].t()
+            auc = u.abs()
+            if self.training:
+                with torch.no_grad():
+                    K = max(1, int(round(self.f_target * B * self.H)))
+                    flat = auc.detach().flatten()
+                    self.thr = flat.kthvalue(flat.numel() - K + 1).values.detach()
+            hot = auc.amax(0) >= self.thr           # (H,)
+            idx = hot.nonzero(as_tuple=False).flatten()
+            if idx.numel() > 0:
+                sub = u[:, idx]                      # (B,k)
+                m = auc[:, idx] >= self.thr          # (B,k) 只对活跃列
+                hn = torch.where(m, torch.tanh(sub), h[:, idx] * self.decay)
+                h = h * self.decay
+                h = h.index_copy(1, idx, hn)
+                u = u * (1.0 - hot.to(u.dtype))      # 一次广播乘，替代完整 where
+                if self.training:
+                    self._p.append(float(m.float().mean()) * idx.numel() / self.H)
+            out.append(h)
+            if self.training:
+                self._u.append(int(idx.numel()))
+        if self._u:
+            self.last_frac = float(sum(self._u) / len(self._u)) / self.H
+            self.last_pair = float(sum(self._p) / len(self._p)) if self._p else 0.0
+        self._u, self._p = [], []
+        return out
+
+    def extra(self):
+        return {"union_frac": round(self.last_frac, 4), "pair_rate": round(self.last_pair, 5)}
+
+
+
+class EventBalRNN(nn.Module):
+    """抗坍缩版：可学习阈值偏置 + 负载均衡损失。
+
+    坍缩的机制是「少数单元被反复选中」。两处针对性修改：
+      1. 每个单元一个可学习阈值偏置 b_i，让不同单元的发放难度可以分化；
+      2. 负载均衡项：惩罚各单元实际放电率偏离均值（等价于让放电在单元间摊平）。
+    注意：均衡会让「并集」上升（更多不同单元参与），所以这会牺牲墙钟——这是 §8 的预判。
+    """
+    fam = "event"
+
+    def __init__(self, n_in, H, lam=0.8, f_target=0.002, decay=0.9,
+                 use_ste=True, detach_thr=False, learnable_bias=True):
+        super().__init__()
+        self.H, self.lam, self.decay = H, lam, decay
+        self.f_target = f_target
+        self.use_ste, self.detach_thr = use_ste, detach_thr
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+        self.bias = nn.Parameter(torch.zeros(H))       # 可学习阈值偏置
+        if not learnable_bias:
+            self.bias.requires_grad_(False)
+        self.register_buffer("thr", torch.tensor(0.5))
+        self.last_frac, self.last_pair = 1.0, 1.0
+        self.last_bal = 0.0
+        self.soft_rate = None
+        self._u, self._p, self._bal = [], [], []
+        # 坍缩的硬指标：整个训练里到底有多少个不同单元发过火。
+        self.register_buffer("ever", torch.zeros(H, dtype=torch.bool), persistent=False)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        u = torch.zeros(B, self.H, device=x.device)
+        h = torch.zeros(B, self.H, device=x.device)
+        idx = torch.arange(self.H, device=x.device)
+        out = []
+        for t in range(T):
+            u = self.lam * u + self.W_in(x[:, t])
+            if idx.numel() > 0:
+                u = u + h[:, idx] @ self.W[:, idx].t()
+            score = u.abs() + self.bias          # 偏置参与选择
+            # ★ 阈值必须参与梯度（每步都算、不 detach）。
+            #   注意：早先注释里写的「detach 掉会让 acc 从 0.160 掉到 0.059」已作废——
+            #   那是在两个不同的类之间比（§1b 勘误）。受控的 2×2 结果是：
+            #   STE=1 时 detach 阈值 acc 0.122 / 并集 3.7%，不 detach 是 0.288 / 9.9%（§1c）。
+            K = max(1, int(round(self.f_target * B * self.H)))
+            flat = score.flatten()
+            thr = flat.kthvalue(flat.numel() - K + 1).values
+            if self.detach_thr:
+                thr = thr.detach()
+            mask = (score >= thr).float()
+            hot = mask.amax(0) > 0
+            idx = hot.nonzero(as_tuple=False).flatten()
+            if self.use_ste:
+                soft = torch.sigmoid((score - thr) / 0.1)
+                m = soft - soft.detach() + mask
+            else:
+                m = mask
+            h = h * self.decay * (1.0 - m) + m * torch.tanh(u)
+            u = u * (1.0 - mask)
+            if self.training:
+                # 可微软放电率：硬掩码对 bias 不可导，均衡损失必须走 soft 路径
+                soft_rate = torch.sigmoid((score - thr) / 0.1).mean(0)   # (H,)
+                self.soft_rate = soft_rate
+                bal_t = ((soft_rate - soft_rate.mean()) ** 2).mean()
+                self._bal.append(float(bal_t.detach()))
+                self._p.append(float(mask.float().mean()))
+                self._u.append(int(idx.numel()))
+            self.ever |= hot
+            out.append(h)
+        if self._u:
+            self.last_frac = float(sum(self._u) / len(self._u)) / self.H
+            self.last_pair = float(sum(self._p) / len(self._p))
+            self.last_bal = float(sum(self._bal) / len(self._bal))
+        self._u, self._p, self._bal = [], [], []
+        return out
+
+    def reset_ever(self):
+        self.ever.zero_()
+
+    def extra(self):
+        return {"union_frac": round(self.last_frac, 4),
+                "pair_rate": round(self.last_pair, 5),
+                "balance": round(self.last_bal, 6),
+                "distinct_frac": round(float(self.ever.float().mean()), 4)}
+
+class EventNormRNN(nn.Module):
+    """事件驱动，但**不做排序**：阈值 = mean(|u|) + z * std(|u|)。
+
+    动机（见 §9c 的耗时拆解）：kthvalue 占前向的 47%，比它要筛的那次 matmul 还贵。
+    这里用两个 O(BH) 的归约 + 一个**无量纲**标量 z 代替排序：
+      thr = mean + z*std
+      z  ← z + eta * (实测放电率 - f_target)      # z 无量纲，不会像旧控制器那样被 |u| 尺度拖死
+    阈值依赖 a=|u|，所以梯度会穿过它（与 §1c 的「阈值必须带梯度」一致）。
+    """
+
+    fam = "event"
+
+    def __init__(self, n_in, H, lam=0.8, f_target=0.002, decay=0.9, tau=0.1,
+                 eta=1.0, z_init=2.5, use_ste=True):
+        super().__init__()
+        self.H, self.lam, self.decay = H, lam, decay
+        self.f_target, self.tau, self.eta = f_target, tau, eta
+        self.use_ste = use_ste
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+        self.register_buffer("z", torch.tensor(float(z_init)), persistent=False)
+        self.last_frac, self.last_pair = 1.0, 1.0
+        self._u, self._p = [], []
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        u = torch.zeros(B, self.H, device=x.device)
+        h = torch.zeros(B, self.H, device=x.device)
+        idx = torch.arange(self.H, device=x.device)
+        out = []
+        for t in range(T):
+            u = self.lam * u + self.W_in(x[:, t])
+            if idx.numel() > 0:
+                u = u + h[:, idx] @ self.W[:, idx].t()
+            a = u.abs()
+            m = a.mean()
+            sd = a.std(unbiased=False)
+            # z 只取标量值（buffer 每步原地更新，不能进图）；阈值仍依赖 m/sd，梯度照常穿过
+            thr = m + self.z.item() * sd   # item(): 纯 Python 标量，不参与 autograd 版本计数
+            mask = (a >= thr).float()
+            if self.use_ste:
+                soft = torch.sigmoid((a - thr) / self.tau)
+                msk = soft - soft.detach() + mask
+            else:
+                msk = mask
+            h = h * self.decay * (1.0 - msk) + msk * torch.tanh(u)
+            u = u * (1.0 - mask)
+            hot = mask.amax(0) > 0
+            idx = hot.nonzero(as_tuple=False).flatten()
+            if self.training:
+                with torch.no_grad():
+                    rate = mask.mean()
+                    self.z.add_(self.eta * (rate - self.f_target)).clamp_(0.0, 12.0)
+                    self._u.append(int(idx.numel()))
+                    self._p.append(float(rate))
+            out.append(h)
+        if self._u:
+            self.last_frac = float(sum(self._u) / len(self._u)) / self.H
+            self.last_pair = float(sum(self._p) / len(self._p))
+        self._u, self._p = [], []
+        return out
+
+    def extra(self):
+        return {"union_frac": round(self.last_frac, 4),
+                "pair_rate": round(self.last_pair, 5),
+                "z": round(float(self.z), 4)}
+
+
+def count_params(model, n_in, H, n_classes):
+    n = sum(p.numel() for p in model.parameters())
+    return n + H * n_classes + n_classes
+
+
+ARCHS = {
+    "dense": DenseRNN,
+    "gru": GRUNet,
+    "lstm": LSTMNet,
+    "blockdiag": BlockDiagRNN,
+    "diagssm": DiagSSM,
+    "attn": AttnBlock,
+    "hopfield": HopfieldMem,
+    "delta": DeltaNet,
+}
+
+
+def build(name, n_in, H, **kw):
+    if name.startswith("eventn"):
+        f = float(name.split("@")[1]) if "@" in name else 0.002
+        return EventNormRNN(n_in, H, f_target=f, **kw), "event"
+    if name.startswith("eventb"):
+        f = float(name.split("@")[1]) if "@" in name else 0.002
+        return EventBalRNN(n_in, H, f_target=f, **kw), "event"
+    if name.startswith("eventg"):
+        f = float(name.split("@")[1]) if "@" in name else 0.002
+        return EventGRNN(n_in, H, f_target=f, **kw), "event"
+    if name.startswith("eventq"):
+        f = float(name.split("@")[1]) if "@" in name else 0.002
+        return EventQRNN(n_in, H, f_target=f, **kw), "event"
+    if name.startswith("evento"):
+        f = float(name.split("@")[1]) if "@" in name else 0.002
+        return EventOptRNN(n_in, H, f_target=f, **kw), "event"
+    if name.startswith("eventx"):
+        f = float(name.split("@")[1]) if "@" in name else 0.002
+        return EventFastRNN(n_in, H, f_target=f, exact_rate=True, **kw), "event"
+    if name.startswith("eventf"):
+        f = float(name.split("@")[1]) if "@" in name else 0.002
+        return EventFastRNN(n_in, H, f_target=f, **kw), "event"
+    if name.startswith("event"):
+        f = float(name.split("@")[1]) if "@" in name else 0.05
+        return EventRNN(n_in, H, f_target=f, **kw), "event"
+    return ARCHS[name](n_in, H, **kw), ARCHS[name].fam
