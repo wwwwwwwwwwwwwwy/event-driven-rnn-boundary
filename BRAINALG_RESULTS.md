@@ -774,7 +774,8 @@ eventh 每步创建 `linspace` / `bucketize` / `bincount` / `cumsum` / `nonzero`
 **四个候选都与耗时无关，而 dense 不受影响。** 剩下的是一个**与 eventh 代码路径绑定、
 随时间累积、与输入数据无关**的项。两条路径最显著的差别是 eventh 每步进出并行区的次数
 （`bucketize` / `bincount` / `cumsum` / `gather` / 两次 matmul）远多于 dense——
-下一个候选就是线程池状态（§4j）。
+**当时的下一个候选是线程池**——但 §4j 的判据（只换权重不复现、恢复 Adam 状态才复现）
+把它排除了（§4j 里「重置线程池无效」那条），真正的原因是 denormal。
 
 ### 4j. 训练到约 720 步后变慢：Adam 动量掉进 denormal，一行 FTZ 关掉
 
