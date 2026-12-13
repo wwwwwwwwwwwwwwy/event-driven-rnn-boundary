@@ -701,6 +701,18 @@ def main():
                 _add(_st.mean(_dn) / _st.mean(_ev))
             except Exception:
                 pass
+    _avf = load("results/acc_vs_f.json")
+    if _avf:
+        import statistics as _stf
+        _grp = {}
+        for _r in _avf:
+            _grp.setdefault(str(_r.get("arch")), []).append(_r)
+        for _k, _v in _grp.items():
+            _add(_stf.mean([x["acc"] for x in _v]))
+            for _x in _v:
+                _add(_x["acc"])
+            _add(100 * _stf.mean([x["union"] for x in _v]))
+            _add(100 * _stf.mean([x["pair"] for x in _v]))
     _fsm = load("results/f_sweep.json")
     if _fsm:
         import statistics as _stm

@@ -1,0 +1,122 @@
+[
+ {
+  "arch": "eventt@0.0002",
+  "seed": 0,
+  "acc": 0.1406,
+  "pair": 0.00016,
+  "union": 0.008,
+  "segments": 8.09
+ },
+ {
+  "arch": "eventt@0.0002",
+  "seed": 1,
+  "acc": 0.1445,
+  "pair": 0.00016,
+  "union": 0.0084,
+  "segments": 8.55
+ },
+ {
+  "arch": "eventt@0.0002",
+  "seed": 2,
+  "acc": 0.1484,
+  "pair": 0.00016,
+  "union": 0.0077,
+  "segments": 7.91
+ },
+ {
+  "arch": "eventt@0.0005",
+  "seed": 0,
+  "acc": 0.2305,
+  "pair": 0.00042,
+  "union": 0.0197,
+  "segments": 19.91
+ },
+ {
+  "arch": "eventt@0.0005",
+  "seed": 1,
+  "acc": 0.2188,
+  "pair": 0.00043,
+  "union": 0.0214,
+  "segments": 21.82
+ },
+ {
+  "arch": "eventt@0.0005",
+  "seed": 2,
+  "acc": 0.2109,
+  "pair": 0.00041,
+  "union": 0.0204,
+  "segments": 20.64
+ },
+ {
+  "arch": "eventt@0.001",
+  "seed": 0,
+  "acc": 0.2344,
+  "pair": 0.00086,
+  "union": 0.0378,
+  "segments": 37.64
+ },
+ {
+  "arch": "eventt@0.001",
+  "seed": 1,
+  "acc": 0.2422,
+  "pair": 0.00083,
+  "union": 0.0377,
+  "segments": 36.91
+ },
+ {
+  "arch": "eventt@0.001",
+  "seed": 2,
+  "acc": 0.2852,
+  "pair": 0.00082,
+  "union": 0.0391,
+  "segments": 39.0
+ },
+ {
+  "arch": "eventt@0.002",
+  "seed": 0,
+  "acc": 0.3086,
+  "pair": 0.00177,
+  "union": 0.0672,
+  "segments": 64.0
+ },
+ {
+  "arch": "eventt@0.002",
+  "seed": 1,
+  "acc": 0.2695,
+  "pair": 0.00178,
+  "union": 0.0692,
+  "segments": 65.55
+ },
+ {
+  "arch": "eventt@0.002",
+  "seed": 2,
+  "acc": 0.2734,
+  "pair": 0.00181,
+  "union": 0.0629,
+  "segments": 61.36
+ },
+ {
+  "arch": "eventt@0.005",
+  "seed": 0,
+  "acc": 0.2188,
+  "pair": 0.00477,
+  "union": 0.0699,
+  "segments": 64.27
+ },
+ {
+  "arch": "eventt@0.005",
+  "seed": 1,
+  "acc": 0.2539,
+  "pair": 0.00474,
+  "union": 0.0599,
+  "segments": 57.27
+ },
+ {
+  "arch": "eventt@0.005",
+  "seed": 2,
+  "acc": 0.2578,
+  "pair": 0.00471,
+  "union": 0.0709,
+  "segments": 69.36
+ }
+]
