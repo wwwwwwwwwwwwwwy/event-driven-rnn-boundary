@@ -251,7 +251,8 @@ class EventRNN(nn.Module):
 
     def extra(self):
         return {"union_frac": round(self.last_frac, 4),
-                "pair_rate": round(self.last_pair, 5)}
+                "pair_rate": round(self.last_pair, 5),
+                "z": round(float(self.z), 3)}
 
 
 
@@ -678,11 +679,12 @@ class EventHistRNN(nn.Module):
     fam = "event"
 
     def __init__(self, n_in, H, lam=0.8, f_target=0.002, decay=0.9, tau=0.1,
-                 bins=64, use_ste=True):
+                 bins=64, use_ste=True, eta=1.0, z_init=2.5):
         super().__init__()
         self.H, self.lam, self.decay = H, lam, decay
         self.f_target, self.tau, self.bins = f_target, tau, bins
-        self.use_ste = use_ste
+        self.use_ste, self.eta = use_ste, eta
+        self.register_buffer("z", torch.tensor(float(z_init)), persistent=False)
         self.W_in = nn.Linear(n_in, H)
         self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
         self.last_frac, self.last_pair = 1.0, 1.0
@@ -710,11 +712,20 @@ class EventHistRNN(nn.Module):
             cum = torch.cumsum(cnt, 0)
             target = (1.0 - self.f_target) * n
             k = int((cum < target).sum().clamp(max=self.bins))
-            thr = edges[k] if k < self.bins else edges[-1]
-            mask = (a >= thr).float()
+            thr_budget = edges[k] if k < self.bins else edges[-1]   # 钉工作量，不可微
+            mask = (a >= thr_budget).float()
             if self.use_ste:
-                soft = torch.sigmoid((a - thr) / self.tau)
+                # 梯度路径单独走：用可微的 mean + z·std 当软阈值。
+                # 直方图阈值只负责「每步做多少事」，不负责传梯度（§1c：没有阈值梯度精度会塌）。
+                m = a.mean()
+                sd = a.std(unbiased=False)
+                thr_soft = m + self.z.item() * sd
+                soft = torch.sigmoid((a - thr_soft) / self.tau)
                 msk = soft - soft.detach() + mask
+                if self.training:
+                    with torch.no_grad():
+                        rate = mask.mean()
+                        self.z.add_(self.eta * (rate - self.f_target)).clamp_(0.0, 12.0)
             else:
                 msk = mask
             h = h * self.decay * (1.0 - msk) + msk * torch.tanh(u)
@@ -734,7 +745,8 @@ class EventHistRNN(nn.Module):
 
     def extra(self):
         return {"union_frac": round(self.last_frac, 4),
-                "pair_rate": round(self.last_pair, 5)}
+                "pair_rate": round(self.last_pair, 5),
+                "z": round(float(self.z), 3)}
 
 
 def count_params(model, n_in, H, n_classes):

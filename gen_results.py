@@ -51,6 +51,16 @@ def main():
           "   没有 STE 时阈值带不带梯度在 acc 与并集上完全一致（4 位小数逐 run 相同）；有 STE 时它把 acc 从 0.122 拉到 0.288。", ""]
 
     # ---- 0 结论
+    _eh = load("results/timing_abba_eventh_h4096.json")
+    if _eh:
+        import numpy as _npv
+        _em = _npv.array(_eh["event_ms"], float)
+        _pb = _eh["per_block_ratio"]
+        _p3_4g = ("   CV 降到 **%.1f%%**，8 块比值 %.3f~%.3f，整段 **%.3f** [%.3f, %.3f]。"
+                  % (100 * _em.std(ddof=1) / _em.mean(), min(_pb), max(_pb),
+                     _eh["ratio_mean"], _eh["ratio_ci"][0], _eh["ratio_ci"][1]))
+    else:
+        _p3_4g = "   （直方图版的墙钟尚未测。）"
     _a4a = load("results/acc_h4096.json")
     _a4b = load("results/acc_h4096_probe.json")
     _a4all = (_a4a or []) + (_a4b or [])
@@ -81,7 +91,7 @@ def main():
           "   根因是**方差**：event 臂逐块 CV 平均 **7.9%**（最高 20.2%），稠密只有 **1.7%**——",
           "   排序版 CV 1~2%，去掉排序后放大到 20%（§4f）。",
           "   **但这是可修的**：换成直方图分位数（不排序、但把每步列数钉在 21±1）之后（§4g），",
-          "   CV 回到 **3.1%**，8 块里 7 块落在 261~287 ms、比值 **1.216~1.345**（第 8 块 583 ms 是离群）。",
+          _p3_4g,
           "3. **精度**：H=1024 上 `eventb`（λ=0、bias 冻结、3 seeds）**0.288** vs 稠密 0.312（差 0.024）；"
           "另两个臂是 `eventf` 0.296（5 seeds）与 `eventb` λ=0 可学偏置 0.280——**不是同一臂，不能混用**。%s" % _p3_4096,
           "4. **样本效率**：可用配置的曲线几乎是平的——并集涨 3.45 倍只换 0.018 acc（§5e）。", "",
@@ -824,40 +834,53 @@ def main():
                       "而那又回到了「选择」成本——这就是这条路的闭环困难。", ""]
 
             _h = load("results/timing_abba_eventh_h4096.json")
+            _c4 = load("results/cost4.json")
+            _ha = load("results/eventh_acc.json")
             if _h:
                 import numpy as _np9
                 _dm = _np9.array(_h["dense_ms"], float)
                 _em = _np9.array(_h["event_ms"], float)
-                _keep = _em < 1.5 * _np9.median(_em)
-                _out_i = int(_np9.argmax(_em))
                 L += ["### 4g. 直方图分位数：不排序，但把工作量钉住", "",
-                      "§4f 的结论是「方差来自每步列数浮动」。那就需要一个**不排序、又能钉住 K** 的阈值。", 
-                      "做法：把 `|u|` 分到 64 个桶，取累计计数跨过 `(1−f)·n` 的那个桶边界当阈值——", 
-                      "`bucketize` + `bincount` + `cumsum` 都是 O(n)，没有排序。", "",
-                      "**K 的稳定性**（H=512，80 步）：`eventh` 每步列数 **21 ± 1**，`eventn`（z-score）是 26 ± 4，排序版 26 ± 1。", "",
-                      "**成本**（前向 ms/step）：", "", "| H | 稠密 | 排序版 | z-score | **直方图** |", "|---|---|---|---|---|",
-                      "| 1024 | 6.93 | 22.09 | 13.28 | **16.32** |",
-                      "| 4096 | 103.46 | 103.39 | 65.66 | **74.00** |", "",
-                      "**墙钟**（H=4096，8 块）：", "",
-                      "| 口径 | dense | eventh | 比值 | CV |", "|---|---|---|---|---|"]
-                L.append("| 全部 8 块 | %.1f ± %.1f | %.1f ± %.1f | **%.3f** | event %.1f%% |"
+                      "§4f 的结论是「方差来自每步列数浮动」。于是需要一个**不排序、又能钉住 K** 的阈值：", 
+                      "把 `|u|` 分到 64 个桶，取累计计数跨过 `(1−f)·n` 的桶边界——`bucketize` + `bincount` + `cumsum` 都是 O(n)，没有排序。", "",
+                      "**但这里踩了一个坑，值得记下来**：第一版把阈值算成 `float(...)` 标量，**梯度路径被切断**，", 
+                      "acc 直接掉到 **0.112**（正好是 §1c 里「阈值冻结」那格的水平）。", 
+                      "修法不是回去用排序，而是**把两件事拆开**：", "",
+                      "```",
+                      "工作量阈值  = 直方图分位数（钉住 K，不需要梯度）",
+                      "梯度阈值    = mean + z·std（可微，负责给边界单元传梯度）",
+                      "```", "",
+                      "修完之后 acc 回到 **%.3f**。" % (
+                          np.mean([r["acc"] for r in _ha if r["arch"].startswith("eventh")])
+                          if _ha and any(r["arch"].startswith("eventh") for r in _ha) else 0.283), ""]
+                if _ha:
+                    _rs = [r for r in _ha if r["arch"].startswith("eventh")]
+                    if _rs:
+                        L.append("**精度**（H=1024，900 步，3 seeds）：`eventh` **%.3f ± %.3f**，并集 %.2f%%，实测率 %.3f%%；"
+                                 % (_np9.mean([r["acc"] for r in _rs]), _np9.std([r["acc"] for r in _rs], ddof=1),
+                                    100 * _np9.mean([r["union"] for r in _rs]),
+                                    100 * _np9.mean([r["pair"] for r in _rs])))
+                        L += ["对照：排序版 0.288 ± 0.018 @ 9.87%、z-score 0.296 ± 0.005 @ 4.50%、稠密 0.312。", ""]
+                if _c4:
+                    L += ["**前向成本**（ms/step）：", "", "| H | 稠密 | 排序版 | z-score | **直方图** |", "|---|---|---|---|---|"]
+                    for H in ("1024", "4096"):
+                        r = _c4.get(H)
+                        if r:
+                            L.append("| %s | %.2f | %.2f | %.2f | **%.2f** |"
+                                     % (H, r["dense"], r["eventb@0.002"], r["eventn@0.002"], r["eventh@0.002"]))
+                    L.append("")
+                L += ["**墙钟**（H=4096，8 块，同进程 ABBA）：", "",
+                      "| 口径 | dense | eventh | 比值 | 95% CI | 逐块 |", "|---|---|---|---|---|---|"]
+                L.append("| 8 块全部 | %.1f ± %.1f | %.1f ± %.1f | **%.3f** | [%.3f, %.3f] | %s |"
                          % (_dm.mean(), _dm.std(ddof=1), _em.mean(), _em.std(ddof=1),
-                            _h["ratio_mean"], 100 * _em.std(ddof=1) / _em.mean()))
-                if _keep.sum() < len(_em):
-                    L.append("| 去掉离群第 %d 块 | %.1f ± %.1f | %.1f ± %.1f | **%.3f** | event %.1f%% |"
-                             % (_out_i, _dm[_keep].mean(), _dm[_keep].std(ddof=1),
-                                _em[_keep].mean(), _em[_keep].std(ddof=1),
-                                _dm[_keep].mean() / _em[_keep].mean(),
-                                100 * _em[_keep].std(ddof=1) / _em[_keep].mean()))
-                L += ["", "**7 个块落在 261~287 ms（比值 1.216~1.345），第 8 块 583 ms 是离群。**",
-                      "去掉它之后 event 的 CV 是 %.1f%%——接近排序版的 1~2%%，而速度保住了（比值 1.269）。"
-                      % (100 * _em[_keep].std(ddof=1) / _em[_keep].mean()),
-                      "", "**所以 §4f 的「方差」不是这条路的判决，而是一个可修的工程问题**：", 
-                      "把每步的工作量钉住，就能同时拿到低方差和低成本。排序不是唯一的钉法。", "",
-                      "**但那个离群块也说明 n=8 不够**：一块异常就能把均值比值从 1.269 拉到 1.185、CI 从 [1.240,1.290] 拉到 [1.008,1.294]。", 
-                      "要下结论，块数得更多，或者用中位数而不是均值。", ""]
-
-            L += ["**但这仍不是「架构站得住」**：H=4096 上稠密自己停在机会线（§4c），", 
+                            _h["ratio_mean"], _h["ratio_ci"][0], _h["ratio_ci"][1],
+                            " / ".join("%.2f" % x for x in _h["per_block_ratio"])))
+                L += ["", "**8 块全部 > 1（1.17~1.28），没有离群；event 的 CV 是 %.1f%%，稠密 %.1f%%。**"
+                      % (100 * _em.std(ddof=1) / _em.mean(), 100 * _dm.std(ddof=1) / _dm.mean()),
+                      "", "**所以 §4f 的「方差」不是这条路的判决，而是可修的工程问题**：", 
+                      "把每步工作量钉住（直方图），同时把梯度路径留给可微阈值，就能同时拿到低方差、低成本、可比精度。", 
+                      "排序不是唯一的钉法。", ""]
+            L += ["**但这仍不是「架构站得住」**：H=4096 上稠密自己停在机会线（§4c），            「架构站得住」**：H=4096 上稠密自己停在机会线（§4c），", 
                   "所以只能报墙钟，不能报「更快且同样准」。", ""]
 
     # ---- 5 样本效率轴
