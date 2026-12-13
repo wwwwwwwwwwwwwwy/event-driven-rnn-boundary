@@ -1,0 +1,36 @@
+{
+ "H": 1024,
+ "batch": 64,
+ "rows": [
+  {
+   "variant": "dense（下界）",
+   "ms": 6.84,
+   "ratio": 1.0
+  },
+  {
+   "variant": "eventt 默认（STE + 64 桶）",
+   "ms": 14.77,
+   "ratio": 0.463
+  },
+  {
+   "variant": "关掉 STE（只有 mask）",
+   "ms": 11.32,
+   "ratio": 0.604
+  },
+  {
+   "variant": "16 桶",
+   "ms": 15.58,
+   "ratio": 0.439
+  },
+  {
+   "variant": "32 桶",
+   "ms": 14.62,
+   "ratio": 0.468
+  },
+  {
+   "variant": "关 STE + 16 桶",
+   "ms": 11.02,
+   "ratio": 0.621
+  }
+ ]
+}
