@@ -1641,6 +1641,36 @@ def main():
                       "1. **「太密一定变慢」是跨任务普遍的**——两个族、两条曲线都掉 30% 以上；",
                       "2. **「太稀会回升」不成立**——那是 mqar4 上 1% 量级的噪声；",
                       "3. **最优稀疏度由任务与宽度共同决定**，不是一个常数。", ""]
+            _dc = {}
+            for _tag, _f in (("mqar4", "results/denorm_mqar4_ftz0.json"),
+                             ("copy8", "results/denorm_copy8_ftz0.json"),
+                             ("copy8_ftz", "results/denorm_copy8_ftz1.json")):
+                _d = load(_f)
+                if _d:
+                    _dc[_tag] = _d
+            if _dc.get("copy8") and _dc.get("mqar4") and _dc.get("copy8_ftz"):
+                L += ["### 4q. denormal 跨任务复现，FTZ 确实把它清零", "",
+                      "§4j 的 denormal 只在 mqar4 上测过。换 copy8 再测，并用 FTZ 做对照",
+                      "（1200 步，H=1024，统计所有参数 `exp_avg` 里的**真 denormal**，零单独排除）：", "",
+                      "| 任务 | FTZ | 真 denormal | 占比 |", "|---|---|---|---|"]
+                for _tag, _label, _ftz in (("mqar4", "mqar4", "关"),
+                                           ("copy8", "copy8", "关"),
+                                           ("copy8_ftz", "copy8", "**开**")):
+                    _d = _dc.get(_tag)
+                    if not _d:
+                        continue
+                    L.append("| %s | %s | %d / %d | **%.1f%%** |"
+                             % (_label, _ftz, _d["exp_avg_denormals"], _d["exp_avg_numel"],
+                                100 * _d["frac"]))
+                L += ["",
+                      "**三件事**：", "",
+                      "1. denormal 是**跨任务普遍的**（两个族都有，%.1f%% / %.1f%%）；"
+                      % (100 * _dc["mqar4"]["frac"], 100 * _dc["copy8"]["frac"]),
+                      "2. copy8 更严重（并集 %.2f%% vs %.2f%%，更新更稀疏）；"
+                      % (100 * _dc["copy8"]["union"], 100 * _dc["mqar4"]["union"]),
+                      "3. **开 FTZ 之后完全为 0**——这是「FTZ 修复」的直接证据，不只是耗时变好了。", "",
+                      ("（注意这次的 mqar4 是 %.1f%%，§4j 那次单看 `W` 是 22.9%%——分母不同："
+                       "这里是全部参数，那里只数 `W`。）" % (100 * _dc["mqar4"]["frac"])), ""]
             L += ["**§4 一共十五个小节，按四个问题分组**：", "",
                   "| 问题 | 小节 | 结论 |", "|---|---|---|",
                   "| 墙钟能不能过 1 | 4a–4d、4g、4l、4o | 能，H≥2048；H=4096 上 1.248（1280 步） |",
