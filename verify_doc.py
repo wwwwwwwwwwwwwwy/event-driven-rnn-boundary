@@ -729,6 +729,18 @@ def main():
             _add(_sti.mean(_v))
             for _x in _v:
                 _add(_x)
+    # §9 的并集—比值拟合（由 f_sweep 现算，与文档里的系数绑定）
+    _fsh = load("results/f_sweep_h2048.json")
+    if _fsh:
+        import numpy as _npz
+        _ref = (_npz.mean(_fsh["dense_before"]) + _npz.mean(_fsh["dense_after"])) / 2.0
+        _u = _npz.array([100 * r["union"] for r in _fsh["rows"]])
+        _q = _npz.array([_ref / r["ms"] for r in _fsh["rows"]])
+        _k, _b = _npz.polyfit(_u, _q, 1)
+        _add(_b)
+        _add(-_k)
+        _r2 = float(_npz.corrcoef(_u, _q)[0, 1] ** 2)
+        _add(_r2)
     _lzc = load("results/lazy_cost.json")
     if _lzc:
         for _r in _lzc.get("rows") or []:
