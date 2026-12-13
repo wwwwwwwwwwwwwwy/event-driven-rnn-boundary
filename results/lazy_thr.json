@@ -1,0 +1,86 @@
+[
+ {
+  "R": 1,
+  "mode": "full",
+  "seed": 0,
+  "acc": 0.2188,
+  "train_ms": 68.05
+ },
+ {
+  "R": 1,
+  "mode": "full",
+  "seed": 1,
+  "acc": 0.2188,
+  "train_ms": 68.13
+ },
+ {
+  "R": 1,
+  "mode": "full",
+  "seed": 2,
+  "acc": 0.2695,
+  "train_ms": 68.26
+ },
+ {
+  "R": 2,
+  "mode": "thr",
+  "seed": 0,
+  "acc": 0.3086,
+  "train_ms": 68.55
+ },
+ {
+  "R": 2,
+  "mode": "thr",
+  "seed": 1,
+  "acc": 0.3164,
+  "train_ms": 67.54
+ },
+ {
+  "R": 2,
+  "mode": "thr",
+  "seed": 2,
+  "acc": 0.3164,
+  "train_ms": 67.78
+ },
+ {
+  "R": 4,
+  "mode": "thr",
+  "seed": 0,
+  "acc": 0.3047,
+  "train_ms": 69.38
+ },
+ {
+  "R": 4,
+  "mode": "thr",
+  "seed": 1,
+  "acc": 0.3125,
+  "train_ms": 68.45
+ },
+ {
+  "R": 4,
+  "mode": "thr",
+  "seed": 2,
+  "acc": 0.3125,
+  "train_ms": 68.21
+ },
+ {
+  "R": 8,
+  "mode": "thr",
+  "seed": 0,
+  "acc": 0.3086,
+  "train_ms": 87.52
+ },
+ {
+  "R": 8,
+  "mode": "thr",
+  "seed": 1,
+  "acc": 0.3359,
+  "train_ms": 81.49
+ },
+ {
+  "R": 8,
+  "mode": "thr",
+  "seed": 2,
+  "acc": 0.3203,
+  "train_ms": 80.95
+ }
+]
