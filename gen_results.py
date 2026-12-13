@@ -1749,6 +1749,62 @@ def main():
                           "- 想省算力：0.2% 放电率，H=4096 上比值 **1.248**，精度 0.279（低于稠密 0.312）；",
                           "- 想要精度：3% 放电率，精度 **0.335**（高于稠密），但比值 0.742；",
                           "- **没有哪个配置同时赢两项。**", ""]
+            import numpy as _npu
+            _uc = load("results/union_ctl.json")
+            _d1 = load("results/union_drift_h1024.json")
+            _d2 = load("results/union_drift_h2048.json")
+            _d4 = load("results/union_drift_h4096.json")
+            if _uc and _d1 and _d2:
+                L += ["### 4s. 并集坍缩是宽度效应；直接控制并集反而更差", "",
+                      "§7b 说换机制的第二条硬约束是「并集必须随宽度基本不增」。先测它到底怎么变。",
+                      "用 `eventt` 跑 900 步，记录每 100 步一组的并集均值：", "",
+                      "| H | 首块 | 末块 | 变化 | 块间范围 |", "|---|---|---|---|---|"]
+                for _tag, _d in (("1024", _d1), ("2048", _d2), ("4096", _d4)):
+                    if not _d:
+                        continue
+                    _f = _npu.mean([r["first"] for r in _d])
+                    _l = _npu.mean([r["last"] for r in _d])
+                    L.append("| %s | %.2f%% | %.2f%% | **%+.0f%%** | %.2f~%.2f%% |"
+                             % (_tag, 100 * _f, 100 * _l, 100 * (_l / _f - 1),
+                                100 * _npu.mean([r["min_blk"] for r in _d]),
+                                100 * _npu.mean([r["max_blk"] for r in _d])))
+                _f1 = _npu.mean([r["first"] for r in _d1])
+                _l1 = _npu.mean([r["last"] for r in _d1])
+                _f2 = _npu.mean([r["first"] for r in _d2])
+                _l2 = _npu.mean([r["last"] for r in _d2])
+                L += ["",
+                      "**所以坍缩是宽度效应**：H=1024 上并集纹丝不动（%+.0f%%），"
+                      % (100 * (_l1 / _f1 - 1)),
+                      "H=2048 掉 %.0f%%，H=4096 在 §4h 里是 -54%%（那里用的是 eventh，640 步）。"
+                      % (100 * (1 - _l2 / _f2)),
+                      "**H 越大，模型越倾向于集中使用少数列**——参数冗余多，学出来的选择更重合。", "",
+                      "这反过来解释了 §4h 里「H=4096 更快」的一部分：不只是宽度摊薄了固定开销，",
+                      "**并集自己也缩了一半**，gather 的列数少了。", ""]
+                L += ["**那么直接控制并集会不会更好？** 把 `z` 控制器从 per-sample 放电率改接到并集上",
+                      "（`EventUnionRNN`，目标 6%），代价几乎为零——`hot = mask.amax(0)` 本来就算。", ""]
+                _ev = [r for r in _uc if r["kind"] == "eventt"]
+                _un = [r for r in _uc if r["kind"] == "union"]
+                if _ev and _un:
+                    L += ["| 控制量 | acc | 并集（块间 CV） | 放电率（块间 CV） |", "|---|---|---|---|",
+                          "| 放电率（eventt） | **%.3f ± %.3f** | %.2f%%（%.1f%%） | %.3f%%（%.1f%%） |"
+                          % (_npu.mean([r["acc"] for r in _ev]), _npu.std([r["acc"] for r in _ev], ddof=1),
+                             100 * _npu.mean([r["union_mean"] for r in _ev]),
+                             100 * _npu.mean([r["union_block_cv"] for r in _ev]),
+                             100 * _npu.mean([r["pair_mean"] for r in _ev]),
+                             100 * _npu.mean([r["pair_block_cv"] for r in _ev])),
+                          "| 并集（union） | %.3f ± %.3f | %.2f%%（**%.1f%%**） | %.3f%%（%.1f%%） |"
+                          % (_npu.mean([r["acc"] for r in _un]), _npu.std([r["acc"] for r in _un], ddof=1),
+                             100 * _npu.mean([r["union_mean"] for r in _un]),
+                             100 * _npu.mean([r["union_block_cv"] for r in _un]),
+                             100 * _npu.mean([r["pair_mean"] for r in _un]),
+                             100 * _npu.mean([r["pair_block_cv"] for r in _un])), "",
+                          "**反了**：直接控制并集让并集的块间 CV 从 %.1f%% 涨到 %.1f%%，acc 还低了一点。"
+                          % (100 * _npu.mean([r["union_block_cv"] for r in _ev]),
+                             100 * _npu.mean([r["union_block_cv"] for r in _un])),
+                          "原因是并集本身噪声大——它是 64 个样本选择的并集，",
+                          "把控制器直接接上去等于拿一个噪声更大的信号做反馈，而且反馈有一步延迟。", "",
+                          "**所以 §7b 的第二条约束其实已经被现有机制满足了**（H=1024 上 CV 2.8%、900 步不漂），",
+                          "不需要新机制去「钉住并集」。真正会漂的是大宽度，而那里的漂移恰好是**省成本的方向**。", ""]
             L += ["**§4 一共十五个小节，按四个问题分组**：", "",
                   "| 问题 | 小节 | 结论 |", "|---|---|---|",
                   "| 墙钟能不能过 1 | 4a–4d、4g、4l、4o | 能，H≥2048；H=4096 上 1.248（1280 步） |",

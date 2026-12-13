@@ -1,0 +1,56 @@
+[
+ {
+  "kind": "union",
+  "seed": 0,
+  "acc": 0.3125,
+  "union_mean": 0.0587,
+  "union_block_cv": 0.0586,
+  "pair_mean": 0.00178,
+  "pair_block_cv": 0.0096
+ },
+ {
+  "kind": "union",
+  "seed": 1,
+  "acc": 0.2617,
+  "union_mean": 0.0584,
+  "union_block_cv": 0.0662,
+  "pair_mean": 0.00177,
+  "pair_block_cv": 0.0106
+ },
+ {
+  "kind": "union",
+  "seed": 2,
+  "acc": 0.2539,
+  "union_mean": 0.0584,
+  "union_block_cv": 0.0674,
+  "pair_mean": 0.00177,
+  "pair_block_cv": 0.009
+ },
+ {
+  "kind": "eventt",
+  "seed": 0,
+  "acc": 0.3086,
+  "union_mean": 0.0676,
+  "union_block_cv": 0.024,
+  "pair_mean": 0.00176,
+  "pair_block_cv": 0.0113
+ },
+ {
+  "kind": "eventt",
+  "seed": 1,
+  "acc": 0.2695,
+  "union_mean": 0.0639,
+  "union_block_cv": 0.0228,
+  "pair_mean": 0.00177,
+  "pair_block_cv": 0.0096
+ },
+ {
+  "kind": "eventt",
+  "seed": 2,
+  "acc": 0.2734,
+  "union_mean": 0.0674,
+  "union_block_cv": 0.0368,
+  "pair_mean": 0.00176,
+  "pair_block_cv": 0.0101
+ }
+]
