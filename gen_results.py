@@ -1304,6 +1304,16 @@ def main():
                 if _e4t:
                     L.append("H=4096 从 1.213 提到 **%.3f**（[%.3f, %.3f]）。"
                              % (_e4t["ratio_mean"], _e4t["ratio_ci"][0], _e4t["ratio_ci"][1]))
+                _at = load("results/eventh_acc.json")
+                if _at:
+                    _rt = [r for r in _at if str(r.get("arch", "")).startswith("eventt")]
+                    _rh = [r for r in _at if str(r.get("arch", "")).startswith("eventh")]
+                    if _rt and _rh:
+                        L += ["",
+                              "**精度没有退化**（H=1024，900 步，3 seeds）：`eventt` **%.3f ± %.3f**，"
+                              % (_npq.mean([r["acc"] for r in _rt]), _npq.std([r["acc"] for r in _rt], ddof=1)) +
+                              "`eventh` %.3f ± %.3f。"
+                              % (_npq.mean([r["acc"] for r in _rh]), _npq.std([r["acc"] for r in _rh], ddof=1))]
                 L += ["",
                       "**但 `torch.compile` 仍然不通**：`idx = hot.nonzero(...)` 的输出尺寸是**数据相关的**",
                       "（动态形状），dynamo 必须 graph break。要静态建图就得固定 K，",

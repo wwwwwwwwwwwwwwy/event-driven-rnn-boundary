@@ -19,5 +19,26 @@
   "acc": 0.2695,
   "union": 0.0617,
   "pair": 0.00176
+ },
+ {
+  "arch": "eventt@0.002",
+  "seed": 0,
+  "acc": 0.3086,
+  "union": 1.0,
+  "pair": 1.0
+ },
+ {
+  "arch": "eventt@0.002",
+  "seed": 1,
+  "acc": 0.2695,
+  "union": 1.0,
+  "pair": 1.0
+ },
+ {
+  "arch": "eventt@0.002",
+  "seed": 2,
+  "acc": 0.2734,
+  "union": 1.0,
+  "pair": 1.0
  }
 ]
