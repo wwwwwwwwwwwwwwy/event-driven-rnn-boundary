@@ -1,0 +1,28 @@
+{
+ "1024": {
+  "dense_ms": 7.39,
+  "eventh_ms": 21.09,
+  "eventh_ratio": 0.35,
+  "eventh_compile_s": 0.2,
+  "eventh_compiled_ms": 23.44,
+  "eventh_compiled_ratio": 0.315,
+  "eventt_ms": 19.81,
+  "eventt_ratio": 0.373,
+  "eventt_compile_s": 0.2,
+  "eventt_compiled_ms": 20.37,
+  "eventt_compiled_ratio": 0.363
+ },
+ "4096": {
+  "dense_ms": 90.28,
+  "eventh_ms": 83.2,
+  "eventh_ratio": 1.085,
+  "eventh_compile_s": 0.1,
+  "eventh_compiled_ms": 81.82,
+  "eventh_compiled_ratio": 1.103,
+  "eventt_ms": 71.13,
+  "eventt_ratio": 1.269,
+  "eventt_compile_s": 0.1,
+  "eventt_compiled_ms": 79.34,
+  "eventt_compiled_ratio": 1.138
+ }
+}

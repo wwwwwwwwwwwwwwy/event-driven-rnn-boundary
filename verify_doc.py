@@ -678,7 +678,9 @@ def main():
             _add(_d["block8"]["ratio_vs_dense"][0])
     # §4j/§4k 的 FTZ 与 compile 结果
     for _p in ("results/abba_ftz_h1024.json", "results/abba_ftz_h2048.json",
-               "results/ftz_test.json", "results/abba16_h4096_ftz.json"):
+               "results/ftz_test.json", "results/abba16_h4096_ftz.json",
+               "results/abba16_h2048_ftz.json",
+               "results/abba_ftz_eventt_h1024.json", "results/abba_ftz_eventt_h4096.json"):
         _d = load(_p)
         if not _d:
             continue
@@ -699,6 +701,14 @@ def main():
                 _add(_st.mean(_dn) / _st.mean(_ev))
             except Exception:
                 pass
+    _et = load("results/eventt_compile.json")
+    if _et:
+        for _k, _v in _et.items():
+            if isinstance(_v, dict):
+                for _f in ("dense_ms", "eventh_ms", "eventt_ms"):
+                    _add(_v.get(_f))
+                for _f in ("eventh_ratio", "eventt_ratio"):
+                    _add(_v.get(_f))
     _cp = load("results/compile_test.json")
     if _cp:
         for _k, _v in _cp.items():

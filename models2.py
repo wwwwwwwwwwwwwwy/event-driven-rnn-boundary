@@ -786,6 +786,97 @@ class EventHistRNN(nn.Module):
                 "gap": round(self.last_gap, 2)}
 
 
+
+class EventTensorRNN(nn.Module):
+    """与 EventHistRNN 数值同构，但**全程不做 Python 标量提取**（没有 .item()/float()/int()）。
+
+    动机（§4k）：eventh 的 forward 每步有 4 次 `.item()`，`torch.compile` 每次都在
+    `lo = float(flat.min().detach())` 处 graph break，二十多个逐元素算子融不进去，
+    窄宽度下调度费吃掉全部收益。
+
+    做法：min/max 用 `aminmax` 一次拿；edges 用 arange 现算；分位点用 `gather` 取；
+    z 直接用 buffer 张量参与运算。探针用 `record` 开关（默认关），保证默认路径里没有 Python 分支。
+    """
+
+    fam = "event"
+
+    def __init__(self, n_in, H, lam=0.8, f_target=0.002, decay=0.9, tau=0.1,
+                 bins=64, use_ste=True, eta=1.0, z_init=2.5, record=False):
+        super().__init__()
+        self.H, self.lam, self.decay = H, lam, decay
+        self.f_target, self.tau, self.bins = f_target, tau, bins
+        self.use_ste, self.eta, self.record = use_ste, eta, record
+        self.register_buffer("z", torch.tensor(float(z_init)), persistent=False)
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+        self.last_frac, self.last_pair = 1.0, 1.0
+        self.last_segments = 0.0
+        self._u, self._p, self._s = [], [], []
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        u = torch.zeros(B, self.H, device=x.device)
+        h = torch.zeros(B, self.H, device=x.device)
+        idx = torch.arange(self.H, device=x.device)
+        out = []
+        offs = torch.arange(self.bins + 1, device=x.device, dtype=torch.float32) / self.bins
+        for t in range(T):
+            u = self.lam * u + self.W_in(x[:, t])
+            if idx.numel() > 0:
+                u = u + h[:, idx] @ self.W[:, idx].t()
+            a = u.abs()
+            flat = a.flatten()
+            n = flat.numel()
+            lo, hi = torch.aminmax(flat)
+            span = (hi - lo).clamp(min=1e-6)
+            edges = lo + span * offs                      # 全程张量，无 .item()
+            b = torch.bucketize(flat, edges)
+            cnt = torch.bincount(b, minlength=self.bins + 2)[: self.bins + 1]
+            cum = torch.cumsum(cnt, 0)
+            target = (1.0 - self.f_target) * n
+            k = (cum < target).sum().clamp(max=self.bins)
+            thr_budget = edges.gather(0, k.long().view(1))  # (1,) 张量
+            mask = (a >= thr_budget).float()
+            if self.use_ste:
+                m = a.mean()
+                sd = a.std(unbiased=False)
+                z_val = self.z.detach().clone()              # clone 断开版本号，否则 add_ 会让 backward 报错
+                thr_soft = m + z_val * sd
+                soft = torch.sigmoid((a - thr_soft) / self.tau)
+                msk = soft - soft.detach() + mask
+                if self.training:
+                    with torch.no_grad():
+                        self.z.add_(self.eta * (mask.mean() - self.f_target)).clamp_(0.0, 12.0)
+            else:
+                msk = mask
+            h = h * self.decay * (1.0 - msk) + msk * torch.tanh(u)
+            u = u * (1.0 - mask)
+            hot = mask.amax(0) > 0
+            idx = hot.nonzero(as_tuple=False).flatten()
+            if self.record and self.training:
+                with torch.no_grad():
+                    self._u.append(int(idx.numel()))
+                    self._p.append(float(mask.mean()))
+                    if idx.numel() > 1:
+                        self._s.append(int((idx[1:] - idx[:-1] > 1).sum()) + 1)
+                    else:
+                        self._s.append(int(idx.numel()))
+            out.append(h)
+        if self._u:
+            self.last_frac = float(sum(self._u) / len(self._u)) / self.H
+            self.last_pair = float(sum(self._p) / len(self._p))
+        if self._s:
+            self.last_segments = float(sum(self._s) / len(self._s))
+        self._u, self._p, self._s = [], [], []
+        return out
+
+    def extra(self):
+        return {"union_frac": round(self.last_frac, 4),
+                "pair_rate": round(self.last_pair, 5),
+                "z": round(float(self.z), 3),
+                "segments": round(self.last_segments, 2)}
+
+
 def count_params(model, n_in, H, n_classes):
     n = sum(p.numel() for p in model.parameters())
     return n + H * n_classes + n_classes
@@ -804,6 +895,9 @@ ARCHS = {
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("eventt"):
+        f = float(name.split("@")[1]) if "@" in name else 0.002
+        return EventTensorRNN(n_in, H, f_target=f, **kw), "event"
     if name.startswith("eventh"):
         f = float(name.split("@")[1]) if "@" in name else 0.002
         return EventHistRNN(n_in, H, f_target=f, **kw), "event"
