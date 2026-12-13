@@ -1,0 +1,92 @@
+[
+ {
+  "kind": "eventt",
+  "R": 1,
+  "seed": 0,
+  "acc": 0.3086
+ },
+ {
+  "kind": "eventt",
+  "R": 1,
+  "seed": 1,
+  "acc": 0.2695
+ },
+ {
+  "kind": "eventt",
+  "R": 1,
+  "seed": 2,
+  "acc": 0.2734
+ },
+ {
+  "kind": "eventt",
+  "R": 1,
+  "seed": 3,
+  "acc": 0.2656
+ },
+ {
+  "kind": "eventt",
+  "R": 1,
+  "seed": 4,
+  "acc": 0.2773
+ },
+ {
+  "kind": "lazy",
+  "R": 1,
+  "seed": 0,
+  "acc": 0.3086
+ },
+ {
+  "kind": "lazy",
+  "R": 1,
+  "seed": 1,
+  "acc": 0.2695
+ },
+ {
+  "kind": "lazy",
+  "R": 1,
+  "seed": 2,
+  "acc": 0.2734
+ },
+ {
+  "kind": "lazy",
+  "R": 1,
+  "seed": 3,
+  "acc": 0.2656
+ },
+ {
+  "kind": "lazy",
+  "R": 1,
+  "seed": 4,
+  "acc": 0.2773
+ },
+ {
+  "kind": "lazy",
+  "R": 2,
+  "seed": 0,
+  "acc": 0.3359
+ },
+ {
+  "kind": "lazy",
+  "R": 2,
+  "seed": 1,
+  "acc": 0.3359
+ },
+ {
+  "kind": "lazy",
+  "R": 2,
+  "seed": 2,
+  "acc": 0.3047
+ },
+ {
+  "kind": "lazy",
+  "R": 2,
+  "seed": 3,
+  "acc": 0.3516
+ },
+ {
+  "kind": "lazy",
+  "R": 2,
+  "seed": 4,
+  "acc": 0.3242
+ }
+]
