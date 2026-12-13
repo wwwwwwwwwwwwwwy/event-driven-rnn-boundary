@@ -1,0 +1,18 @@
+[
+ {
+  "ste": true,
+  "keep_thr": true,
+  "seed": 0,
+  "acc": 0.3555,
+  "union": 0.0927,
+  "pair": 0.002
+ },
+ {
+  "ste": true,
+  "keep_thr": false,
+  "seed": 0,
+  "acc": 0.1328,
+  "union": 0.0237,
+  "pair": 0.002
+ }
+]

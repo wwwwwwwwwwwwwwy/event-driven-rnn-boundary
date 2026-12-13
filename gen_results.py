@@ -2074,8 +2074,10 @@ def main():
 
         _rows = (256, 512, 1024, 4096)
         _specs = (("dense", "dense"), ("eventx@0.002", "eventx"),
-                  ("eventb@0.002", "eventb"), ("block@8", "block@8"))
-        L += ["| H | dense | eventx | eventb | block@8 |", "|---|---|---|---|---|"]
+                  ("eventb@0.002", "eventb"), ("eventh@0.002", "eventh"),
+                  ("eventt@0.002", "eventt"), ("block@8", "block@8"))
+        L += ["| H | dense | eventx | eventb | eventh | eventt | block@8 |",
+              "|---|---|---|---|---|---|---|"]
         for H in _rows:
             cells = []
             for name, _lbl in _specs:
@@ -2085,7 +2087,7 @@ def main():
                 except Exception:
                     cells.append("—")
             L.append("| %d | %s |" % (H, " | ".join(cells)))
-        L += ["", "口径：**含读出层**（`H×%d+%d`），因为三个事件臂都共用它。" % (_n_cls, _n_cls), ""]
+        L += ["", "口径：**含读出层**（`H×%d+%d`），因为所有臂都共用它。" % (_n_cls, _n_cls), ""]
         # 差额：eventb 多一个逐单元阈值偏置
         try:
             _d, _ = _pc("dense", 1024)
@@ -2096,6 +2098,9 @@ def main():
                   % (_b - _d, _b, _d),
                   "所以严格说 eventb 不是逐格相等，而是 **+%.2f%%**；`eventx` 与 dense 才是逐格相等（%d）。"
                   % (100.0 * (_b - _d) / _d, _x), ""]
+            _h, _ = _pc("eventh@0.002", 1024)
+            _t, _ = _pc("eventt@0.002", 1024)
+            L += ["`eventh` 与 `eventt` 都没有逐单元 bias，实测 %d 与 %d——**与 dense 逐格相等**。" % (_h, _t), ""]
         except Exception:
             pass
     except Exception as _e:

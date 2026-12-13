@@ -1,0 +1,9 @@
+{
+ "at": "2026-12-14T02:18:14",
+ "cpu": "Intel(R) Core(TM) Ultra 7 155H",
+ "clock_mhz": "1400",
+ "max_clock_mhz": "3800",
+ "power_scheme": "电源方案 GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (平衡)",
+ "blender": "32264",
+ "note": "Blender 自 00:53 起满载运行，会拖慢所有计时；dense 前向从 7.8 ms 涨到 11.9~16.9 ms"
+}
