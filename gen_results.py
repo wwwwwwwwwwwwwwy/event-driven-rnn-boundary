@@ -1195,6 +1195,18 @@ def main():
                               % (_fdn[0]["ms"], _fdn[-1]["ms"], _rf), ""]
                 _f1 = load("results/abba_ftz_h1024.json")
                 _f2 = load("results/abba_ftz_h2048.json")
+                _l2 = load("results/abba16_h2048_ftz.json")
+                _long2 = ""
+                if _l2:
+                    _lev = _npg.array([r["ms"] for r in _l2["rows"] if r["arm"] == "eventh@0.002"])
+                    _ldn = _npg.array([r["ms"] for r in _l2["rows"] if r["arm"] == "dense"])
+                    _long2 = ("**H=2048 拉到 1920 步（16 块）是 %.3f**：前 8 块 %.3f、后 8 块 %.3f——"
+                              "轻微衰减但仍在 1 以上；eventh CV %.1f%%，dense CV %.1f%%。"
+                              % (_ldn.mean() / _lev.mean(),
+                                 _ldn[:8].mean() / _lev[:8].mean(),
+                                 _ldn[8:].mean() / _lev[8:].mean(),
+                                 100 * _lev.std(ddof=1) / _lev.mean(),
+                                 100 * _ldn.std(ddof=1) / _ldn.mean()))
                 if _f1 and _f2 and _f4:
                     import numpy as _npf
                     _e4 = _npf.array([r["ms"] for r in _f4["rows"] if r["arm"] == "eventh@0.002"])
@@ -1214,6 +1226,8 @@ def main():
                           % (_d4.mean(), _e4.mean(), _d4.mean() / _e4.mean(),
                              100 * _e4.std(ddof=1) / _e4.mean()),
                           "",
+                          "",
+                          _long2,
                           "**交叉点落在 H=1024 与 2048 之间**：1024 慢 32%、2048 快 4.8%、4096 快 21%。",
                           "H=2048 的 1.048 有 CI 下界 1.035 > 1，所以**这一档是真的翻正了**，",
                           "而 §4g 那次 1.006（CI 含 1）是 denormal 吃掉了约 4% 的性能。", ""]
