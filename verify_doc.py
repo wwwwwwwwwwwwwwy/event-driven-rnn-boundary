@@ -701,6 +701,12 @@ def main():
                 _add(_st.mean(_dn) / _st.mean(_ev))
             except Exception:
                 pass
+    _wsf = load("results/width_scan_forward.json")
+    if _wsf:
+        for _r in _wsf:
+            _add(_r.get("ratio"))
+            _add(_r.get("dense_ms"))
+            _add(_r.get("event_ms"))
     _psw = load("results/pareto_same_width.json")
     if _psw and _psw.get("rows"):
         import statistics as _stp
