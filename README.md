@@ -372,14 +372,17 @@ PRIOR_ART.md            prior art 核查（EGRU / suRNN / Polar Sparsity / TEAL�
 BRAINALG_RESULTS.md     结论文档（§0–§10，数字全部由 JSON 生成）
 verify_doc.py           机器化核对：文档数字 vs JSON
 gen_results.py          文档生成器（拒绝手抄）
-models2.py              dense / EventRNN / EventFastRNN（eventx）/ EventBalRNN（eventb）
+models2.py              dense / EventRNN / EventFastRNN(eventx) / EventBalRNN(eventb)
+                        / EventHistRNN(eventh) / EventTensorRNN(eventt)
+models_lazy.py          EventLazyRNN（§4r 的惰性激活，失败实验）
+models_union.py         EventUnionRNN（§4s 的并集控制器，失败实验）
 models3.py              HybridRNN / BlockEventRNN
 tasks2.py               mqar4 / mqar8 / copy8 / copy16 / dmts
 timing_abba.py          同进程 ABBA 交错计时
 micro_event.py          单 matmul 微基准
 micro_scatter.py        per-sample scatter 微基准
 _beff3.py               并集实测 vs iid 公式（B_eff 拟合）
-results/*.json          原始数据
+results/*.json          原始数据（文档里每个数字都能在这里找到）
 ```
 
 ## License
