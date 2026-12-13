@@ -36,6 +36,8 @@ def run_block(m, head, opt, task, rng, steps):
 
 def main():
     torch.set_num_threads(int(os.environ.get("THREADS", "6")))
+    if os.environ.get("FTZ", "0") == "1":
+        print("set_flush_denormal ->", torch.set_flush_denormal(True), flush=True)
     task = tasks2.get("mqar4")
     _seed = int(os.environ.get("SEED", "0"))
     arms = {"dense": build("dense", 1e-4, task, seed=_seed),
@@ -88,7 +90,8 @@ def main():
            "ratio_mean": round(float(ratio.mean()), 3),
            "ratio_ci": [round(float(lo), 3), round(float(hi), 3)],
            "per_block_ratio": [round(float(x), 3) for x in ratio],
-           "per_block": per_block}
+           "per_block": per_block,
+           "ftz": os.environ.get("FTZ", "0") == "1"}
     io.open(OUT, "w", encoding="utf-8").write(json.dumps(out, indent=1))
     print("\ndense  %.2f ± %.2f ms/step" % (d.mean(), d.std(ddof=1)))
     print("%-14s %.2f ± %.2f ms/step" % (EVENT, e.mean(), e.std(ddof=1)))
