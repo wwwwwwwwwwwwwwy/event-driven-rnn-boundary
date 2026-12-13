@@ -48,12 +48,21 @@ def main():
     print("warmup done | %s 并集 %.2f%%" % (EVENT, 100 * u), flush=True)
     order = ["dense", EVENT]
     blocks = {k: [] for k in order}
+    per_block = {k: [] for k in order}
     for b in range(N_BLOCKS):
         for name in (order if b % 2 == 0 else order[::-1]):
             m, head, opt = arms[name]
             ms = run_block(m, head, opt, task, rng, STEPS_PER_BLOCK)
             blocks[name].append(ms)
-            print("[block %2d %-14s] %.2f ms/step" % (b, name, ms), flush=True)
+            ex = m.extra() if hasattr(m, "extra") else {}
+            per_block[name].append({"ms": round(ms, 2),
+                                    "union": ex.get("union_frac"),
+                                    "pair": ex.get("pair_rate")})
+            print("[block %2d %-14s] %.2f ms/step  并集 %s 率 %s"
+                  % (b, name, ms,
+                     ("%.2f%%" % (100 * ex["union_frac"])) if ex.get("union_frac") else "—",
+                     ("%.3f%%" % (100 * ex["pair_rate"])) if ex.get("pair_rate") else "—"),
+                  flush=True)
     # 精度：同一批权重、同一评测集，两臂都测
     accs = {}
     for name, (m, head, _opt) in arms.items():
@@ -78,7 +87,8 @@ def main():
            "event_ms": [round(float(x), 2) for x in e],
            "ratio_mean": round(float(ratio.mean()), 3),
            "ratio_ci": [round(float(lo), 3), round(float(hi), 3)],
-           "per_block_ratio": [round(float(x), 3) for x in ratio]}
+           "per_block_ratio": [round(float(x), 3) for x in ratio],
+           "per_block": per_block}
     io.open(OUT, "w", encoding="utf-8").write(json.dumps(out, indent=1))
     print("\ndense  %.2f ± %.2f ms/step" % (d.mean(), d.std(ddof=1)))
     print("%-14s %.2f ± %.2f ms/step" % (EVENT, e.mean(), e.std(ddof=1)))

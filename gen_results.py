@@ -90,7 +90,7 @@ def main():
           "   **但在冻结工作点的八块追踪里，比值从 1.23 一路摆到 0.78**（并集与放电率全程稳定）；",
           "   根因是**方差**：event 臂逐块 CV 平均 **7.9%**（最高 20.2%），稠密只有 **1.7%**——",
           "   排序版 CV 1~2%，去掉排序后放大到 20%（§4f）。",
-          "   **但这是可修的**：换成直方图分位数（不排序、但把每步列数钉在 21±1）之后（§4g），",
+          "   **但这是可修的**：换成直方图分位数（不排序、但把每步并集列数钉在 290±9）之后（§4g），",
           _p3_4g,
           "3. **精度**：H=1024 上 `eventb`（λ=0、bias 冻结、3 seeds）**0.288** vs 稠密 0.312（差 0.024）；"
           "另两个臂是 `eventf` 0.296（5 seeds）与 `eventb` λ=0 可学偏置 0.280——**不是同一臂，不能混用**。%s" % _p3_4096,
@@ -679,7 +679,10 @@ def main():
                     L.append("| %s | %.2f | %.2f | **%.2f** | **%.2f×** |"
                              % (H, r["dense"], r["eventb(排序)"], r["eventn(均值+std)"],
                                 r["eventn(均值+std)"] / r["dense"]))
-            L += ["", "H=4096 上前向**比稠密还快 29%**；H=1024 仍慢（1.60×），与「窄宽度惩罚固定开销」一致。", ""]
+            L += ["", "H=4096 上前向**比稠密还快 29%**；H=1024 仍慢（1.60×），与「窄宽度惩罚固定开销」一致。", "",
+                  "**口径提醒（复审要求补）**：这张表来自 `results/normq_cost.json`，`_normq_cost.py` 默认 **8 线程**；",
+                  "§4g 的成本表来自 `results/cost4.json`，`_cost4.py` 硬编码 **10 线程**。**两套不可横向比**——",
+                  "同一个 `eventn@4096`：8 线程 78.43 ms，10 线程 57.99 ms（差 26%）。", ""]
         if _nacc:
             L += ["**第三关：精度——这里有一个必须排除的混杂**（H=1024，900 步，lr=5e-4）：", "",
                   "| 臂 | 实测率 | acc | 并集 | n |", "|---|---|---|---|---|"]
@@ -798,15 +801,17 @@ def main():
             _zc2 = load("results/z_vs_cost.json")
             if _zc2:
                 L += ["### 4e. 成本对列数到底是不是单调的？", "",
-                      "先把「列数」这个变量单独隔离：**同一份权重、同一个进程、只改 z**，", 
+                      "先把「列数」这个变量单独隔离：**同一个进程、只改 z**（权重仍在缓慢漂移，见下），", 
                       "每种 z 跑 30 步，记录每步的活跃列数与耗时（H=4096）：", "",
                       "| z | 活跃列数 | 列数 sd | 列数 max | ms/step | ms/列 |", "|---|---|---|---|---|---|"]
                 for r in _zc2:
                     L.append("| %.2f | %.0f | %.0f | %.0f | **%.1f** | %.3f |"
                              % (r["z"], r["k_mean"], r["k_sd"], r["k_max"], r["ms"], r["ms_per_col"]))
-                L += ["", "**结论：固定权重时，成本对列数单调**——1782 列要 544 ms，78 列只要 284 ms。",
-                      "而且低列数端有个**地板**：58 列（302.7 ms）与 78 列（284.4 ms）差不多，", 
-                      "说明每步有一块与列数无关的固定开销。", "",
+                L += ["", "**结论：除低端地板外，成本对列数单调**——1782 列要 544 ms，78 列只要 284 ms。",
+                      "**但不是严格单调**：58 列（302.7 ms）比 78 列（284.4 ms）还多 **6.4%**——",
+                      "低列数端有一块与列数无关的固定开销，把这一段抬起来了。", "",
+                      "**方法学 caveat（复审指出）**：探针循环里仍在 `opt.step()`，6 个 z 共 180 步，",
+                      "权重累计漂移不可忽略。所以「只改 z」是相对说法，不是严格受控实验。", "",
                       "**所以「列少反而慢」这个说法只在跨训练阶段比较时成立，不是稀疏度本身的性质。**", ""]
 
             _cv = load("results/cv_analysis.json")
@@ -815,23 +820,45 @@ def main():
                       "把 13 次 ABBA 的逐块耗时都拿来算变异系数（CV = 块间 sd / 块内均值）：", "",
                       "| 文件 | 臂 | dense CV | event CV | 比值 |", "|---|---|---|---|---|"]
                 for r in _cv:
-                    arm = "eventn（无排序）" if "eventn" in r["file"] or "frozen" in r["file"] else "eventb（排序）"
+                    _fn = r["file"]
+                    if "eventn" in _fn or "frozen" in _fn:
+                        _arm = "eventn（z-score）"
+                    elif _fn == "timing_abba.json" or "eventx" in _fn:
+                        _arm = "eventx（排序）"
+                    else:
+                        _arm = "eventb（排序）"
                     L.append("| %s | %s | %.1f%% | %.1f%% | %.3f |"
-                             % (r["file"].replace(".json", ""), arm,
+                             % (r["file"].replace(".json", ""), _arm,
                                 100 * r["dense_cv"], 100 * r["event_cv"], r["ratio"] or 0))
                 _d = np.mean([r["dense_cv"] for r in _cv])
                 _e = np.mean([r["event_cv"] for r in _cv])
+                def _band(pred):
+                    xs = [r["event_cv"] for r in _cv if pred(r["file"])]
+                    if not xs:
+                        return "—"
+                    if len(xs) == 1:
+                        return "%.2f%%（n=1）" % (100 * xs[0])
+                    return "%.2f~%.2f%%" % (100 * min(xs), 100 * max(xs))
+                _b_evb_big = _band(lambda f: "eventb" in f and "h512" not in f)
+                _b_evb_sm = _band(lambda f: "eventb" in f and "h512" in f)
+                _b_evx = _band(lambda f: f == "timing_abba.json" or "eventx" in f)
+                _b_evn = _band(lambda f: "eventn" in f or "frozen" in f)
                 L += ["", "**dense 平均 CV %.1f%%，event 平均 CV %.1f%%——差 %.1f 倍。**"
                       % (100 * _d, 100 * _e, _e / _d),
-                      "而且**排序版与无排序版分得开**：`eventb` 的 CV 是 1.1~1.8%",
-                      "`eventn` 是 3.6~20.2%。", "",
+                      "**按实现分档（不是「排序 / 无排序」二分）**：",
+                      "- `eventb`，H≥1024：%s；`eventb`，H=512：%s" % (_b_evb_big, _b_evb_sm),
+                      "- `eventx`：%s；`eventn`（含冻结）：%s" % (_b_evx, _b_evn),
+                      "",
+                      "**「排序版 CV 1~2%」这个说法是错的**（复审用本表自己的行否掉了它）：",
+                      "H=512 的排序版就有 5.3%，`eventx` 到 10.4%。正确的分界是**宽度**，不是排序——",
+                      "只有 H≥1024 的 `eventb` 才稳定在 1% 附近。", "",
                       "**所以「列少反而慢」不是稀疏度的性质，是「每步工作量浮动」的结果。**",
                       "排序版用 top-K 把每步的列数钉死，耗时稳定；去掉排序之后列数随分布浮动，", 
                       "耗时的块间方差被放大 4.7 倍。20% 的 CV 配 n=6~8 块，比值的 95% CI 就是 ±0.1~0.2，", 
                       "**必然跨过 1**——这正是 `abba_frozen_h4096.json` 给出的 [0.991, 1.260]。", "",
-                      "**代价-稳定性权衡**：排序买的是稳定性（CV 1~2%），无排序买的是速度（前向省 37%，CV 涨到 20%）。", 
-                      "要同时拿到两者，得把每步的工作量重新钉住（固定预算的稀疏），", 
-                      "而那又回到了「选择」成本——这就是这条路的闭环困难。", ""]
+                      "**代价-稳定性权衡**：排序买的是稳定性（H≥1024 时 CV ~1%），无排序买的是速度（前向省 37%，CV 涨到 20%）。", 
+                      "要同时拿到两者，得把每步的工作量重新钉住——**§4g 用直方图分位数做到了，没有回到排序**。", 
+                      "所以这不是「闭环困难」，是一个可修的工程问题。", ""]
 
             _h = load("results/timing_abba_eventh_h4096.json")
             _c4 = load("results/cost4.json")
@@ -840,11 +867,28 @@ def main():
                 import numpy as _np9
                 _dm = _np9.array(_h["dense_ms"], float)
                 _em = _np9.array(_h["event_ms"], float)
+                _kd = load("results/k_dist.json") or {}
+                _k4096, _k512 = _kd.get("4096"), _kd.get("512")
+                _kdef = ""
+                if _k4096:
+                    _kdef = ("**先把「K」定义清楚**（§0 早先写错过一次）：`pair_rate` 是 per-sample 每步放电率，实测 **%.3f%%**（目标 0.2%%）；"
+                             "`union_frac` 是每步**跨 batch 的并集**列数 / H，H=4096 上是 **%.0f ± %.0f 列**"
+                             "（CV %.1f%%，min %.0f / max %.0f，n=%d）"
+                             % (100 * _k4096["pair_mean"], _k4096["k_mean"], _k4096["k_sd"],
+                                100 * _k4096["k_cv"], _k4096["k_min"], _k4096["k_max"], _k4096["n"]))
+                    if _k512:
+                        _kdef += ("；同一个量在 H=512/batch=32 上是 %.0f ± %.0f 列，**不能拿来当 H=4096 的数**"
+                                  % (_k512["k_mean"], _k512["k_sd"]))
+                    _kdef += "（`results/k_dist.json`，200 步纯前向，取后 100 步）。"
                 L += ["### 4g. 直方图分位数：不排序，但把工作量钉住", "",
                       "§4f 的结论是「方差来自每步列数浮动」。于是需要一个**不排序、又能钉住 K** 的阈值：", 
                       "把 `|u|` 分到 64 个桶，取累计计数跨过 `(1−f)·n` 的桶边界——`bucketize` + `bincount` + `cumsum` 都是 O(n)，没有排序。", "",
+                      _kdef, "",
                       "**但这里踩了一个坑，值得记下来**：第一版把阈值算成 `float(...)` 标量，**梯度路径被切断**，", 
                       "acc 直接掉到 **0.112**（正好是 §1c 里「阈值冻结」那格的水平）。", 
+                      "**溯源缺口（复审指出，必须说）**：那一版实现已不在仓库里——`models2.py` 没有 git 历史，",
+                      "用现行 `use_ste=False` 复现出的是 **0.148 / 并集 1.85%**，对不上 0.112 / 2.86%。",
+                      "数字留在 `results/eventh_acc_nograd.json`，但它对应的代码不可复现，只能当一次观测。", 
                       "修法不是回去用排序，而是**把两件事拆开**：", "",
                       "```",
                       "工作量阈值  = 直方图分位数（钉住 K，不需要梯度）",
@@ -852,23 +896,28 @@ def main():
                       "```", "",
                       "修完之后 acc 回到 **%.3f**。" % (
                           np.mean([r["acc"] for r in _ha if r["arch"].startswith("eventh")])
-                          if _ha and any(r["arch"].startswith("eventh") for r in _ha) else 0.283), ""]
+                          if _ha and any(r["arch"].startswith("eventh") for r in _ha) else 0.283), "",
+                      "**这条梯度路径的边界（复审实测）**：训练 900 步后 z 落到 **0.03~0.05**，被 `clamp_(0,12)` 的下界卡住；",
+                      "此时 `thr_soft ≈ mean`，sigmoid 软掩码覆盖 **44.8%** 的条目——梯度确实在传",
+                      "（复审判定：把 thr_soft detach 后 |∂W_in| 从 159.24 变 195.53），",
+                      "但已不是「只给边界单元传梯度」，而是给近一半条目传。所以它是**兜底**，不是精确的边界梯度。", ""]
                 if _ha:
                     _rs = [r for r in _ha if r["arch"].startswith("eventh")]
                     if _rs:
-                        L.append("**精度**（H=1024，900 步，3 seeds）：`eventh` **%.3f ± %.3f**，并集 %.2f%%，实测率 %.3f%%；"
+                        L.append("**精度**（H=1024，900 步，3 seeds，**8 线程**）：`eventh` **%.3f ± %.3f**，并集 %.2f%%，实测率 %.3f%%；"
                                  % (_np9.mean([r["acc"] for r in _rs]), _np9.std([r["acc"] for r in _rs], ddof=1),
                                     100 * _np9.mean([r["union"] for r in _rs]),
                                     100 * _np9.mean([r["pair"] for r in _rs])))
-                        L += ["对照：排序版 0.288 ± 0.018 @ 9.87%、z-score 0.296 ± 0.005 @ 4.50%、稠密 0.312。", ""]
+                        L += ["对照：排序版 0.288 ± 0.018 @ 9.87%、z-score 0.296 ± 0.005 @ 4.50%、稠密 0.312。",
+                              "（同一脚本换 **6 线程** 跑 seed0 会得到 0.336——这个数依赖线程数，所以必须标明 8 线程。）", ""]
                 if _c4:
-                    L += ["**前向成本**（ms/step）：", "", "| H | 稠密 | 排序版 | z-score | **直方图** |", "|---|---|---|---|---|"]
+                    L += ["**前向成本**（ms/step，**10 线程**，`results/cost4.json`）：", "", "| H | 稠密 | 排序版 | z-score | **直方图** |", "|---|---|---|---|---|"]
                     for H in ("1024", "4096"):
                         r = _c4.get(H)
                         if r:
                             L.append("| %s | %.2f | %.2f | %.2f | **%.2f** |"
                                      % (H, r["dense"], r["eventb@0.002"], r["eventn@0.002"], r["eventh@0.002"]))
-                    L.append("")
+                    L += ["", "这张表与 §4d 那张（8 线程）**不可横向比**：同一个 `eventn@4096`，8 线程 78.43 ms、10 线程 57.99 ms。", ""]
                 L += ["**墙钟**（H=4096，8 块，同进程 ABBA）：", "",
                       "| 口径 | dense | eventh | 比值 | 95% CI | 逐块 |", "|---|---|---|---|---|---|"]
                 L.append("| seed 0（8 块） | %.1f ± %.1f | %.1f ± %.1f | **%.3f** | [%.3f, %.3f] | %s |"
@@ -887,7 +936,7 @@ def main():
                 _cv_d = 100 * _dm.std(ddof=1) / _dm.mean()
                 _r0 = _h["ratio_mean"]
                 _r1 = _h1["ratio_mean"] if _h1 else float("nan")
-                L += ["", "**两次独立跑的整段比值是 %.3f 与 %.3f；8 块全部 > 1，没有离群；event 的 CV 是 %.1f%%，稠密 %.1f%%。**"
+                L += ["", "**两次独立跑的整段比值是 %.3f 与 %.3f；H=4096 的 16 个块全部 > 1，没有离群；event 的 CV 是 %.1f%%，稠密 %.1f%%。**"
                       % (_r0, _r1, _cv_e, _cv_d),
                       "", "**所以 §4f 的「方差」不是这条路的判决，而是可修的工程问题**：",
                       "把每步工作量钉住（直方图），同时把梯度路径留给可微阈值，就能同时拿到低方差、低成本、可比精度。",
@@ -903,7 +952,10 @@ def main():
                       % (_dm2.mean(), _dm2.std(ddof=1), _em2.mean(), _em2.std(ddof=1),
                          _h2["ratio_mean"], _h2["ratio_ci"][0], _h2["ratio_ci"][1],
                          " / ".join("%.2f" % x for x in _h2["per_block_ratio"])), "",
-                      "**H=2048 是「打平且不稳」**：前 6 块事件臂快 3~8%，最后两块掉到 0.90 / 0.80，CI 含 1。", 
+                      "**H=2048 是「打平且不稳」**：前 6 块事件臂快 %.0f~%.0f%%，最后两块掉到 %.2f / %.2f，CI 含 1。"
+                      % (100 * (min(_h2["per_block_ratio"][:6]) - 1),
+                         100 * (max(_h2["per_block_ratio"][:6]) - 1),
+                         _h2["per_block_ratio"][6], _h2["per_block_ratio"][7]), 
                       "所以交叉点落在 **2048 与 4096 之间**，而 2048 这一档**不能声称更快**。", "",
                       "（H=2048 上那两块的退化与 §4f 描述的抖动同型；H=4096 的两次跑没有出现，原因仍不清楚。）", ""]
             L += ["**但这仍不是「架构站得住」**：H=4096 上稠密自己停在机会线（§4c），",
@@ -1370,6 +1422,12 @@ def main():
           "$PY _collapse_recheck.py  # §4b 复测：f=0.1% 到底塌不塌",
           "$PY _selcost.py       # 选择成本分解：kthvalue 占前向多少",
           "$PY _abba_b.py        # ABBA：dense vs eventb（H 由环境变量给）",
+          "# §4g 的 eventh 墙钟（10 线程，H=4096，8 块 x 80 步，两次 seed；缺这行就复现不出）：",
+          "$env:THREADS='10'; $env:H='4096'; $env:N_BLOCKS='8'; $env:STEPS_PER_BLOCK='80'",
+          "$env:EVENT_ARM='eventh@0.002'; $env:SEED='0'",
+          "$env:OUT_JSON='results/timing_abba_eventh_h4096.json'; $PY _abba_b.py",
+          "$env:SEED='1'; $env:OUT_JSON='results/timing_abba_eventh_h4096_seed1.json'; $PY _abba_b.py",
+          "$PY _k_dist.py       # 每步并集列数分布（§4g 的 K）",
           "# 宽度外推（§4c），PowerShell：",
           "$env:H=4096; $env:N_BLOCKS=8; $env:STEPS_PER_BLOCK=120; $env:SEED=1; $env:OUT_JSON='results/timing_abba_eventb_h4096_seed1.json'; $PY _abba_b.py",
           "$PY _acc_h4096.py   # H=4096 的精度：先给 dense 扫 lr（1e-4/3e-4/5e-4），再比 eventb",
