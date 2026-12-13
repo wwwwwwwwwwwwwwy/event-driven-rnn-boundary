@@ -491,7 +491,8 @@ def main():
                                     max(r["speedup"] for r in micro2["rows"])), ""]
 
     # ---- 4 宽度与墙钟（只吃 ABBA 数据）
-    L += ["## 4. 墙钟随宽度的走向（只用 ABBA 数据）", ""]
+    L += ["## 4. 墙钟随宽度的走向（本节即 §4a；只用 ABBA 数据）", "",
+          "（§4a 这个别名是给交叉引用用的：§4b 起才有独立小节，所以 §4 本身一直是 4a。）"]
     _ab = []
     for _lbl, _p in (("H=512 · eventb（ABBA）", "results/timing_abba_eventb_h512.json"),
                      ("H=512 · eventx（ABBA）", "results/timing_abba_eventx_h512.json"),
