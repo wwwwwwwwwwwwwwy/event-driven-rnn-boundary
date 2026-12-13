@@ -667,6 +667,76 @@ class EventNormRNN(nn.Module):
                 "z": round(float(self.z), 4)}
 
 
+class EventHistRNN(nn.Module):
+    """事件驱动：用**直方图分位数**定阈值——不排序，但每步的活跃数被钉住。
+
+    动机（§4f）：去掉排序的 z-score 阈值虽然省了 47% 的前向，但列数随分布浮动，
+    块间耗时 CV 从 1~2% 涨到 20%，比值因此不可靠。
+    直方图分位数用 O(n·log(bins)) 的分箱 + 累加代替排序，同时把 K 钉在 f·B·H 附近。
+    """
+
+    fam = "event"
+
+    def __init__(self, n_in, H, lam=0.8, f_target=0.002, decay=0.9, tau=0.1,
+                 bins=64, use_ste=True):
+        super().__init__()
+        self.H, self.lam, self.decay = H, lam, decay
+        self.f_target, self.tau, self.bins = f_target, tau, bins
+        self.use_ste = use_ste
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+        self.last_frac, self.last_pair = 1.0, 1.0
+        self._u, self._p = [], []
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        u = torch.zeros(B, self.H, device=x.device)
+        h = torch.zeros(B, self.H, device=x.device)
+        idx = torch.arange(self.H, device=x.device)
+        out = []
+        for t in range(T):
+            u = self.lam * u + self.W_in(x[:, t])
+            if idx.numel() > 0:
+                u = u + h[:, idx] @ self.W[:, idx].t()
+            a = u.abs()
+            flat = a.flatten()
+            n = flat.numel()
+            lo = float(flat.min().detach())
+            hi = float(flat.max().detach())
+            span = max(hi - lo, 1e-6)
+            edges = torch.linspace(lo, hi, self.bins + 1, device=a.device)
+            b = torch.bucketize(flat, edges)
+            cnt = torch.bincount(b, minlength=self.bins + 2)[: self.bins + 1]
+            cum = torch.cumsum(cnt, 0)
+            target = (1.0 - self.f_target) * n
+            k = int((cum < target).sum().clamp(max=self.bins))
+            thr = edges[k] if k < self.bins else edges[-1]
+            mask = (a >= thr).float()
+            if self.use_ste:
+                soft = torch.sigmoid((a - thr) / self.tau)
+                msk = soft - soft.detach() + mask
+            else:
+                msk = mask
+            h = h * self.decay * (1.0 - msk) + msk * torch.tanh(u)
+            u = u * (1.0 - mask)
+            hot = mask.amax(0) > 0
+            idx = hot.nonzero(as_tuple=False).flatten()
+            if self.training:
+                with torch.no_grad():
+                    self._u.append(int(idx.numel()))
+                    self._p.append(float(mask.mean()))
+            out.append(h)
+        if self._u:
+            self.last_frac = float(sum(self._u) / len(self._u)) / self.H
+            self.last_pair = float(sum(self._p) / len(self._p))
+        self._u, self._p = [], []
+        return out
+
+    def extra(self):
+        return {"union_frac": round(self.last_frac, 4),
+                "pair_rate": round(self.last_pair, 5)}
+
+
 def count_params(model, n_in, H, n_classes):
     n = sum(p.numel() for p in model.parameters())
     return n + H * n_classes + n_classes
@@ -685,6 +755,9 @@ ARCHS = {
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("eventh"):
+        f = float(name.split("@")[1]) if "@" in name else 0.002
+        return EventHistRNN(n_in, H, f_target=f, **kw), "event"
     if name.startswith("eventn"):
         f = float(name.split("@")[1]) if "@" in name else 0.002
         return EventNormRNN(n_in, H, f_target=f, **kw), "event"
