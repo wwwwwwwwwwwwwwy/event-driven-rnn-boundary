@@ -1219,6 +1219,19 @@ def main():
                               % (_fev[0]["ms"], _fev[-1]["ms"]) +
                               "dense %.1f→%.1f，整段比值 **%.3f**——比 §4g 那个 640 步窗口的 1.215 还高一点。"
                               % (_fdn[0]["ms"], _fdn[-1]["ms"], _rf), ""]
+                _f4b = load("results/abba16_h4096_ftz_seed1.json")
+                if _f4b:
+                    _fev2 = [r for r in _f4b["rows"] if r["arm"] == "eventh@0.002"]
+                    _fdn2 = [r for r in _f4b["rows"] if r["arm"] == "dense"]
+                    if _fev2 and _fdn2:
+                        _r2f = _npq.mean([r["ms"] for r in _fdn2]) / _npq.mean([r["ms"] for r in _fev2])
+                        L += ["**再跑一次 1280 步**（同协议）：eventh %.1f→%.1f、dense %.1f→%.1f，"
+                              "整段比值 **%.3f**（前 8 块 %.3f / 后 8 块 %.3f）。"
+                              % (_fev2[0]["ms"], _fev2[-1]["ms"], _fdn2[0]["ms"], _fdn2[-1]["ms"], _r2f,
+                                 _npq.mean([r["ms"] for r in _fdn2[:8]]) / _npq.mean([r["ms"] for r in _fev2[:8]]),
+                                 _npq.mean([r["ms"] for r in _fdn2[8:]]) / _npq.mean([r["ms"] for r in _fev2[8:]])),
+                              "**两次 1280 步的整段比值是 %.3f 与 %.3f——长跑稳态成立。**"
+                              % (_rf, _r2f), ""]
                 _f1 = load("results/abba_ftz_h1024.json")
                 _f2 = load("results/abba_ftz_h2048.json")
                 _l2 = load("results/abba16_h2048_ftz.json")

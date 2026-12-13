@@ -26,7 +26,7 @@ H = int(os.environ.get("H", "2048"))
 BATCH = int(os.environ.get("BATCH", "64"))
 STEPS = int(os.environ.get("STEPS_PER_BLOCK", "120"))
 N_BLOCKS = int(os.environ.get("N_BLOCKS", "16"))
-ARM = "eventh@0.002"
+ARM = os.environ.get("EVENT_ARM", "eventh@0.002")
 task = tasks2.get("mqar4")
 lossf = nn.CrossEntropyLoss()
 
