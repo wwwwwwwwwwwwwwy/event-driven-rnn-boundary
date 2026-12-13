@@ -70,7 +70,7 @@ for f in FS:
              100 * f, ex["z"]), flush=True)
 
 dense_tail = measure_dense("after")
-io.open("results/f_sweep.json", "w", encoding="utf-8").write(json.dumps(
+io.open("results/f_sweep_h%d.json" % H, "w", encoding="utf-8").write(json.dumps(
     {"H": H, "batch": BATCH, "steps": STEPS, "blocks": N_BLOCKS, "ftz": bool(OK),
      "dense_before": [round(x, 2) for x in dense_head],
      "dense_after": [round(x, 2) for x in dense_tail], "rows": rows},
