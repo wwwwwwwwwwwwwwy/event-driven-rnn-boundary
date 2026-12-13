@@ -1706,4 +1706,25 @@ $PY stamp_doc.py --check  # 防篡改：改动后即 MISMATCH
 $PY micro_event.py    # 单 matmul 微基准
 $PY micro_scatter.py  # scatter 实现微基准
 $PY _beff3.py          # 并集实测 vs iid 公式（B_eff 拟合）
+# ---- §4h 之后新增的实验（缺任何一条都复现不出对应小节）----
+$PY _abba16.py         # 16 块 ABBA + 逐块并集/放电率（§4h/4i/4s）；EVENT_ARM/H/FTZ 由环境变量给
+$PY _gc_test.py        # §4i：gc on/off 逐块交替 + 各代回收计数
+$PY _mem_test.py       # §4i：逐块 RSS
+$PY _ftz_test.py       # §4j：FTZ 前后的 16 块对比
+$PY _k_dist.py         # §4j：并集列数分布（K）
+$PY _profile_eventh.py # §4k：前向算子占比（写 results/profile_eventh.json）
+$PY _eventt_compile.py # §4l：eventt vs eventh 前向 + torch.compile
+$PY _f_sweep.py        # §4m/4p：扫 f_target（TASK/H 由环境变量给）
+$PY _acc_vs_f.py       # §4m：精度 vs f_target（3 seeds）
+$PY _pareto_same_width.py  # §4n：同一次运行同时测 acc 与 ms
+$PY _width_scan.py     # §4o：四个宽度的前向交叉点
+$PY _h1024_knobs.py    # §4o：H=1024 把旋钮关到底能到多少
+$PY _dense_init.py     # §4o：初始化尺度 / 饱和 / loss 轨迹
+$PY _dense_lr4096.py   # §4o：H=4096 稠密扫 lr
+$PY _denorm_cross.py   # §4q：denormal 跨任务（TASK/FTZ 由环境变量给）
+$PY _lazy_check.py     # §4r：惰性激活的成本（R=1/2/4/8）
+$PY _lazy_acc.py       # §4r：惰性激活的精度代价
+$PY _lazy_mech.py      # §4r：阈值惯性的放电率漂移
+$PY _union_ctl.py      # §4s：控制并集 vs 控制放电率
+$PY _union_drift.py    # §4s：并集在 900 步内的漂移（H 由环境变量给）
 ```
