@@ -1285,6 +1285,7 @@ def main():
             _ec = load("results/eventt_compile.json")
             _e1t = load("results/abba_ftz_eventt_h1024.json")
             _e4t = load("results/abba_ftz_eventt_h4096.json")
+            _e2t = load("results/abba_ftz_eventt_h2048.json")
             if _ec and _ec.get("1024") and _e1t:
                 import numpy as _npe
                 _r1, _r4 = _ec["1024"], _ec.get("4096") or {}
@@ -1299,11 +1300,27 @@ def main():
                       "| 4096 | %.2f | %.2f | **%.1f%%** |"
                       % (_r4["eventh_ms"], _r4["eventt_ms"],
                          100 * (_r4["eventt_ms"] / _r4["eventh_ms"] - 1)), "",
-                      "**墙钟**：H=1024 从 0.679 提到 **%.3f**（+%.1f%%），还是没过 1。"
-                      % (_e1t["ratio_mean"], 100 * (_e1t["ratio_mean"] / 0.679 - 1)), ""]
-                if _e4t:
-                    L.append("H=4096 从 1.213 提到 **%.3f**（[%.3f, %.3f]）。"
-                             % (_e4t["ratio_mean"], _e4t["ratio_ci"][0], _e4t["ratio_ci"][1]))
+                      "**墙钟三档对照**（全部 FTZ）：", ""]
+                if _e4t and _e2t:
+                    _h1v = load("results/abba_ftz_h1024.json")
+                    _h2v = load("results/abba_ftz_h2048.json")
+                    _h4v = load("results/abba16_h4096_ftz.json")
+                    _r4h = None
+                    if _h4v:
+                        _de = _npe.array([r["ms"] for r in _h4v["rows"] if r["arm"] == "dense"])
+                        _ee = _npe.array([r["ms"] for r in _h4v["rows"] if r["arm"] == "eventh@0.002"])
+                        _r4h = _de.mean() / _ee.mean()
+                    L += ["| H | eventh | **eventt** | 变化 |", "|---|---|---|---|",
+                          "| 1024 | %.3f | **%.3f** | %+.1f%% |"
+                          % (_h1v["ratio_mean"], _e1t["ratio_mean"],
+                             100 * (_e1t["ratio_mean"] / _h1v["ratio_mean"] - 1)),
+                          "| 2048 | %.3f | **%.3f** | %+.1f%% |"
+                          % (_h2v["ratio_mean"], _e2t["ratio_mean"],
+                             100 * (_e2t["ratio_mean"] / _h2v["ratio_mean"] - 1)),
+                          "| 4096 | %.3f（16 块） | **%.3f** | %+.1f%% |"
+                          % (_r4h, _e4t["ratio_mean"], 100 * (_e4t["ratio_mean"] / _r4h - 1)),
+                          "",
+                          "**H=1024 仍是 0.705 不过 1**，H=2048 从 1.048 到 1.076，H=4096 从 1.213 到 1.234。"]
                 _at = load("results/eventh_acc.json")
                 if _at:
                     _rt = [r for r in _at if str(r.get("arch", "")).startswith("eventt")]
@@ -1322,6 +1339,41 @@ def main():
                       "**所以 H=1024 的天花板大约在 0.70 附近**（去掉标量提取之后），靠实现优化救不回来；",
                       "H=4096 则还能往上抬一点。这个不对称的根源在 §4k 的 profile 里：",
                       "阈值机制的固定成本与 H 无关，只能靠大 matmul 摊薄。", ""]
+            _fs = load("results/f_sweep.json")
+            if _fs and _fs.get("rows"):
+                import numpy as _npfs
+                _dr = (_npfs.mean(_fs["dense_before"]) + _npfs.mean(_fs["dense_after"])) / 2.0
+                _rows_m = _fs["rows"]
+                _best = min(_rows_m, key=lambda r: r["ms"])
+                L += ["### 4m. 成本与稀疏度的真实曲线：U 形，最优点在 0.04%", "",
+                      "§4e 用固定权重扫 z，那是单步快照。这里做端到端扫描：",
+                      "每个 `f_target` 独立训练 300 步、再测 3 块 × 100 步，全程 FTZ，",
+                      "dense 在首尾各测一次确认机器没漂（%.1f 与 %.1f ms，差 %.1f%%）。"
+                      % (_npfs.mean(_fs["dense_before"]), _npfs.mean(_fs["dense_after"]),
+                         100 * abs(_npfs.mean(_fs["dense_after"]) / _npfs.mean(_fs["dense_before"]) - 1)), "",
+                      "| f_target | 实测放电率 | eventt ms | 比值（dense/event） |", "|---|---|---|---|"]
+                for _r in _rows_m:
+                    L.append("| %g%s | %.3f%% | **%.2f** | %.3f |"
+                             % (_r["f"], "（最省）" if _r is _best else "",
+                                100 * _r["pair"], _r["ms"], _dr / _r["ms"]))
+                _lo = min(_rows_m, key=lambda r: r["f"])
+                _hi = max(_rows_m, key=lambda r: r["f"])
+                L += ["", "dense 参考 **%.1f ms**。" % _dr, "",
+                      "**U 形**：从 %.2f%% 稀疏到 %.3f%%，耗时从 %.1f 降到 %.1f（省 %.0f%%）；"
+                      % (100 * _hi["pair"], 100 * _best["pair"], _hi["ms"], _best["ms"],
+                         100 * (1 - _best["ms"] / _hi["ms"])) +
+                      "再稀疏到 %.3f%%，耗时回升到 %.1f。"
+                      % (100 * _lo["pair"], _lo["ms"]), "",
+                      "**最优点在 f=%g（实测 %.3f%%）**，比 1%% 那档省 %.0f%%。"
+                      % (_best["f"], 100 * _best["pair"], 100 * (1 - _best["ms"] / _hi["ms"])), "",
+                      "两端变慢的原因**不同**：", "",
+                      "- 稠密端（%.2f%%）：gather 的列太多，每步搬的数据量本身大；" % (100 * _hi["pair"]),
+                      "- 稀疏端（%.3f%%）：列数太少，固定开销摊不薄，而且每列的 gather 更分散" % (100 * _lo["pair"]),
+                      "  （§4h 量的 ms/列 从 0.78 涨到 2.24，就是这件事）。", "",
+                      "**这就是「成本与稀疏度非单调」的直接答案。**", 
+                      "§4f 的方差与 §4j 的 denormal 是**同一档位内部的抖动**，U 形是**跨档位的真实现象**，",
+                      "两者不冲突：§4e 看到的「除地板外单调」是固定权重的单步快照，", 
+                      "端到端训练之后每档的并集分布不同，稀疏端的每列成本被推高，曲线就弯回去了。", ""]
             L += ["**但这仍不是「架构站得住」**：H=4096 上稠密自己停在机会线（§4c），            「架构站得住」**：H=4096 上稠密自己停在机会线（§4c），",
                   "所以只能报墙钟，不能报「更快且同样准」。", ""]
 

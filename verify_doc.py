@@ -701,6 +701,12 @@ def main():
                 _add(_st.mean(_dn) / _st.mean(_ev))
             except Exception:
                 pass
+    _fsm = load("results/f_sweep.json")
+    if _fsm:
+        import statistics as _stm
+        _dref = (_stm.mean(_fsm["dense_before"]) + _stm.mean(_fsm["dense_after"])) / 2.0
+        for _r in _fsm.get("rows") or []:
+            _add(_dref / _r["ms"])
     _et = load("results/eventt_compile.json")
     if _et:
         for _k, _v in _et.items():
