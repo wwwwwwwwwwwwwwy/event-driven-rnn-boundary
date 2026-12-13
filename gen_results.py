@@ -1221,6 +1221,37 @@ def main():
                       "- §4g 的 1.215 是在 640 步内测的，而 Adam 状态在 360 步时真 denormal 为 0——那个窗口是干净的；",
                       "- 但它**不是稳态**：超过约 720 步而不修，比值会反过来（§4h 的 0.82；H=4096 16 块最差 0.72）；",
                       "- 修法是一行 `torch.set_flush_denormal(True)`，之后长跑平稳（CV 3.5%）。", ""]
+            _pf = load("results/profile_eventh.json")
+            if _pf and _pf.get("1024"):
+                import numpy as _npp
+                _a = _pf["1024"]
+                _TT = _a.get("T") or 11
+                L += ["### 4k. 为什么 H=1024 救不回来：不是选择成本，是算子数量", "",
+                      "去掉排序之后选择成本确实是 O(BH) 了，可 H=1024 的墙钟还是 0.679。",
+                      "对前向做 profile（batch 64，序列长度 T=%d，5 次前向平均）：" % _TT, "",
+                      "| 算子 | H=1024 占比 | 每步调用次数 |", "|---|---|---|"]
+                for _r in _a["rows"][:11]:
+                    L.append("| `%s` | %.1f%% | %.1f |"
+                             % (_r["op"], 100.0 * _r["self_ms"] / _a["total_ms"],
+                                _r["calls"] / float(_a["reps"] * _TT)))
+                _mm = [r for r in _a["rows"] if r["op"] in ("aten::mm", "aten::addmm")]
+                _mmpct = 100.0 * sum(r["self_ms"] for r in _mm) / _a["total_ms"]
+                L += ["",
+                      "**每步 %.2f ms 里，两个 matmul 只占 %.1f%%**（profiler 自身有开销，绝对值比实测的 20 ms 高）。"
+                      % (_a["per_step_ms"], _mmpct),
+                      "其余全是阈值机制带来的二十多个小算子：`bucketize`、两处 gather（`aten::index`）、",
+                      "每步 8 次 `sum`、每步 28 次 `copy_`、每步 22 次 `_to_copy`、还有 min/max/lt/ge/sub/mul/add——",
+                      "**每个都有自己的调度与分配开销，而 H=1024 时数据量太小，调度完全主导**。", ""]
+                if _pf.get("4096"):
+                    _b = _pf["4096"]
+                    _big = _b["rows"][0]
+                    L += ["对照 H=4096：最大的两项是 `%s`（%.1f%%）与 `%s`（%.1f%%）——"
+                          % (_b["rows"][0]["op"], 100.0 * _b["rows"][0]["self_ms"] / _b["total_ms"],
+                             _b["rows"][1]["op"], 100.0 * _b["rows"][1]["self_ms"] / _b["total_ms"]) +
+                          "那里大 matmul 把这些固定开销摊薄了，所以能赢。", ""]
+                L += ["**所以窄宽度的问题已经从「选择要排序」变成「阈值机制算子太多」。**",
+                      "下一步不是继续降复杂度，是减算子：`aminmax` 合并 min/max、合并多次 `sum`、",
+                      "消掉每步 22 次 `_to_copy`，或者直接上 `torch.compile` 做融合。", ""]
             L += ["**但这仍不是「架构站得住」**：H=4096 上稠密自己停在机会线（§4c），            「架构站得住」**：H=4096 上稠密自己停在机会线（§4c），",
                   "所以只能报墙钟，不能报「更快且同样准」。", ""]
 

@@ -1,0 +1,262 @@
+{
+ "1024": {
+  "batch": 64,
+  "reps": 5,
+  "T": 11,
+  "total_ms": 121.1,
+  "per_forward_ms": 24.22,
+  "rows": [
+   {
+    "op": "aten::bucketize",
+    "self_ms": 9.52,
+    "calls": 55,
+    "us_per_call": 173.1
+   },
+   {
+    "op": "aten::copy_",
+    "self_ms": 8.653,
+    "calls": 1540,
+    "us_per_call": 5.62
+   },
+   {
+    "op": "aten::index",
+    "self_ms": 7.817,
+    "calls": 110,
+    "us_per_call": 71.06
+   },
+   {
+    "op": "aten::mul",
+    "self_ms": 7.553,
+    "calls": 385,
+    "us_per_call": 19.62
+   },
+   {
+    "op": "aten::sum",
+    "self_ms": 7.258,
+    "calls": 440,
+    "us_per_call": 16.5
+   },
+   {
+    "op": "aten::mm",
+    "self_ms": 6.576,
+    "calls": 55,
+    "us_per_call": 119.57
+   },
+   {
+    "op": "aten::add",
+    "self_ms": 6.092,
+    "calls": 275,
+    "us_per_call": 22.15
+   },
+   {
+    "op": "aten::min",
+    "self_ms": 5.906,
+    "calls": 165,
+    "us_per_call": 35.8
+   },
+   {
+    "op": "aten::sigmoid",
+    "self_ms": 4.811,
+    "calls": 55,
+    "us_per_call": 87.48
+   },
+   {
+    "op": "aten::sub",
+    "self_ms": 4.736,
+    "calls": 440,
+    "us_per_call": 10.76
+   },
+   {
+    "op": "aten::addmm",
+    "self_ms": 4.513,
+    "calls": 55,
+    "us_per_call": 82.05
+   },
+   {
+    "op": "aten::max",
+    "self_ms": 4.412,
+    "calls": 165,
+    "us_per_call": 26.74
+   },
+   {
+    "op": "aten::lt",
+    "self_ms": 3.824,
+    "calls": 110,
+    "us_per_call": 34.76
+   },
+   {
+    "op": "aten::_to_copy",
+    "self_ms": 3.596,
+    "calls": 1210,
+    "us_per_call": 2.97
+   },
+   {
+    "op": "aten::ge",
+    "self_ms": 3.415,
+    "calls": 55,
+    "us_per_call": 62.09
+   },
+   {
+    "op": "aten::std",
+    "self_ms": 3.092,
+    "calls": 55,
+    "us_per_call": 56.22
+   },
+   {
+    "op": "aten::bincount",
+    "self_ms": 2.541,
+    "calls": 55,
+    "us_per_call": 46.2
+   },
+   {
+    "op": "aten::tanh",
+    "self_ms": 2.402,
+    "calls": 55,
+    "us_per_call": 43.66
+   },
+   {
+    "op": "aten::div",
+    "self_ms": 2.186,
+    "calls": 55,
+    "us_per_call": 39.75
+   },
+   {
+    "op": "aten::mean",
+    "self_ms": 1.712,
+    "calls": 275,
+    "us_per_call": 6.23
+   }
+  ],
+  "per_step_ms": 2.202
+ },
+ "4096": {
+  "batch": 64,
+  "reps": 5,
+  "T": 11,
+  "total_ms": 342.31,
+  "per_forward_ms": 68.46,
+  "rows": [
+   {
+    "op": "aten::index",
+    "self_ms": 105.807,
+    "calls": 110,
+    "us_per_call": 961.88
+   },
+   {
+    "op": "aten::mm",
+    "self_ms": 64.225,
+    "calls": 55,
+    "us_per_call": 1167.74
+   },
+   {
+    "op": "aten::bucketize",
+    "self_ms": 29.559,
+    "calls": 55,
+    "us_per_call": 537.44
+   },
+   {
+    "op": "aten::sum",
+    "self_ms": 16.529,
+    "calls": 440,
+    "us_per_call": 37.57
+   },
+   {
+    "op": "aten::mul",
+    "self_ms": 12.45,
+    "calls": 385,
+    "us_per_call": 32.34
+   },
+   {
+    "op": "aten::addmm",
+    "self_ms": 12.359,
+    "calls": 55,
+    "us_per_call": 224.71
+   },
+   {
+    "op": "aten::add",
+    "self_ms": 12.335,
+    "calls": 275,
+    "us_per_call": 44.85
+   },
+   {
+    "op": "aten::copy_",
+    "self_ms": 10.731,
+    "calls": 1540,
+    "us_per_call": 6.97
+   },
+   {
+    "op": "aten::sub",
+    "self_ms": 7.457,
+    "calls": 440,
+    "us_per_call": 16.95
+   },
+   {
+    "op": "aten::bincount",
+    "self_ms": 7.096,
+    "calls": 55,
+    "us_per_call": 129.01
+   },
+   {
+    "op": "aten::tanh",
+    "self_ms": 6.878,
+    "calls": 55,
+    "us_per_call": 125.05
+   },
+   {
+    "op": "aten::min",
+    "self_ms": 5.626,
+    "calls": 165,
+    "us_per_call": 34.1
+   },
+   {
+    "op": "aten::sigmoid",
+    "self_ms": 4.707,
+    "calls": 55,
+    "us_per_call": 85.58
+   },
+   {
+    "op": "aten::max",
+    "self_ms": 4.301,
+    "calls": 165,
+    "us_per_call": 26.06
+   },
+   {
+    "op": "aten::lt",
+    "self_ms": 4.108,
+    "calls": 110,
+    "us_per_call": 37.34
+   },
+   {
+    "op": "aten::ge",
+    "self_ms": 3.512,
+    "calls": 55,
+    "us_per_call": 63.86
+   },
+   {
+    "op": "aten::std",
+    "self_ms": 3.228,
+    "calls": 55,
+    "us_per_call": 58.69
+   },
+   {
+    "op": "aten::_to_copy",
+    "self_ms": 3.212,
+    "calls": 1210,
+    "us_per_call": 2.65
+   },
+   {
+    "op": "aten::div",
+    "self_ms": 2.48,
+    "calls": 55,
+    "us_per_call": 45.09
+   },
+   {
+    "op": "aten::amax",
+    "self_ms": 1.956,
+    "calls": 55,
+    "us_per_call": 35.56
+   }
+  ],
+  "per_step_ms": 6.224
+ }
+}
