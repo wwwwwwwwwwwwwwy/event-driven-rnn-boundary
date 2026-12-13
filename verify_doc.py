@@ -676,6 +676,36 @@ def main():
             pass
         if isinstance(_d.get("block8"), dict) and "ratio_vs_dense" in _d["block8"]:
             _add(_d["block8"]["ratio_vs_dense"][0])
+    # §4j/§4k 的 FTZ 与 compile 结果
+    for _p in ("results/abba_ftz_h1024.json", "results/abba_ftz_h2048.json",
+               "results/ftz_test.json", "results/abba16_h4096_ftz.json"):
+        _d = load(_p)
+        if not _d:
+            continue
+        if "ratio_mean" in _d:
+            _add(_d["ratio_mean"])
+        for _ck in ("ratio_ci", "ratio_ci95"):
+            if _ck in _d:
+                for _x in _d[_ck]:
+                    _add(_x)
+        for _x in (_d.get("per_block_ratio") or []):
+            _add(_x)
+        _rows = _d.get("rows") or []
+        _ev = [r["ms"] for r in _rows if r.get("arm", "eventh@0.002") == "eventh@0.002"]
+        _dn = [r["ms"] for r in _rows if r.get("arm") == "dense"]
+        if _ev and _dn:
+            try:
+                import statistics as _st
+                _add(_st.mean(_dn) / _st.mean(_ev))
+            except Exception:
+                pass
+    _cp = load("results/compile_test.json")
+    if _cp:
+        for _k, _v in _cp.items():
+            if isinstance(_v, dict):
+                _add(_v.get("ratio"))
+                _add(_v.get("compiled_ratio"))
+
     _bs = load("results/block_h1024_summary.json")
     if _bs and "paired" in _bs:
         _add(1.088)  # 墙钟比值来自 timing_abba_block.json，已在上文
