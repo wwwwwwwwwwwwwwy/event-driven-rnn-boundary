@@ -1,0 +1,120 @@
+{
+ "arm": "eventh@0.002",
+ "H": 1024,
+ "threads": 10,
+ "reset": true,
+ "rows": [
+  {
+   "block": 0,
+   "ms": 58.44,
+   "union": 0.0678,
+   "pair": 0.00181,
+   "segments": 64.27
+  },
+  {
+   "block": 1,
+   "ms": 55.2,
+   "union": 0.0708,
+   "pair": 0.00172,
+   "segments": 67.0
+  },
+  {
+   "block": 2,
+   "ms": 59.78,
+   "union": 0.0637,
+   "pair": 0.00177,
+   "segments": 61.45
+  },
+  {
+   "block": 3,
+   "ms": 56.25,
+   "union": 0.0591,
+   "pair": 0.00172,
+   "segments": 57.82
+  },
+  {
+   "block": 4,
+   "ms": 56.07,
+   "union": 0.0568,
+   "pair": 0.00173,
+   "segments": 55.91
+  },
+  {
+   "block": 5,
+   "ms": 62.34,
+   "union": 0.0618,
+   "pair": 0.00174,
+   "segments": 59.73
+  },
+  {
+   "block": 6,
+   "ms": 60.45,
+   "union": 0.0623,
+   "pair": 0.00185,
+   "segments": 59.45
+  },
+  {
+   "block": 7,
+   "ms": 65.61,
+   "union": 0.0533,
+   "pair": 0.00172,
+   "segments": 52.18
+  },
+  {
+   "block": 8,
+   "ms": 67.24,
+   "union": 0.0705,
+   "pair": 0.00184,
+   "segments": 65.36
+  },
+  {
+   "block": 9,
+   "ms": 67.68,
+   "union": 0.0641,
+   "pair": 0.00183,
+   "segments": 61.73
+  },
+  {
+   "block": 10,
+   "ms": 67.55,
+   "union": 0.0716,
+   "pair": 0.00184,
+   "segments": 68.18
+  },
+  {
+   "block": 11,
+   "ms": 72.68,
+   "union": 0.0667,
+   "pair": 0.00178,
+   "segments": 62.45
+  },
+  {
+   "block": 12,
+   "ms": 70.41,
+   "union": 0.0691,
+   "pair": 0.00176,
+   "segments": 65.18
+  },
+  {
+   "block": 13,
+   "ms": 69.59,
+   "union": 0.0743,
+   "pair": 0.00185,
+   "segments": 69.91
+  },
+  {
+   "block": 14,
+   "ms": 70.07,
+   "union": 0.0681,
+   "pair": 0.00179,
+   "segments": 64.18
+  },
+  {
+   "block": 15,
+   "ms": 68.88,
+   "union": 0.07,
+   "pair": 0.0018,
+   "segments": 66.36
+  }
+ ]
+}

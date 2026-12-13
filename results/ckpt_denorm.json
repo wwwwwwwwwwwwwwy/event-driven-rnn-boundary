@@ -1,0 +1,186 @@
+{
+ "360": [
+  {
+   "param": "0",
+   "tensor": "exp_avg",
+   "numel": 1048576,
+   "zeros": 16384,
+   "denormals": 0,
+   "min": 0.0,
+   "max": 0.007824024185538292
+  },
+  {
+   "param": "0",
+   "tensor": "exp_avg_sq",
+   "numel": 1048576,
+   "zeros": 16384,
+   "denormals": 0,
+   "min": 0.0,
+   "max": 4.391898983158171e-05
+  },
+  {
+   "param": "1",
+   "tensor": "exp_avg",
+   "numel": 99328,
+   "zeros": 49152,
+   "denormals": 0,
+   "min": 0.0,
+   "max": 0.012383228167891502
+  },
+  {
+   "param": "1",
+   "tensor": "exp_avg_sq",
+   "numel": 99328,
+   "zeros": 49152,
+   "denormals": 0,
+   "min": 0.0,
+   "max": 8.837031782604754e-05
+  },
+  {
+   "param": "2",
+   "tensor": "exp_avg",
+   "numel": 1024,
+   "zeros": 0,
+   "denormals": 0,
+   "min": 1.8144878595194314e-06,
+   "max": 0.06959201395511627
+  },
+  {
+   "param": "2",
+   "tensor": "exp_avg_sq",
+   "numel": 1024,
+   "zeros": 0,
+   "denormals": 0,
+   "min": 1.6745242703564145e-07,
+   "max": 0.006060945335775614
+  },
+  {
+   "param": "3",
+   "tensor": "exp_avg",
+   "numel": 16384,
+   "zeros": 80,
+   "denormals": 0,
+   "min": 0.0,
+   "max": 0.0016000451287254691
+  },
+  {
+   "param": "3",
+   "tensor": "exp_avg_sq",
+   "numel": 16384,
+   "zeros": 80,
+   "denormals": 0,
+   "min": 0.0,
+   "max": 2.346938572372892e-06
+  },
+  {
+   "param": "4",
+   "tensor": "exp_avg",
+   "numel": 16,
+   "zeros": 0,
+   "denormals": 0,
+   "min": 3.0768664146307856e-05,
+   "max": 0.0027707654517143965
+  },
+  {
+   "param": "4",
+   "tensor": "exp_avg_sq",
+   "numel": 16,
+   "zeros": 0,
+   "denormals": 0,
+   "min": 1.9638726371340454e-05,
+   "max": 3.3965796319535e-05
+  }
+ ],
+ "1200": [
+  {
+   "param": "0",
+   "tensor": "exp_avg",
+   "numel": 1048576,
+   "zeros": 13312,
+   "denormals": 239809,
+   "min": 0.0,
+   "max": 0.018305057659745216
+  },
+  {
+   "param": "0",
+   "tensor": "exp_avg_sq",
+   "numel": 1048576,
+   "zeros": 13312,
+   "denormals": 0,
+   "min": 0.0,
+   "max": 0.0013634887291118503
+  },
+  {
+   "param": "1",
+   "tensor": "exp_avg",
+   "numel": 99328,
+   "zeros": 49152,
+   "denormals": 0,
+   "min": 0.0,
+   "max": 0.009977627545595169
+  },
+  {
+   "param": "1",
+   "tensor": "exp_avg_sq",
+   "numel": 99328,
+   "zeros": 49152,
+   "denormals": 0,
+   "min": 0.0,
+   "max": 0.00011767653631977737
+  },
+  {
+   "param": "2",
+   "tensor": "exp_avg",
+   "numel": 1024,
+   "zeros": 0,
+   "denormals": 0,
+   "min": 3.2918393344516517e-07,
+   "max": 0.04981908202171326
+  },
+  {
+   "param": "2",
+   "tensor": "exp_avg_sq",
+   "numel": 1024,
+   "zeros": 0,
+   "denormals": 0,
+   "min": 2.5676092718640575e-06,
+   "max": 0.009519833140075207
+  },
+  {
+   "param": "3",
+   "tensor": "exp_avg",
+   "numel": 16384,
+   "zeros": 80,
+   "denormals": 2507,
+   "min": 0.0,
+   "max": 0.0016586221754550934
+  },
+  {
+   "param": "3",
+   "tensor": "exp_avg_sq",
+   "numel": 16384,
+   "zeros": 80,
+   "denormals": 0,
+   "min": 0.0,
+   "max": 3.7658635392290307e-06
+  },
+  {
+   "param": "4",
+   "tensor": "exp_avg",
+   "numel": 16,
+   "zeros": 0,
+   "denormals": 0,
+   "min": 8.765669190324843e-05,
+   "max": 0.002900068648159504
+  },
+  {
+   "param": "4",
+   "tensor": "exp_avg_sq",
+   "numel": 16,
+   "zeros": 0,
+   "denormals": 0,
+   "min": 2.4145196221070364e-05,
+   "max": 2.9022292437730357e-05
+  }
+ ]
+}

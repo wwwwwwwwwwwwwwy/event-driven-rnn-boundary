@@ -57,13 +57,14 @@ def main():
         _em = _npv.array(_eh["event_ms"], float)
         _pb = _eh["per_block_ratio"]
         _eh1 = load("results/timing_abba_eventh_h4096_seed1.json")
-        _p3_4g = ("   H=4096 的 CV 是 **%.1f%%**，16 块比值 %.3f~%.3f，整段 **%.3f / %.3f**。"
-                  % (100 * _em.std(ddof=1) / _em.mean(), min(_pb), max(_pb),
-                     _eh["ratio_mean"], _eh1["ratio_mean"] if _eh1 else _eh["ratio_mean"]))
+        _p3_4g = ("   H=4096 两次 8 块（共 16 个比值）是 %.3f~%.3f，整段 **%.3f / %.3f**，CV **%.1f%%**。"
+                  % (min(_pb), max(_pb),
+                     _eh["ratio_mean"], _eh1["ratio_mean"] if _eh1 else _eh["ratio_mean"],
+                     100 * _em.std(ddof=1) / _em.mean()))
         _eh2 = load("results/timing_abba_eventh_h2048.json")
         if _eh2:
             _e2 = _npv.array(_eh2["event_ms"], float)
-            _p3_4g = _p3_4g + "\n   但 **H=2048 的 CV 是 %.1f%%**（比值 %.3f，CI 含 1）——钉住放电率不等于钉住工作量，§4h 的逐块追踪说明了为什么。" % (
+            _p3_4g = _p3_4g + "\n   但 **H=2048 的 CV 是 %.1f%%**（比值 %.3f，CI 含 1）——不是宽度问题：它的 8 块跑满 960 步，跨过了下面那条 720 步的坎；H=4096 的 8 块只有 640 步。" % (
                 100 * _e2.std(ddof=1) / _e2.mean(), _eh2["ratio_mean"])
     else:
         _p3_4g = "   （直方图版的墙钟尚未测。）"
@@ -99,8 +100,11 @@ def main():
           _p3_4g,
           "   **交叉点**：H=2048 是打平（1.006 [0.936, 1.062]，CI 含 1），H=1024 未过 1（0.730）。",
           "   逐块追踪（§4h）澄清了一件相反的事：训练让**并集**坍缩一半（约 6.2%→2.9%，两个宽度都如此）",
-          "   而放电率恒定，可是成本走向相反（H=4096 降 6%，H=2048 涨 33%）——",
-          "   所以坍缩本身不是成本上升的原因，H=2048 的异常另有出处。",
+          "   而放电率恒定，可是成本走向相反（H=4096 降 6%，H=2048 涨 33%）——坍缩本身不是成本上升的原因。",
+          "   **真正的原因是 denormal（§4j）**：eventh 每步只更新约 5% 的列，其余列的动量指数衰减，",
+          "   约 720 步后 **22.9% 的 `exp_avg` 掉进 denormal 区**（x86 上每个运算慢上百倍）；",
+          "   dense 不稀疏，所以不受影响。`torch.set_flush_denormal(True)` 一行关掉：",
+          "   H=4096 的 16 块从 301.7→449.5（CV 22.8%）变成 **299.5→287.8（CV 2.8%）**。",
           "3. **精度**：H=1024 上 `eventb`（λ=0、bias 冻结、3 seeds）**0.288** vs 稠密 0.312（差 0.024）；"
           "另两个臂是 `eventf` 0.296（5 seeds）与 `eventb` λ=0 可学偏置 0.280——**不是同一臂，不能混用**。%s" % _p3_4096,
           "4. **样本效率**：可用配置的曲线几乎是平的——并集涨 3.45 倍只换 0.018 acc（§5e）。", "",
@@ -1047,6 +1051,151 @@ def main():
                       "逐块（两条件均值）是 %s，**单调恶化**；" % (" / ".join("%.0f" % x for x in _per)),
                       "§4h 那次是前 6 块平稳、后 2 块才跳。同一个 seed、同一份代码，两次模式不同——",
                       "所以这不是确定性的「第几块」效应，而是某种**累积的进程状态**。", ""]
+                _a16 = load("results/abba16.json")
+                _a16k = load("results/abba16_h1024.json")
+                _bands = []
+                for _tag, _d16, _hw in (("H=1024", _a16k, 1024), ("H=2048", _a16, 2048)):
+                    if not _d16:
+                        continue
+                    _ev16 = [r for r in _d16["rows"] if r["arm"] == "eventh@0.002"]
+                    _dn16 = [r for r in _d16["rows"] if r["arm"] == "dense"]
+                    if len(_ev16) < 6 or len(_dn16) < 6:
+                        continue
+                    _m = _npg.array([r["ms"] for r in _ev16])
+                    _dd = _npg.array([r["ms"] for r in _dn16])
+                    _kk = _npg.array([r["block"] for r in _ev16])
+                    _seg = _npg.array([r["segments"] for r in _ev16])
+                    _rs = _npg.array([r["rss"] for r in _ev16])
+                    _un = _npg.array([r["union"] for r in _ev16])
+                    _bands.append((_tag, _dd, _m, _kk, _seg, _rs, _un))
+                if _bands:
+                    L += ["", "**这不是 H=2048 的特例。** 把同样的 16 块 trace 在 H=1024 上再跑一遍：", "",
+                          "| 宽度 | dense | eventh | eventh CV | corr(block, eventh) |", "|---|---|---|---|---|"]
+                    for _tag, _dd, _m, _kk, _seg, _rs, _un in _bands:
+                        L.append("| %s | %.1f → %.1f（%+.0f%%） | %.1f → %.1f（%+.0f%%） | %.1f%% | **%+.3f** |"
+                                 % (_tag, _dd[0], _dd[-1], 100 * (_dd[-1] / _dd[0] - 1),
+                                    _m[0], _m[-1], 100 * (_m[-1] / _m[0] - 1),
+                                    100 * _m.std(ddof=1) / _m.mean(), _npg.corrcoef(_kk, _m)[0, 1]))
+                    L += ["",
+                          "**dense 在同一个进程里纹丝不动（CV 1.5%/2.5%），eventh 单调恶化。**", "",
+                          "**四个解释逐个排除**（都用这台机器、同一份 trace）：", "",
+                          "| 解释 | 测法 | 结果 |", "|---|---|---|",
+                          "| Python 循环 GC | gc on/off 逐块交替，记 gen0/1/2 | %.1f vs %.1f ms，gen2 **0 次** → 否 |"
+                          % (_npg.mean(_on), _npg.mean(_off)),
+                          "| 分配器碎片 | 每块记 RSS（psutil） | corr(block, rss) = **%+.3f** → 否 |"
+                          % _npg.corrcoef(_bands[0][3], _bands[0][5])[0, 1],
+                          "| gather 索引分散度 | 每步记连续段数 | corr(ms, seg) = **%+.3f** → 否 |"
+                          % _npg.corrcoef(_bands[0][2], _bands[0][4])[0, 1],
+                          "| 并集 / 稀疏度 | 每块记并集 | corr(ms, union) = **%+.3f** → 否 |"
+                          % _npg.corrcoef(_bands[0][2], _bands[0][6])[0, 1],
+                          "",
+                          "**四个候选都与耗时无关，而 dense 不受影响。** 剩下的是一个**与 eventh 代码路径绑定、",
+                          "随时间累积、与输入数据无关**的项。两条路径最显著的差别是 eventh 每步进出并行区的次数",
+                          "（`bucketize` / `bincount` / `cumsum` / `gather` / 两次 matmul）远多于 dense——",
+                          "下一个候选就是线程池状态（§4j）。", ""]
+            _d3 = load("results/abba16_h1024.json")
+            _d2 = load("results/abba16.json")
+            _d4 = load("results/abba16_h4096.json")
+            _fz = load("results/ftz_test.json")
+            _f4 = load("results/abba16_h4096_ftz.json")
+            _wf = load("results/weight_test_fwd_1_1024.json")
+            _wn = load("results/weight_test_full_0_1024.json")
+            _wy = load("results/weight_test_full_1_1024.json")
+            _cd = load("results/ckpt_denorm.json")
+            if _d3 and _d2 and _d4 and _fz:
+                import numpy as _npq
+                _rows_j = []
+                for _tag, _dd, _spb in (("1024", _d3, 120), ("2048", _d2, 120), ("4096", _d4, 80)):
+                    _e = [r for r in _dd["rows"] if r["arm"] == "eventh@0.002"]
+                    _n = [r for r in _dd["rows"] if r["arm"] == "dense"]
+                    if len(_e) < 6:
+                        continue
+                    _m = _npq.array([r["ms"] for r in _e])
+                    _dn = _npq.array([r["ms"] for r in _n])
+                    _thr = _m[0] * 1.08
+                    _ix = next((i for i, x in enumerate(_m) if x > _thr), len(_m) - 1)
+                    _rows_j.append((_tag, _spb, _m, _dn, _ix))
+                L += ["### 4j. 训练到约 720 步后变慢：Adam 动量掉进 denormal，一行 FTZ 关掉", "",
+                      "§4i 排除了 GC / 内存 / 分散度 / 并集，只剩「与 eventh 路径绑定、随步数累积」。", "",
+                      "**判据一：两个宽度同在第 720 步跳变，第三个渐进。**", "",
+                      "| 宽度 | 步/块 | 首块 | 首超首块 1.08× 的块（步数） | 最差块 | 恶化 | dense CV |",
+                      "|---|---|---|---|---|---|---|"]
+                for _tag, _spb, _m, _dn, _ix in _rows_j:
+                    L.append("| %s | %d | %.1f | 块 %d（**%d 步**） | %.1f | %+.0f%% | %.1f%% |"
+                             % (_tag, _spb, _m[0], _ix, _ix * _spb, _m.max(),
+                                100 * (_m.max() / _m[0] - 1),
+                                100 * _dn.std(ddof=1) / _dn.mean()))
+                L += ["",
+                      "**H=2048 与 H=4096 都在第 720 步跳变**（块 6 / 块 9），H=1024 是**渐进**的，到 960 步才超 1.08×。",
+                      "而三者的墙钟跨度是 40 / 76 / 205 秒——**驱动的是步数，不是时间**。", ""]
+                if _wf and _wn and _wy:
+                    L += ["**判据二：不是权重，是优化器状态。**",
+                          "在新进程里加载 360 步与 1200 步的两份权重，ABBA 交替，三次独立运行：", "",
+                          "| 测什么 | @360 | @1200 | 比值 |", "|---|---|---|---|",
+                          "| 纯前向（`no_grad`） | %.2f | %.2f | %.3f |"
+                          % (_wf["mean_360"], _wf["mean_1200"], _wf["mean_360"] / _wf["mean_1200"]),
+                          "| 完整训练步，新建 Adam（状态清零） | %.2f | %.2f | %.3f |"
+                          % (_wn["mean_360"], _wn["mean_1200"], _wn["mean_360"] / _wn["mean_1200"]),
+                          "| 完整训练步，**恢复 Adam 状态** | %.2f | %.2f | **%.3f** |"
+                          % (_wy["mean_360"], _wy["mean_1200"], _wy["mean_360"] / _wy["mean_1200"]),
+                          "",
+                          "**恢复 Adam 状态后差异最大（慢 23%）；只换权重时几乎无差别（0.993）。**",
+                          "纯前向有 8.5% 的小差异，所以权重有次要贡献，但主项在优化器状态。", ""]
+                if _cd:
+                    _w360 = [r for r in _cd.get("360", []) if r["param"] == "0" and r["tensor"] == "exp_avg"]
+                    _w1200 = [r for r in _cd.get("1200", []) if r["param"] == "0" and r["tensor"] == "exp_avg"]
+                    if _w360 and _w1200:
+                        L += ["**判据三：Adam 状态里的 denormal。**", "",
+                              "| 步数 | `W.exp_avg` 的真 denormal | 占比 |", "|---|---|---|",
+                              "| 360 | %d | %.1f%% |"
+                              % (_w360[0]["denormals"], 100.0 * _w360[0]["denormals"] / _w360[0]["numel"]),
+                              "| 1200 | {:,} | **{:.1f}%** |".format(
+                                  _w1200[0]["denormals"],
+                                  100.0 * _w1200[0]["denormals"] / _w1200[0]["numel"]),
+                              "",
+                              "**机制**：eventh 每步只更新约 5% 的列，其余列的梯度为 0，",
+                              "`exp_avg ← β₁·exp_avg` 与 `exp_avg_sq ← β₂·exp_avg_sq` 都只是指数衰减。",
+                              "约 720 步后，一大批条目跨过 1.18e-38 进入 **denormal** 区。",
+                              "x86 上 denormal 运算慢上百倍，而 `opt.step()` 每步要对 24 万个 denormal 做 `addcdiv_`。", ""]
+                L += ["**修法：`torch.set_flush_denormal(True)`。**（PyTorch 自带，开 CPU 的 FTZ 位）", "",
+                      "| 条件 | 首 → 末 | CV | corr(block, ms) |", "|---|---|---|---|"]
+                _fm = _npq.array([r["ms"] for r in _fz["rows"]])
+                _fk = _npq.array([r["block"] for r in _fz["rows"]])
+                _dm3 = _npq.array([r["ms"] for r in [x for x in _d3["rows"] if x["arm"] == "eventh@0.002"]])
+                _dk3 = _npq.array([r["block"] for r in [x for x in _d3["rows"] if x["arm"] == "eventh@0.002"]])
+                L.append("| 默认（H=1024） | %.1f → %.1f（%+.0f%%） | %.1f%% | %+.3f |"
+                         % (_dm3[0], _dm3[-1], 100 * (_dm3[-1] / _dm3[0] - 1),
+                            100 * _dm3.std(ddof=1) / _dm3.mean(), _npq.corrcoef(_dk3, _dm3)[0, 1]))
+                L.append("| **FTZ（H=1024）** | %.1f → %.1f（%+.0f%%） | %.1f%% | %+.3f |"
+                         % (_fm[0], _fm[-1], 100 * (_fm[-1] / _fm[0] - 1),
+                            100 * _fm.std(ddof=1) / _fm.mean(), _npq.corrcoef(_fk, _fm)[0, 1]))
+                if _f4:
+                    _fe = _npq.array([r["ms"] for r in _f4["rows"] if r["arm"] == "eventh@0.002"])
+                    _fk4 = _npq.array([r["block"] for r in _f4["rows"] if r["arm"] == "eventh@0.002"])
+                    L.append("| **FTZ（H=4096，16 块）** | %.1f → %.1f（%+.0f%%） | %.1f%% | %+.3f |"
+                             % (_fe[0], _fe[-1], 100 * (_fe[-1] / _fe[0] - 1),
+                                100 * _fe.std(ddof=1) / _fe.mean(), _npq.corrcoef(_fk4, _fe)[0, 1]))
+                L += ["",
+                      "**恶化消失，Adam 状态里剩余的真 denormal 为 0。**", "",
+                      "**为什么 dense 不受影响**：稠密 RNN 每步所有列都拿到梯度，动量不会指数衰减进 denormal 区。",
+                      "这是**稀疏更新在 CPU 上的专属坑**：更新越稀疏，动量衰减越久，denormal 累积越多。", "",
+                      "**这解释了「为什么恰好 H=4096 的 8 块看起来稳」**：",
+                      "它的块是 80 步，8 块共 **640 步**，**没跨过 720 步的坎**；",
+                      "而 H=2048 的 8 块是 120 步/块，共 **960 步**，跨过了。",
+                      "**这不是宽度效应，是协议里的步数效应**——同一个宽度只要块够长，一样会崩。", ""]
+                if _f4:
+                    _fev = [r for r in _f4["rows"] if r["arm"] == "eventh@0.002"]
+                    _fdn = [r for r in _f4["rows"] if r["arm"] == "dense"]
+                    if _fev and _fdn:
+                        _rf = _npq.mean([r["ms"] for r in _fdn]) / _npq.mean([r["ms"] for r in _fev])
+                        L += ["**开 FTZ 之后，长跑是真的稳**：H=4096 的 16 块（1280 步）eventh %.1f→%.1f、"
+                              % (_fev[0]["ms"], _fev[-1]["ms"]) +
+                              "dense %.1f→%.1f，整段比值 **%.3f**——比 §4g 那个 640 步窗口的 1.215 还高一点。"
+                              % (_fdn[0]["ms"], _fdn[-1]["ms"], _rf), ""]
+                L += ["**对前面结论的影响（必须写明）**：",
+                      "- §4g 的 1.215 是在 640 步内测的，而 Adam 状态在 360 步时真 denormal 为 0——那个窗口是干净的；",
+                      "- 但它**不是稳态**：超过约 720 步而不修，比值会反过来（§4h 的 0.82；H=4096 16 块最差 0.72）；",
+                      "- 修法是一行 `torch.set_flush_denormal(True)`，之后长跑平稳（CV 3.5%）。", ""]
             L += ["**但这仍不是「架构站得住」**：H=4096 上稠密自己停在机会线（§4c），            「架构站得住」**：H=4096 上稠密自己停在机会线（§4c），",
                   "所以只能报墙钟，不能报「更快且同样准」。", ""]
 

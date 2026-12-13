@@ -19,7 +19,13 @@ except ImportError:
         return float("nan")
 
 torch.set_num_threads(int(os.environ.get("THREADS", "10")))
-H, BATCH, STEPS, N_BLOCKS = 2048, 64, 120, 16
+FTZ = os.environ.get("FTZ", "0") == "1"
+if FTZ:
+    print("set_flush_denormal ->", torch.set_flush_denormal(True), flush=True)
+H = int(os.environ.get("H", "2048"))
+BATCH = int(os.environ.get("BATCH", "64"))
+STEPS = int(os.environ.get("STEPS_PER_BLOCK", "120"))
+N_BLOCKS = int(os.environ.get("N_BLOCKS", "16"))
 ARM = "eventh@0.002"
 task = tasks2.get("mqar4")
 lossf = nn.CrossEntropyLoss()
@@ -67,17 +73,21 @@ for b in range(N_BLOCKS):
         rows.append({"block": b, "arm": name, "ms": round(ms, 2),
                      "rss": round(r1, 1), "rss_delta": round(r1 - r0, 2),
                      "union": ex.get("union_frac"), "pair": ex.get("pair_rate"),
-                     "segments": ex.get("segments")})
-        print("[b%02d %-14s] %7.2f ms  并集 %6s  率 %7s  段数 %6s  RSS %.0f MB"
+                     "segments": ex.get("segments"),
+                     "absmin": ex.get("absmin"), "absmax": ex.get("absmax"),
+                     "denorm": ex.get("denorm")})
+        print("[b%02d %-14s] %7.2f ms  并集 %6s  率 %7s  段数 %5s  absmin %9s  denorm %6s  RSS %.0f MB"
               % (b, name, ms,
                  ("%.2f%%" % (100 * ex["union_frac"])) if ex.get("union_frac") else "—",
                  ("%.3f%%" % (100 * ex["pair_rate"])) if ex.get("pair_rate") else "—",
                  ("%.0f" % ex["segments"]) if ex.get("segments") else "—",
+                 ("%.2e" % ex["absmin"]) if ex.get("absmin") else "—",
+                 ("%.1f" % ex["denorm"]) if ex.get("denorm") is not None else "—",
                  r1), flush=True)
 
-io.open("results/abba16.json", "w", encoding="utf-8").write(
+io.open(os.environ.get("OUT_JSON", "results/abba16.json"), "w", encoding="utf-8").write(
     json.dumps({"H": H, "batch": BATCH, "steps": STEPS, "n_blocks": N_BLOCKS,
-                "arm": ARM, "rows": rows}, indent=1, ensure_ascii=False))
+                "arm": ARM, "ftz": FTZ, "rows": rows}, indent=1, ensure_ascii=False))
 
 for name in order:
     sub = [r for r in rows if r["arm"] == name]

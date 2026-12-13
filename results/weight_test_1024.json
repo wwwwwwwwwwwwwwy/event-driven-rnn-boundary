@@ -1,0 +1,165 @@
+{
+ "H": 1024,
+ "threads": 10,
+ "arm": "eventh@0.002",
+ "blocks": {
+  "360": [
+   14.36,
+   17.0,
+   14.74,
+   16.26,
+   15.68,
+   13.63,
+   15.55,
+   15.36
+  ],
+  "1200": [
+   16.95,
+   16.36,
+   15.17,
+   15.62,
+   16.97,
+   15.48,
+   16.18,
+   14.88
+  ]
+ },
+ "info": {
+  "360": [
+   {
+    "union": 1.0,
+    "segments": 0.0,
+    "span": 0.0,
+    "gap": 0.0,
+    "absmin": 0.0,
+    "denorm": 0.0
+   },
+   {
+    "union": 1.0,
+    "segments": 0.0,
+    "span": 0.0,
+    "gap": 0.0,
+    "absmin": 0.0,
+    "denorm": 0.0
+   },
+   {
+    "union": 1.0,
+    "segments": 0.0,
+    "span": 0.0,
+    "gap": 0.0,
+    "absmin": 0.0,
+    "denorm": 0.0
+   },
+   {
+    "union": 1.0,
+    "segments": 0.0,
+    "span": 0.0,
+    "gap": 0.0,
+    "absmin": 0.0,
+    "denorm": 0.0
+   },
+   {
+    "union": 1.0,
+    "segments": 0.0,
+    "span": 0.0,
+    "gap": 0.0,
+    "absmin": 0.0,
+    "denorm": 0.0
+   },
+   {
+    "union": 1.0,
+    "segments": 0.0,
+    "span": 0.0,
+    "gap": 0.0,
+    "absmin": 0.0,
+    "denorm": 0.0
+   },
+   {
+    "union": 1.0,
+    "segments": 0.0,
+    "span": 0.0,
+    "gap": 0.0,
+    "absmin": 0.0,
+    "denorm": 0.0
+   },
+   {
+    "union": 1.0,
+    "segments": 0.0,
+    "span": 0.0,
+    "gap": 0.0,
+    "absmin": 0.0,
+    "denorm": 0.0
+   }
+  ],
+  "1200": [
+   {
+    "union": 1.0,
+    "segments": 0.0,
+    "span": 0.0,
+    "gap": 0.0,
+    "absmin": 0.0,
+    "denorm": 0.0
+   },
+   {
+    "union": 1.0,
+    "segments": 0.0,
+    "span": 0.0,
+    "gap": 0.0,
+    "absmin": 0.0,
+    "denorm": 0.0
+   },
+   {
+    "union": 1.0,
+    "segments": 0.0,
+    "span": 0.0,
+    "gap": 0.0,
+    "absmin": 0.0,
+    "denorm": 0.0
+   },
+   {
+    "union": 1.0,
+    "segments": 0.0,
+    "span": 0.0,
+    "gap": 0.0,
+    "absmin": 0.0,
+    "denorm": 0.0
+   },
+   {
+    "union": 1.0,
+    "segments": 0.0,
+    "span": 0.0,
+    "gap": 0.0,
+    "absmin": 0.0,
+    "denorm": 0.0
+   },
+   {
+    "union": 1.0,
+    "segments": 0.0,
+    "span": 0.0,
+    "gap": 0.0,
+    "absmin": 0.0,
+    "denorm": 0.0
+   },
+   {
+    "union": 1.0,
+    "segments": 0.0,
+    "span": 0.0,
+    "gap": 0.0,
+    "absmin": 0.0,
+    "denorm": 0.0
+   },
+   {
+    "union": 1.0,
+    "segments": 0.0,
+    "span": 0.0,
+    "gap": 0.0,
+    "absmin": 0.0,
+    "denorm": 0.0
+   }
+  ]
+ },
+ "mean_360": 15.32,
+ "cv_360": 0.0697,
+ "mean_1200": 15.95,
+ "cv_1200": 0.0494
+}

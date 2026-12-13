@@ -689,7 +689,14 @@ class EventHistRNN(nn.Module):
         self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
         self.last_frac, self.last_pair = 1.0, 1.0
         self.last_segments = 0.0
+        self.last_absmin, self.last_absmax = 0.0, 0.0
+        self.last_denorm = 0.0
+        self.last_span = 0.0
+        self.last_gap = 0.0
         self._u, self._p, self._s = [], [], []
+        self._amin, self._amax, self._dn = [], [], []
+        self._sp, self._gp = [], []
+        self._sp, self._gp = [], []
 
     def forward(self, x):
         B, T, _ = x.shape
@@ -741,20 +748,42 @@ class EventHistRNN(nn.Module):
                         self._s.append(int((idx[1:] - idx[:-1] > 1).sum()) + 1)
                     else:
                         self._s.append(int(idx.numel()))
+                    self._amin.append(float(a.min()))
+                    self._amax.append(float(a.max()))
+                    self._dn.append(int((a < 1.1754944e-38).sum()))
+                    if idx.numel() > 1:
+                        self._sp.append(int(idx[-1] - idx[0]))
+                        self._gp.append(float((idx[1:] - idx[:-1]).float().mean()))
+                    else:
+                        self._sp.append(0)
+                        self._gp.append(0.0)
             out.append(h)
         if self._u:
             self.last_frac = float(sum(self._u) / len(self._u)) / self.H
             self.last_pair = float(sum(self._p) / len(self._p))
         if self._s:
             self.last_segments = float(sum(self._s) / len(self._s))
+        if self._amin:
+            self.last_absmin = float(min(self._amin))
+            self.last_absmax = float(max(self._amax))
+            self.last_denorm = float(sum(self._dn) / len(self._dn))
+        if self._sp:
+            self.last_span = float(sum(self._sp) / len(self._sp))
+            self.last_gap = float(sum(self._gp) / len(self._gp))
         self._u, self._p, self._s = [], [], []
+        self._amin, self._amax, self._dn = [], [], []
         return out
 
     def extra(self):
         return {"union_frac": round(self.last_frac, 4),
                 "pair_rate": round(self.last_pair, 5),
                 "z": round(float(self.z), 3),
-                "segments": round(self.last_segments, 2)}
+                "segments": round(self.last_segments, 2),
+                "absmin": self.last_absmin,
+                "absmax": self.last_absmax,
+                "denorm": self.last_denorm,
+                "span": round(self.last_span, 1),
+                "gap": round(self.last_gap, 2)}
 
 
 def count_params(model, n_in, H, n_classes):
