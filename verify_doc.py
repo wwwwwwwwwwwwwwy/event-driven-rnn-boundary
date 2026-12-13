@@ -701,6 +701,18 @@ def main():
                 _add(_st.mean(_dn) / _st.mean(_ev))
             except Exception:
                 pass
+    _psw = load("results/pareto_same_width.json")
+    if _psw and _psw.get("rows"):
+        import statistics as _stp
+        _dref = float(_psw["dense_ms"])
+        for _f in sorted(set(r["f"] for r in _psw["rows"])):
+            _v = [r for r in _psw["rows"] if r["f"] == _f]
+            if not _v:
+                continue
+            _add(_dref / _stp.mean([r["ms"] for r in _v]))
+            _add(_stp.mean([r["acc"] for r in _v]))
+            for _r in _v:
+                _add(_r["acc"])
     _avf = load("results/acc_vs_f.json")
     if _avf:
         import statistics as _stf
