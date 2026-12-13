@@ -1671,6 +1671,84 @@ def main():
                       "3. **开 FTZ 之后完全为 0**——这是「FTZ 修复」的直接证据，不只是耗时变好了。", "",
                       ("（注意这次的 mqar4 是 %.1f%%，§4j 那次单看 `W` 是 22.9%%——分母不同："
                        "这里是全部参数，那里只数 `W`。）" % (100 * _dc["mqar4"]["frac"])), ""]
+            import numpy as _npcc
+            _lc = load("results/lazy_cost.json")
+            _la = load("results/lazy_acc.json")
+            _lm = load("results/lazy_mech.json")
+            _a03 = load("results/eventh_acc.json")
+            if _lc and _la and _lm:
+                L += ["### 4r. 试了两个新算法，都失败；但撞出一个真发现", "",
+                      "**算法一：时间惰性激活**（`EventLazyRNN`）——每 R 步做一次完整扫描，",
+                      "中间步只在 active 列上更新，目标是绕开 O(BH) 的扫描。", ""]
+                if _lc.get("rows") and _la:
+                    _lcr = {r["R"]: r for r in _lc["rows"]}
+                    L += ["| R | 前向 ms | 前向比值 | acc（300 步） |", "|---|---|---|---|"]
+                    for _R in (1, 2, 4, 8):
+                        _rs = [r for r in _la if r["R"] == _R]
+                        if _R not in _lcr or not _rs:
+                            continue
+                        L.append("| %d | %.2f | %.3f | **%.3f ± %.3f** |"
+                                 % (_R, _lcr[_R]["ms"], _lcr[_R]["ratio"],
+                                    _npcc.mean([r["acc"] for r in _rs]),
+                                    _npcc.std([r["acc"] for r in _rs], ddof=1)))
+                    L += ["", "**失败**：R=4 时前向比值从 0.532 冲到 0.955（省 44%），但 acc 从 0.236 掉到 0.137；",
+                          "R=8 直接崩到随机水平。",
+                          "原因很明确：惰性步的 mask 只在 active 上算，**新列永远无法被激活**——",
+                          "T=11、R=4 时模型每 4 步才看一次新列，跨时间跟踪直接断掉。", ""]
+                L += ["**算法二：只省阈值**（`lazy_mode=\"thr\"`）——u 完整更新，但阈值与 active 沿用上一步，",
+                      "目标是省掉 bucketize+bincount+cumsum（约 22% 的阈值成本）。", "",
+                      "**成本没降**（68.0 vs 68.1 ms）：H=1024 的瓶颈不在阈值计算，而在 u 的更新与 mask 本身。", "",
+                      "**但精度涨了，而且原因是错的**：", "",
+                      "| R | acc | 实测放电率 | 并集 |", "|---|---|---|---|"]
+                for _R in (1, 2, 3, 4):
+                    _rs = [r for r in _lm if r["R"] == _R]
+                    if not _rs:
+                        continue
+                    L.append("| %d | **%.3f ± %.3f** | %.3f%% | %.2f%% |"
+                             % (_R, _npcc.mean([r["acc"] for r in _rs]),
+                                _npcc.std([r["acc"] for r in _rs], ddof=1),
+                                100 * _npcc.mean([r["pair_mean"] for r in _rs]),
+                                100 * _npcc.mean([r["union_mean"] for r in _rs])))
+                L += ["",
+                      "阈值惯性让**放电率失控**（0.18% → 3.4%）：旧阈值配上涨大的 u，越选越多。",
+                      "所以这不是免费提升，它偷偷放松了稀疏度，而并集涨 3.6 倍会让 gather 更贵。", "",
+                      "**但这里撞出一个事实**：3.4% 放电率下 acc 是 0.342，**比稠密 0.312 还高**。",
+                      "整条线之前一直在追 0.2% 的稀疏度（为了省算力），从没扫到 3%。", ""]
+                if _a03:
+                    _ra = [r for r in _a03 if str(r.get("arch", "")).startswith("eventt@0.03")]
+                    _rb = [r for r in _a03 if str(r.get("arch", "")).startswith("eventt@0.002")]
+                    if _ra:
+                        L += ["**直接验证**：`eventt@0.03`（显式设 3%% 目标放电率），900 步、%d seeds：" % len(_ra), "",
+                              "```",
+                              " → ".join("%.3f" % r["acc"] for r in _ra),
+                              "```", "",
+                              "均值 **%.3f ± %.3f**。%s"
+                              % (_npcc.mean([r["acc"] for r in _ra]),
+                                 _npcc.std([r["acc"] for r in _ra], ddof=1),
+                                 ("对照 0.2%% 那一档是 %.3f ± %.3f，稠密是 0.312。"
+                                  % (_npcc.mean([r["acc"] for r in _rb]),
+                                     _npcc.std([r["acc"] for r in _rb], ddof=1))) if _rb else ""),
+                              "",
+                              "**所以「事件驱动 RNN 精度不如稠密」只在小放电率下成立。**",
+                              "3% 放电率下它比稠密高 0.023、比 0.2% 高 0.051——",
+                              "这是整条线第一次看到事件臂在精度上赢。", ""]
+                _ab3 = load("results/abba_ftz_eventt003_h4096.json")
+                if _ab3:
+                    _ev3 = _npcc.array(_ab3["event_ms"])
+                    _dn3 = _npcc.array(_ab3["dense_ms"])
+                    L += ["**但成本呢？** H=4096 上开 FTZ 跑 8 块：", "",
+                          "eventt@0.03 %.1f ± %.1f ms（CV %.1f%%），dense %.1f ms，整段比值 **%.3f** [%.3f, %.3f]。"
+                          % (_ev3.mean(), _ev3.std(ddof=1), 100 * _ev3.std(ddof=1) / _ev3.mean(),
+                             _dn3.mean(), _ab3["ratio_mean"], _ab3["ratio_ci"][0], _ab3["ratio_ci"][1]), "",
+                          "逐块比值：%s" % " ".join("%.2f" % x for x in _ab3["per_block_ratio"]), "",
+                          "**所以这是权衡，不是双赢**：3% 放电率拿精度换速度——",
+                          "比 0.2%% 那档高 0.05，但比值从 1.248 掉到 %.3f，而且 CV 高达 %.1f%%，"
+                          % (_ab3["ratio_mean"], 100 * _ev3.std(ddof=1) / _ev3.mean()) +
+                          "说明并集在训练中剧烈变化，长跑不可用。", "",
+                          "**最终口径**：", "",
+                          "- 想省算力：0.2% 放电率，H=4096 上比值 **1.248**，精度 0.279（低于稠密 0.312）；",
+                          "- 想要精度：3% 放电率，精度 **0.335**（高于稠密），但比值 0.742；",
+                          "- **没有哪个配置同时赢两项。**", ""]
             L += ["**§4 一共十五个小节，按四个问题分组**：", "",
                   "| 问题 | 小节 | 结论 |", "|---|---|---|",
                   "| 墙钟能不能过 1 | 4a–4d、4g、4l、4o | 能，H≥2048；H=4096 上 1.248（1280 步） |",
