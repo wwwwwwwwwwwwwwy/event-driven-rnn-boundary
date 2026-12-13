@@ -701,11 +701,70 @@ def main():
                 _add(_st.mean(_dn) / _st.mean(_ev))
             except Exception:
                 pass
-    for _p in ("results/timing_abba_eventh_h4096.json", "results/abba_ftz_eventt_h4096.json"):
+    _cpt = load("results/compile_test.json")
+    if _cpt:
+        for _k, _v in _cpt.items():
+            if isinstance(_v, dict):
+                _add(_v.get("ratio"))
+                _add(_v.get("compiled_ratio"))
+                _add(_v.get("eventh_ms"))
+                _add(_v.get("compiled"))
+    _eha = load("results/eventh_acc.json")
+    if _eha:
+        import statistics as _ste
+        _g = {}
+        for _r in _eha:
+            _g.setdefault(str(_r.get("arch")), []).append(_r["acc"])
+        for _k, _v in _g.items():
+            _add(_ste.mean(_v))
+            for _x in _v:
+                _add(_x)
+    _lzi = load("results/lazy_inertia.json")
+    if _lzi:
+        import statistics as _sti
+        _g2 = {}
+        for _r in _lzi:
+            _g2.setdefault(str(_r.get("kind")), []).append(_r["acc"])
+        for _k, _v in _g2.items():
+            _add(_sti.mean(_v))
+            for _x in _v:
+                _add(_x)
+    _lzc = load("results/lazy_cost.json")
+    if _lzc:
+        for _r in _lzc.get("rows") or []:
+            _add(_r.get("ratio"))
+            _add(_r.get("ms"))
+        _add(_lzc.get("dense_ms"))
+    _lza = load("results/lazy_acc.json")
+    if _lza:
+        import statistics as _sta
+        _ga = {}
+        for _r in _lza:
+            _ga.setdefault(_r.get("R"), []).append(_r["acc"])
+            _add(_r.get("acc"))
+        for _k, _v in _ga.items():
+            _add(_sta.mean(_v))
+    _lzm = load("results/lazy_mech.json")
+    if _lzm:
+        for _r in _lzm:
+            _add(_r.get("acc"))
+            _add(100 * (_r.get("pair_mean") or 0))
+            _add(100 * (_r.get("union_mean") or 0))
+    for _p in ("results/timing_abba_eventh_h4096.json", "results/abba_ftz_eventt_h4096.json",
+               "results/abba_ftz_eventt003_h4096.json"):
         _d = load(_p)
         if _d:
             _add(_d.get("acc_dense"))
             _add(_d.get("acc_event"))
+            _add(_d.get("ratio_mean"))
+            for _x in (_d.get("ratio_ci") or []):
+                _add(_x)
+            for _x in (_d.get("per_block_ratio") or []):
+                _add(_x)
+            for _x in (_d.get("event_ms") or []):
+                _add(_x)
+            for _x in (_d.get("dense_ms") or []):
+                _add(_x)
     _dinit = load("results/dense_h4096_init.json")
     if _dinit:
         for _r in _dinit.get("rows") or []:
