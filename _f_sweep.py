@@ -14,7 +14,8 @@ print("set_flush_denormal ->", OK, flush=True)
 H = int(os.environ.get("H", "2048"))
 BATCH, STEPS, N_BLOCKS = 64, 100, 3
 FS = [0.0002, 0.0005, 0.001, 0.002, 0.005, 0.01]
-task = tasks2.get("mqar4")
+TASK = os.environ.get("TASK", "mqar4")
+task = tasks2.get(TASK)
 lossf = nn.CrossEntropyLoss()
 
 
@@ -70,8 +71,8 @@ for f in FS:
              100 * f, ex["z"]), flush=True)
 
 dense_tail = measure_dense("after")
-io.open("results/f_sweep_h%d.json" % H, "w", encoding="utf-8").write(json.dumps(
-    {"H": H, "batch": BATCH, "steps": STEPS, "blocks": N_BLOCKS, "ftz": bool(OK),
+io.open("results/f_sweep_%s_h%d.json" % (TASK, H), "w", encoding="utf-8").write(json.dumps(
+    {"H": H, "task": TASK, "batch": BATCH, "steps": STEPS, "blocks": N_BLOCKS, "ftz": bool(OK),
      "dense_before": [round(x, 2) for x in dense_head],
      "dense_after": [round(x, 2) for x in dense_tail], "rows": rows},
     indent=1, ensure_ascii=False))
