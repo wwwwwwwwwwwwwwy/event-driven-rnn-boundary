@@ -1,0 +1,27 @@
+import time, numpy as np, torch
+torch.set_num_threads(6)
+def timeit(fn, n=30, warm=5):
+    for _ in range(warm): fn()
+    t0=time.perf_counter()
+    for _ in range(n): fn()
+    return (time.perf_counter()-t0)/n*1000
+H=512; B=64
+W = torch.randn(H,H); u = torch.randn(B,H); h = torch.randn(B,H)
+K = max(1,int(round(0.002*B*H)))
+idx = torch.arange(int(0.1*H))
+r_mm = timeit(lambda: h[:, idx] @ W[:, idx].t())
+r_g  = timeit(lambda: W[:, idx])
+r_tk = timeit(lambda: u.abs().flatten().kthvalue(B*H-K+1))
+r_so = timeit(lambda: torch.sigmoid((u.abs()-0.5)/0.1))
+r_ab = timeit(lambda: u.abs().flatten())
+print("H={} B={}  K={}".format(H,B,K))
+print("  matmul(union10)   {:.3f} ms".format(r_mm))
+print("  gather W[:,idx]   {:.3f} ms".format(r_g))
+print("  top-K             {:.3f} ms".format(r_tk))
+print("  sigmoid mask      {:.3f} ms".format(r_so))
+print("  abs+flatten       {:.3f} ms".format(r_ab))
+print("  ---- 11 步折算 ----")
+print("  top-K     {:.2f} ms".format(r_tk*11))
+print("  matmul    {:.2f} ms".format((r_mm+r_g)*11))
+print("  sigmoid   {:.2f} ms".format(r_so*11))
+print("  合计下限  {:.2f} ms   （实测完整一步 29.27 ms）".format((r_tk+r_mm+r_g+r_so)*11))

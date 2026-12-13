@@ -688,7 +688,8 @@ class EventHistRNN(nn.Module):
         self.W_in = nn.Linear(n_in, H)
         self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
         self.last_frac, self.last_pair = 1.0, 1.0
-        self._u, self._p = [], []
+        self.last_segments = 0.0
+        self._u, self._p, self._s = [], [], []
 
     def forward(self, x):
         B, T, _ = x.shape
@@ -736,17 +737,24 @@ class EventHistRNN(nn.Module):
                 with torch.no_grad():
                     self._u.append(int(idx.numel()))
                     self._p.append(float(mask.mean()))
+                    if idx.numel() > 1:
+                        self._s.append(int((idx[1:] - idx[:-1] > 1).sum()) + 1)
+                    else:
+                        self._s.append(int(idx.numel()))
             out.append(h)
         if self._u:
             self.last_frac = float(sum(self._u) / len(self._u)) / self.H
             self.last_pair = float(sum(self._p) / len(self._p))
-        self._u, self._p = [], []
+        if self._s:
+            self.last_segments = float(sum(self._s) / len(self._s))
+        self._u, self._p, self._s = [], [], []
         return out
 
     def extra(self):
         return {"union_frac": round(self.last_frac, 4),
                 "pair_rate": round(self.last_pair, 5),
-                "z": round(float(self.z), 3)}
+                "z": round(float(self.z), 3),
+                "segments": round(self.last_segments, 2)}
 
 
 def count_params(model, n_in, H, n_classes):

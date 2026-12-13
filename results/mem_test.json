@@ -1,0 +1,137 @@
+{
+ "arm": "eventh@0.002",
+ "H": 2048,
+ "batch": 64,
+ "steps": 120,
+ "rss_warmup": 0.0,
+ "rows": [
+  {
+   "block": 0,
+   "ms": 107.11,
+   "union": 0.0609,
+   "pair": 0.00173,
+   "rss_before": 0.0,
+   "rss_after": 0.0
+  },
+  {
+   "block": 1,
+   "ms": 105.16,
+   "union": 0.0624,
+   "pair": 0.00182,
+   "rss_before": 0.0,
+   "rss_after": 0.0
+  },
+  {
+   "block": 2,
+   "ms": 106.31,
+   "union": 0.0619,
+   "pair": 0.00178,
+   "rss_before": 0.0,
+   "rss_after": 0.0
+  },
+  {
+   "block": 3,
+   "ms": 106.42,
+   "union": 0.0446,
+   "pair": 0.00183,
+   "rss_before": 0.0,
+   "rss_after": 0.0
+  },
+  {
+   "block": 4,
+   "ms": 105.36,
+   "union": 0.0392,
+   "pair": 0.00178,
+   "rss_before": 0.0,
+   "rss_after": 0.0
+  },
+  {
+   "block": 5,
+   "ms": 110.53,
+   "union": 0.0519,
+   "pair": 0.00179,
+   "rss_before": 0.0,
+   "rss_after": 0.0
+  },
+  {
+   "block": 6,
+   "ms": 125.0,
+   "union": 0.0572,
+   "pair": 0.00173,
+   "rss_before": 0.0,
+   "rss_after": 0.0
+  },
+  {
+   "block": 7,
+   "ms": 138.53,
+   "union": 0.066,
+   "pair": 0.00183,
+   "rss_before": 0.0,
+   "rss_after": 0.0
+  },
+  {
+   "block": 8,
+   "ms": 150.88,
+   "union": 0.0616,
+   "pair": 0.00181,
+   "rss_before": 0.0,
+   "rss_after": 0.0
+  },
+  {
+   "block": 9,
+   "ms": 154.4,
+   "union": 0.0514,
+   "pair": 0.00179,
+   "rss_before": 0.0,
+   "rss_after": 0.0
+  },
+  {
+   "block": 10,
+   "ms": 143.66,
+   "union": 0.0403,
+   "pair": 0.00184,
+   "rss_before": 0.0,
+   "rss_after": 0.0
+  },
+  {
+   "block": 11,
+   "ms": 145.39,
+   "union": 0.0475,
+   "pair": 0.00178,
+   "rss_before": 0.0,
+   "rss_after": 0.0
+  },
+  {
+   "block": 12,
+   "ms": 146.99,
+   "union": 0.0608,
+   "pair": 0.00183,
+   "rss_before": 0.0,
+   "rss_after": 0.0
+  },
+  {
+   "block": 13,
+   "ms": 147.12,
+   "union": 0.0463,
+   "pair": 0.00182,
+   "rss_before": 0.0,
+   "rss_after": 0.0
+  },
+  {
+   "block": 14,
+   "ms": 153.91,
+   "union": 0.0556,
+   "pair": 0.00184,
+   "rss_before": 0.0,
+   "rss_after": 0.0
+  },
+  {
+   "block": 15,
+   "ms": 150.54,
+   "union": 0.0562,
+   "pair": 0.00183,
+   "rss_before": 0.0,
+   "rss_after": 0.0
+  }
+ ]
+}
