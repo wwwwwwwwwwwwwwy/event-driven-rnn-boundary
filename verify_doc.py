@@ -649,6 +649,7 @@ def main():
                "results/timing_abba_eventn_h4096.json",
                "results/timing_abba_eventn_h4096_seed1.json",
                "results/timing_abba_eventh_h4096.json",
+               "results/timing_abba_eventh_h4096_seed1.json",
                "results/abba_frozen_h4096.json",
                "results/abba_frozen_h4096_w600.json"):
         _d = load(_p)

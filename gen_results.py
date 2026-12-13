@@ -871,16 +871,28 @@ def main():
                     L.append("")
                 L += ["**墙钟**（H=4096，8 块，同进程 ABBA）：", "",
                       "| 口径 | dense | eventh | 比值 | 95% CI | 逐块 |", "|---|---|---|---|---|---|"]
-                L.append("| 8 块全部 | %.1f ± %.1f | %.1f ± %.1f | **%.3f** | [%.3f, %.3f] | %s |"
+                L.append("| seed 0（8 块） | %.1f ± %.1f | %.1f ± %.1f | **%.3f** | [%.3f, %.3f] | %s |"
                          % (_dm.mean(), _dm.std(ddof=1), _em.mean(), _em.std(ddof=1),
                             _h["ratio_mean"], _h["ratio_ci"][0], _h["ratio_ci"][1],
                             " / ".join("%.2f" % x for x in _h["per_block_ratio"])))
-                L += ["", "**8 块全部 > 1（1.17~1.28），没有离群；event 的 CV 是 %.1f%%，稠密 %.1f%%。**"
-                      % (100 * _em.std(ddof=1) / _em.mean(), 100 * _dm.std(ddof=1) / _dm.mean()),
-                      "", "**所以 §4f 的「方差」不是这条路的判决，而是可修的工程问题**：", 
-                      "把每步工作量钉住（直方图），同时把梯度路径留给可微阈值，就能同时拿到低方差、低成本、可比精度。", 
+                _h1 = load("results/timing_abba_eventh_h4096_seed1.json")
+                if _h1:
+                    _d1 = _np9.array(_h1["dense_ms"], float)
+                    _e1 = _np9.array(_h1["event_ms"], float)
+                    L.append("| seed 1（8 块） | %.1f ± %.1f | %.1f ± %.1f | **%.3f** | [%.3f, %.3f] | %s |"
+                             % (_d1.mean(), _d1.std(ddof=1), _e1.mean(), _e1.std(ddof=1),
+                                _h1["ratio_mean"], _h1["ratio_ci"][0], _h1["ratio_ci"][1],
+                                " / ".join("%.2f" % x for x in _h1["per_block_ratio"])))
+                _cv_e = 100 * _em.std(ddof=1) / _em.mean()
+                _cv_d = 100 * _dm.std(ddof=1) / _dm.mean()
+                _r0 = _h["ratio_mean"]
+                _r1 = _h1["ratio_mean"] if _h1 else float("nan")
+                L += ["", "**两次独立跑的整段比值是 %.3f 与 %.3f；8 块全部 > 1，没有离群；event 的 CV 是 %.1f%%，稠密 %.1f%%。**"
+                      % (_r0, _r1, _cv_e, _cv_d),
+                      "", "**所以 §4f 的「方差」不是这条路的判决，而是可修的工程问题**：",
+                      "把每步工作量钉住（直方图），同时把梯度路径留给可微阈值，就能同时拿到低方差、低成本、可比精度。",
                       "排序不是唯一的钉法。", ""]
-            L += ["**但这仍不是「架构站得住」**：H=4096 上稠密自己停在机会线（§4c），            「架构站得住」**：H=4096 上稠密自己停在机会线（§4c），", 
+            L += ["**但这仍不是「架构站得住」**：H=4096 上稠密自己停在机会线（§4c），",
                   "所以只能报墙钟，不能报「更快且同样准」。", ""]
 
     # ---- 5 样本效率轴
