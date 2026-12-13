@@ -360,12 +360,20 @@ matmul 的节省  ∝ 并集比例
 ```bash
 PY=<python with torch+numpy>
 $env:PYTHONIOENCODING='utf-8'   # PowerShell 下必须先设，否则打印会 UnicodeEncodeError
-$PY verify_doc.py      # 文档数字 vs results/*.json，197 项（含逐字节复现）
-$PY gen_results.py     # 从 JSON 重新生成 BRAINALG_RESULTS.md
-$PY timing_abba.py     # ABBA 交错计时（建议无其它重负载）
-$PY _union_meas.py     # 并集 vs 放电率实测
-$PY _beff3.py          # B_eff 拟合
+
+# 计时类实验前必跑：dense 前向基准，超过 1.5× 期望值就 exit 3 拒绝开跑
+$PY _precheck.py
+
+$PY gen_results.py --write     # 从 JSON 重生成文档（缺 --write 不落盘，容易以为是生成器坏了）
+$PY stamp_doc.py               # 打 SHA256 戳
+$PY verify_doc.py              # 197 项核对（17 正则 + 74 交叉 + 1 逐字节复现 + 其余）
 ```
+
+完整性检查：跑完 `gen_results.py --write` 后立刻跑 `verify_doc.py`，它内含一条**逐字节复现**——
+现场再生成一次并做字节比对。所以「文档 == 生成器输出」是机械保证的，不是靠人眼。
+
+**全部 39 个实验脚本**按小节列在 [`BRAINALG_RESULTS.md`](BRAINALG_RESULTS.md) §10，
+每条结论都能对到具体命令。
 
 ## 不能声称的
 
