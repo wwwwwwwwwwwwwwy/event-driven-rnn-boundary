@@ -1,0 +1,132 @@
+[
+ {
+  "file": "timing_abba.json",
+  "H": 1024.0,
+  "n": 8.0,
+  "dense_mean": 62.4087,
+  "dense_cv": 0.0372,
+  "event_mean": 77.1213,
+  "event_cv": 0.1043,
+  "ratio": 0.8157
+ },
+ {
+  "file": "timing_abba_eventb.json",
+  "H": 1024.0,
+  "n": 8.0,
+  "dense_mean": 59.0925,
+  "dense_cv": 0.012,
+  "event_mean": 82.16,
+  "event_cv": 0.0113,
+  "ratio": 0.719
+ },
+ {
+  "file": "timing_abba_eventb_h2048.json",
+  "H": 1024.0,
+  "n": 8.0,
+  "dense_mean": 135.0988,
+  "dense_cv": 0.0198,
+  "event_mean": 146.1637,
+  "event_cv": 0.0184,
+  "ratio": 0.924
+ },
+ {
+  "file": "timing_abba_eventb_h4096.json",
+  "H": 1024.0,
+  "n": 6.0,
+  "dense_mean": 411.9483,
+  "dense_cv": 0.0029,
+  "event_mean": 383.2083,
+  "event_cv": 0.0066,
+  "ratio": 1.075
+ },
+ {
+  "file": "timing_abba_eventb_h4096_seed1.json",
+  "H": 1024.0,
+  "n": 8.0,
+  "dense_mean": 410.6288,
+  "dense_cv": 0.0058,
+  "event_mean": 391.0638,
+  "event_cv": 0.0127,
+  "ratio": 1.05
+ },
+ {
+  "file": "timing_abba_eventb_h512.json",
+  "H": 1024.0,
+  "n": 8.0,
+  "dense_mean": 25.825,
+  "dense_cv": 0.0286,
+  "event_mean": 48.5325,
+  "event_cv": 0.0527,
+  "ratio": 0.534
+ },
+ {
+  "file": "timing_abba_eventn_h1024.json",
+  "H": 1024.0,
+  "n": 8.0,
+  "dense_mean": 45.56,
+  "dense_cv": 0.0138,
+  "event_mean": 63.3088,
+  "event_cv": 0.1343,
+  "ratio": 0.73
+ },
+ {
+  "file": "timing_abba_eventn_h2048.json",
+  "H": 1024.0,
+  "n": 8.0,
+  "dense_mean": 117.485,
+  "dense_cv": 0.0178,
+  "event_mean": 122.5812,
+  "event_cv": 0.1892,
+  "ratio": 0.983
+ },
+ {
+  "file": "timing_abba_eventn_h4096.json",
+  "H": 1024.0,
+  "n": 6.0,
+  "dense_mean": 406.9,
+  "dense_cv": 0.0093,
+  "event_mean": 321.3683,
+  "event_cv": 0.0359,
+  "ratio": 1.267
+ },
+ {
+  "file": "timing_abba_eventn_h4096_seed1.json",
+  "H": 1024.0,
+  "n": 6.0,
+  "dense_mean": 362.3067,
+  "dense_cv": 0.028,
+  "event_mean": 302.8133,
+  "event_cv": 0.0853,
+  "ratio": 1.204
+ },
+ {
+  "file": "timing_abba_eventx_h512.json",
+  "H": 1024.0,
+  "n": 8.0,
+  "dense_mean": 24.9113,
+  "dense_cv": 0.0221,
+  "event_mean": 40.375,
+  "event_cv": 0.0583,
+  "ratio": 0.618
+ },
+ {
+  "file": "abba_frozen_h4096.json",
+  "H": 4096.0,
+  "n": 6.0,
+  "dense_mean": 352.9817,
+  "dense_cv": 0.0164,
+  "event_mean": 318.2717,
+  "event_cv": 0.2018,
+  "ratio": 1.141
+ },
+ {
+  "file": "abba_frozen_h4096_w600.json",
+  "H": 4096.0,
+  "n": 8.0,
+  "dense_mean": 353.32,
+  "dense_cv": 0.0056,
+  "event_mean": 416.7725,
+  "event_cv": 0.1138,
+  "ratio": 0.859
+ }
+]
