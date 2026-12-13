@@ -701,6 +701,18 @@ def main():
                 _add(_st.mean(_dn) / _st.mean(_ev))
             except Exception:
                 pass
+    for _p in ("results/timing_abba_eventh_h4096.json", "results/abba_ftz_eventt_h4096.json"):
+        _d = load(_p)
+        if _d:
+            _add(_d.get("acc_dense"))
+            _add(_d.get("acc_event"))
+    _dinit = load("results/dense_h4096_init.json")
+    if _dinit:
+        for _r in _dinit.get("rows") or []:
+            _add(_r.get("acc"))
+            _add(_r.get("sat_frac"))
+            for _x in _r.get("losses") or []:
+                _add(_x)
     _wsf = load("results/width_scan_forward.json")
     if _wsf:
         for _r in _wsf:
