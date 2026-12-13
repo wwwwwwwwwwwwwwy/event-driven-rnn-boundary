@@ -21,6 +21,21 @@
 
 ---
 
+## TL;DR
+
+| Question | Answer |
+|---|---|
+| Can the selection cost drop to O(BH)? | Yes. Forward 97.17 → 67.32 ms (H=4096); accuracy 0.284 vs 0.288 for the sort-based version |
+| Does wall-clock beat dense? | **Yes for H≥2048 (1.248 / 1.076), no for H=1024 (0.705)**; at H=1024 even turning every knob off only reaches 0.621 |
+| Why does narrow width fail? | O(H) vs O(H²). The threshold machinery scans `B×H` every step; dense's main cost is an `H×H` matmul. The forward crossover sits exactly at H=2048 (0.999) |
+| Why does the ratio swing? | **Adam momentum falls into denormals.** After ~720 steps 22.9% of `exp_avg` is subnormal; x86 slows by two orders of magnitude on those. One line of `set_flush_denormal` removes it (16 blocks: +49% → −4%) |
+| Is cost non-monotone in sparsity? | **Too dense is always slower** (both task families lose 30%+); **too sparse does not rebound** (that effect was 1% noise); the optimum moves with width and task |
+| What must not be extrapolated | CPU, synthetic tasks, one layer, batch 64. Dense diverges at H=4096, so we report "faster and the only one that learns" (0.266 vs 0.066), never "equally accurate and faster" |
+
+Details in [`BRAINALG_RESULTS.md`](BRAINALG_RESULTS.md) — read §0, then the §4 main thread.
+
+---
+
 ## 结论（除两处显式标注为「仅观察、无落盘」的并集外，每个数字都能在 `results/*.json` 找到，`verify_doc.py` 机械核对 197 项（其中约 20 项读文档正文：正则绑定若干条、1 条全量比值扫描、1 条**逐字节复现**——现场跑生成器并与文档比对，任何手工改动都会 FAIL））
 
 ### 1. 事件驱动的墙钟是负的
