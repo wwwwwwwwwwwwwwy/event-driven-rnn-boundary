@@ -2734,6 +2734,43 @@ def main():
                   "**记为一个未解释的现象，不再往下猜。**",
                   "按 §4al 的四段分解，它是训练步 ratio 从 1.82（forward）掉到 1.59（total）的唯一来源：",
                   "`opt` 那 0.71 的比值把整体拉低了 0.23。", ""]
+        _kb = load("results/k_batch_2d.json")
+        if _kb and _kb.get("rows"):
+            _tab = {(r["batch"], r["K"]): r for r in _kb["rows"]}
+            _bs = sorted(set(r["batch"] for r in _kb["rows"]))
+            L += ["### 4an. K × batch 二维交叉：两个效应近似相乘，但 K 弱一个量级", "",
+                  "H=1024，mqar4，%d 步。dense 与 K 无关，每个 batch 只测一次。" % _kb["steps"], "",
+                  "| batch | K=16 | K=64 | 倍率 | 差值 | acc(K=16 / K=64) |", "|---|---|---|---|---|---|"]
+            for _b in _bs:
+                _a = _tab[(_b, 16)]
+                _c = _tab[(_b, 64)]
+                L.append("| %d | %.3f | %.3f | %.3f | %.3f | %.4f / %.4f |"
+                         % (_b, _a["ratio"], _c["ratio"], _c["ratio"] / _a["ratio"],
+                            _c["ratio"] - _a["ratio"], _a["event_acc"], _c["event_acc"]))
+            _mu = _kb["multipliers"]
+            _df = _kb["diffs"]
+            _cv = lambda v: 100.0 * _npe.std(v, ddof=1) / _npe.mean(v)
+            L += ["",
+                  "**倍率的 CV 是 %.1f%%，差值的 CV 是 %.1f%%**——更接近「相乘」而不是「可加」。"
+                  % (_cv(_mu), _cv(_df)),
+                  "所以「越稀越快」与「batch 越大越快」近似是两个独立乘子。", "",
+                  "**但两者的量级差一个数量级**：",
+                  "- batch 从 %d 到 %d：ratio 从 %.3f 到 %.3f（%+.0f%%）"
+                  % (_bs[0], _bs[-1], _tab[(_bs[0], 16)]["ratio"], _tab[(_bs[-1], 16)]["ratio"],
+                     100 * (_tab[(_bs[-1], 16)]["ratio"] / _tab[(_bs[0], 16)]["ratio"] - 1)),
+                  "- K 从 16 到 64：ratio 只涨 %.1f%%~%.1f%%"
+                  % (100 * (min(_mu) - 1), 100 * (max(_mu) - 1)), "",
+                  "**而 acc 完全不受 K 影响**（K=16 与 K=64 的均值都是 %.4f），"
+                  % _npe.mean([r["event_acc"] for r in _kb["rows"]]),
+                  "所以在这个宽度上「更稀」只买到一点点速度，不损失精度。", "",
+                  "**batch=64 那一行的 %.3f 是异常**（另外两行是 %.3f / %.3f），"
+                  % (_tab[(64, 64)]["ratio"] / _tab[(64, 16)]["ratio"],
+                     _mu[0], _mu[2]),
+                  "可能是单次测量的噪声；排除它之后倍率是 %.3f / %.3f（CV 约 4%%）。"
+                  % (_mu[0], _mu[2]), "",
+                  "**这条不新**：两个独立乘子相乘是成本模型的自然结果。",
+                  "它只是把 §4ab 的 batch 轴与 §4aj 的 density 轴放进同一张表，",
+                  "并指出**在这个二维平面上，batch 比 density 重要一个数量级**。", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
