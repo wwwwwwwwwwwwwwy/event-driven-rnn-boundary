@@ -51,6 +51,6 @@ for step in range(1, STEPS + 1):
         print("  step %4d  denormal %7d / %7d = %5.2f%%"
               % (step, d, n, 100 * d / max(n, 1)), flush=True)
 
-io.open("results/denorm_growth_%s.json" % TASK, "w", encoding="utf-8").write(
+io.open("results/denorm_growth_%s_s%d.json" % (TASK, SAMPLE_EVERY), "w", encoding="utf-8").write(
     json.dumps({"task": TASK, "H": H, "ftz": False, "rows": rows}, indent=1, ensure_ascii=False))
 print("DENORM_GROWTH_OK")

@@ -1,0 +1,49 @@
+{
+ "task": "copy8",
+ "H": 1024,
+ "ftz": false,
+ "rows": [
+  {
+   "step": 150,
+   "denorm": 0,
+   "numel": 1082384,
+   "frac": 0.0
+  },
+  {
+   "step": 300,
+   "denorm": 0,
+   "numel": 1082384,
+   "frac": 0.0
+  },
+  {
+   "step": 450,
+   "denorm": 0,
+   "numel": 1082384,
+   "frac": 0.0
+  },
+  {
+   "step": 600,
+   "denorm": 3,
+   "numel": 1082384,
+   "frac": 0.0
+  },
+  {
+   "step": 750,
+   "denorm": 36080,
+   "numel": 1082384,
+   "frac": 0.03333
+  },
+  {
+   "step": 900,
+   "denorm": 150789,
+   "numel": 1082384,
+   "frac": 0.13931
+  },
+  {
+   "step": 1050,
+   "denorm": 320651,
+   "numel": 1082384,
+   "frac": 0.29625
+  }
+ ]
+}
