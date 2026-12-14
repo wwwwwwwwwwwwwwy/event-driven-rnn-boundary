@@ -1,0 +1,70 @@
+{
+ "H": 1024,
+ "steps": 600,
+ "rows": [
+  {
+   "task": "mqar4",
+   "arm": "dense",
+   "ms": 51.16,
+   "acc": 0.2957,
+   "params": 1148928,
+   "diverged": false
+  },
+  {
+   "task": "mqar4",
+   "arm": "eventc@16",
+   "ms": 42.28,
+   "acc": 0.3411,
+   "params": 1148928,
+   "diverged": false
+  },
+  {
+   "task": "mqar4",
+   "arm": "slogrnn",
+   "ms": 72.13,
+   "acc": 0.3342,
+   "params": 100352,
+   "diverged": false
+  },
+  {
+   "task": "mqar4",
+   "arm": "slogrnnw",
+   "ms": 109.63,
+   "acc": 0.184,
+   "params": 1148928,
+   "diverged": false
+  },
+  {
+   "task": "mqar8",
+   "arm": "dense",
+   "ms": 77.71,
+   "acc": 0.0785,
+   "params": 1148928,
+   "diverged": false
+  },
+  {
+   "task": "mqar8",
+   "arm": "eventc@16",
+   "ms": 63.99,
+   "acc": 0.2605,
+   "params": 1148928,
+   "diverged": false
+  },
+  {
+   "task": "mqar8",
+   "arm": "slogrnn",
+   "ms": 124.07,
+   "acc": 0.2296,
+   "params": 100352,
+   "diverged": false
+  },
+  {
+   "task": "mqar8",
+   "arm": "slogrnnw",
+   "ms": 183.61,
+   "acc": 0.0596,
+   "params": 1148928,
+   "diverged": false
+  }
+ ]
+}

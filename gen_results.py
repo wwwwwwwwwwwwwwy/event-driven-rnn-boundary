@@ -3378,6 +3378,36 @@ def main():
                   "**所以 §4be 的结论在 3 个 seed 下站住**：",
                   "在 dense 活着的中间带上，门控×覆盖率交互项**显著为负但很小**（−0.04 ~ −0.07）；",
                   "dense 崩掉的基线上（mqar8/16）才会放大到 −0.12 ~ −0.18。", ""]
+        _slw = load("results/slogrnnw_test.json")
+        if _slw and _slw.get("rows"):
+            _g = {}
+            for _r in _slw["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4bi. 有符号对数域 + 完整循环权重 W：反而更差（0.184 / 0.060）", "",
+                  "按指令把 §4bg 的 `slogrnn`（无 `W`）加上完整循环权重：",
+                  "`h_t = lam·h_{t-1} + W_in x_t + W h_{t-1}`。",
+                  "做法：`h` 由 `s·exp(z)` 重建后做正常域 matmul，再加到 `lam·h` 上用 signed-log 加法",
+                  "（同号 logaddexp，异号 log|e^max − e^min|），符号 detach。", "",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | slogrnn（无 W） | slogrnnw（有 W） |", "|---|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f | %.4f | %.4f | **%.4f** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["eventc@16"]["acc"],
+                                _g[_t]["slogrnn"]["acc"], _g[_t]["slogrnnw"]["acc"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **加 W 之后两个任务都变差**：mqar4 从 %.4f 掉到 %.4f；mqar8 从 %.4f 掉到 %.4f（回到随机）。"
+                  % (_4["slogrnn"]["acc"], _4["slogrnnw"]["acc"], _8["slogrnn"]["acc"], _8["slogrnnw"]["acc"]),
+                  "2. **而且更慢**：ms/step %.2f / %.2f（无 W 时 %.2f / %.2f）。"
+                  % (_4["slogrnnw"]["ms"], _8["slogrnnw"]["ms"], _4["slogrnn"]["ms"], _8["slogrnn"]["ms"]),
+                  "3. **推测原因**（未验证）：没有 tanh 饱和 + `W` 的谱半径 1.2 使线性递推增长，",
+                  "   且 signed-log 加法在异号接近相等时 `log(1−e^−d)` 的数值梯度很差，",
+                  "   符号 detach 后 W 带来的符号翻转更频繁，梯度传不稳。", "",
+                  "**结论**：signed-log 这条路加上循环权重后完全失效——**在 log 域做「带矩阵的加法」不可行**。",
+                  "**新颖性：零**（结果是否决，`slogrnn` 无 W 时的 0.23 也只是和 eventc 同档）。", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
