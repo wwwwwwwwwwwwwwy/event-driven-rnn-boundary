@@ -2054,6 +2054,40 @@ class KWTARNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class HouseRNN(nn.Module):
+    """输入条件 Householder 反射 RNN（§4cd）。
+
+    a_t = W_a x_t，R_t = I − 2 a_t a_tᵀ / ||a_t||²（正交反射），
+    h_t = tanh(lam·h_{t-1} + W_in x_t + R_t h_{t-1})。
+    没有 H×H 参数，只有两个 n_in→H 线性层；R_t 保范数、由输入决定。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.8):
+        super().__init__()
+        self.H, self.lam = H, float(lam)
+        self.W_in = nn.Linear(n_in, H)
+        self.W_a = nn.Linear(n_in, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            a = self.W_a(xt)
+            denom = (a * a).sum(-1, keepdim=True) + 1e-6
+            coef = 2.0 * (h * a).sum(-1, keepdim=True) / denom
+            rh = h - coef * a
+            h = torch.tanh(self.lam * h + self.W_in(xt) + rh)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -2118,6 +2152,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("houser"):
+        return HouseRNN(n_in, H, **kw), "rnn"
     if name.startswith("kwta"):
         K = int(name.split("@")[1]) if "@" in name else 64
         return KWTARNN(n_in, H, K=K, **kw), "rnn"

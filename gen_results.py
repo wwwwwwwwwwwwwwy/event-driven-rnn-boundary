@@ -4033,6 +4033,39 @@ def main():
                   % _4["kwta@64"]["params"], "",
                   "**先例**：k-Winner-Take-All 激活（Maass 2000；k-WTA 网络文献；arXiv 1905.10510 的 k-WTA 激活；",
                   "WTA/k-WTA 循环网络 IEEE 文献）。**新颖性：零。**", ""]
+        _hr = load("results/houser_test.json")
+        if _hr and _hr.get("rows"):
+            _g = {}
+            for _r in _hr["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            _p0 = _hr["rows"][0]["params"]
+            L += ["### 4cd. 输入条件 Householder 反射 RNN（houser）：优于 dense、低于 eventc，比两者都快", "",
+                  "按指令试输入条件正交反射：`a_t = W_a x_t`，`R_t = I − 2 a_t a_tᵀ/||a_t||²`，",
+                  "`h_t = tanh(lam·h_{t-1} + W_in x_t + R_t h_{t-1})`。无 H×H 参数（参数 %d）。" % _p0,
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | **houser** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["houser"]["acc"], _g[_t]["houser"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **优于 dense、低于 eventc**：mqar4 %.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["houser"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["houser"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **比 dense 与 eventc 都快**：%.1f / %.1f ms（dense %.1f / %.1f ms，eventc %.1f / %.1f ms）——"
+                  "没有 H×H matmul，每步只有两个 n_in→H 线性与 O(BH) 反射。"
+                  % (_4["houser"]["ms"], _8["houser"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"],
+                     _4["eventc@16"]["ms"], _8["eventc@16"]["ms"]),
+                  "3. **参数 %d**（dense %d）。" % (_4["houser"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Efficient Orthogonal Parametrisation of RNNs Using Householder Reflections",
+                  "（Mhammedi et al., ICML 2017）；输入依赖的 I−βkkᵀ 更新也在 DeltaNet/线性注意力系列中。",
+                  "**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

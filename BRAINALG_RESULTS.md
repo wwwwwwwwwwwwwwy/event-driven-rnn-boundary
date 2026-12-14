@@ -3071,6 +3071,27 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 **先例**：k-Winner-Take-All 激活（Maass 2000；k-WTA 网络文献；arXiv 1905.10510 的 k-WTA 激活；
 WTA/k-WTA 循环网络 IEEE 文献）。**新颖性：零。**
 
+### 4cd. 输入条件 Householder 反射 RNN（houser）：优于 dense、低于 eventc，比两者都快
+
+按指令试输入条件正交反射：`a_t = W_a x_t`，`R_t = I − 2 a_t a_tᵀ/||a_t||²`，
+`h_t = tanh(lam·h_{t-1} + W_in x_t + R_t h_{t-1})`。无 H×H 参数（参数 1148928）。
+mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **houser** |
+|---|---|---|---|
+| mqar4 | 0.2957（50.9 ms） | 0.3411（41.2 ms） | **0.3172（35.3 ms）** |
+| mqar8 | 0.0785（77.8 ms） | 0.2605（64.3 ms） | **0.1418（57.9 ms）** |
+
+**三条读数**：
+
+1. **优于 dense、低于 eventc**：mqar4 0.3172（dense 0.2957，eventc 0.3411）；mqar8 0.1418（dense 0.0785，eventc 0.2605）。
+2. **比 dense 与 eventc 都快**：35.3 / 57.9 ms（dense 50.9 / 77.8 ms，eventc 41.2 / 64.3 ms）——没有 H×H matmul，每步只有两个 n_in→H 线性与 O(BH) 反射。
+3. **参数 200704**（dense 1148928）。
+
+**先例**：Efficient Orthogonal Parametrisation of RNNs Using Householder Reflections
+（Mhammedi et al., ICML 2017）；输入依赖的 I−βkkᵀ 更新也在 DeltaNet/线性注意力系列中。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
