@@ -1,0 +1,31 @@
+{
+ "task": "mqar_npairs16",
+ "n_pairs": 16,
+ "seq_len": 35,
+ "H": 1024,
+ "steps": 600,
+ "arms": {
+  "dense": {
+   "ms": 135.64,
+   "acc": 0.0665,
+   "params": 1148928
+  },
+  "gru": {
+   "ms": 355.86,
+   "acc": 0.1766,
+   "params": 3449856
+  },
+  "eventc@16": {
+   "ms": 103.57,
+   "acc": 0.1926,
+   "params": 1148928
+  },
+  "sparsegru@16": {
+   "ms": 353.65,
+   "acc": 0.1807,
+   "params": 3449856
+  }
+ },
+ "interaction": -0.122,
+ "all_unsaturated": true
+}
