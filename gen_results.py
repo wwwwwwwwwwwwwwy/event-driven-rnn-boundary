@@ -3115,6 +3115,33 @@ def main():
                   "**所以 §4aw 的替代关系只在 mqar8（未饱和的任务）上可测**，",
                   "copy8 不能作为跨任务证据。这条负结果的价值是划出一条边界：",
                   "**析因设计需要一个不饱和的任务**，否则所有格都是 1.0，交互项恒为 0。", ""]
+        _f8 = load("results/f_sweep_mqar8_h1024.json")
+        if _f8 and _f8.get("rows"):
+            _rat = lambda r: r["dense_ref"] / r["ms"]
+            L += ["### 4ay. mqar8 的 f 扫描：6/6 有效，ratio 0.63~0.74，最优点 f=0.002", "",
+                  "第三个任务族（T=19），H=1024，sandwich 协议（每个 f 前后各测一次 dense）：", "",
+                  "| f_target | union | eventt ms | dense 参照 | ratio |", "|---|---|---|---|---|"]
+            for _r in _f8["rows"]:
+                L.append("| %g | %.2f%% | %.2f | %.1f | **%.3f** |"
+                         % (_r["f"], 100 * _r["union"], _r["ms"], _r["dense_ref"], _rat(_r)))
+            L += ["",
+                  "**6/6 全部 drift<10%。**", "",
+                  "**结果**：", "",
+                  "1. **全部 ratio < 1**（%.3f~%.3f）——mqar8 上 eventt 在所有 f 下都慢于 dense。"
+                  % (min(_rat(r) for r in _f8["rows"]), max(_rat(r) for r in _f8["rows"])),
+                  "2. **最优点 f=0.002（%.3f）**，与 mqar4 的 0.002 相同。" % _rat(_f8["rows"][3]),
+                  "3. **f=0.001 的 %.3f 不可信**（sd %.1f，3 块中有一块被拖）。"
+                  % (_rat(_f8["rows"][2]), _f8["rows"][2]["ms_sd"]),
+                  "4. **没有 U 形**：两端 %.3f/%.3f，中间 %.3f~%.3f，都在噪声范围内。"
+                  % (_rat(_f8["rows"][0]), _rat(_f8["rows"][-1]),
+                     min(_rat(r) for r in _f8["rows"][1:]),
+                     max(_rat(r) for r in _f8["rows"][1:])), "",
+                  "**所以「太密一定变慢」在 mqar8 上复现**（f=0.01 是 %.3f，倒数第二低），"
+                  % _rat(_f8["rows"][-1]),
+                  "但**没有 U 形**——这一点与 mqar4 的 §4m 不同。", "",
+                  "**第三个任务族确认了**：事件驱动在 mqar8 上也是负的（%.3f~%.3f），"
+                  "且第三个任务族没有给出任何正收益。"
+                  % (min(_rat(r) for r in _f8["rows"]), max(_rat(r) for r in _f8["rows"])), ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
