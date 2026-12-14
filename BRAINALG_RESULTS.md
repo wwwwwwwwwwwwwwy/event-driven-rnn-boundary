@@ -2784,6 +2784,29 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 **先例**：按 chunk 重置 hidden 是 truncated BPTT 的标准做法（stateless RNN）；TNT（2511.07343）的 periodic state reset、SF-Mamba（2603.16423）的 periodic state reset。
 检索也命中「把 hidden 在每个 chunk 重置」的教程与论文。**新颖性：零。**
 
+### 4bp. 交错/异步分组更新 RNN（stagger@G）：比 dense 好很多，仍低于 eventc
+
+按指令试「异步/交错逐单元更新」：H 个单元分成 G 组，第 t 步只刷新组 g = t mod G
+（`h_g = tanh(lam·h_g + (W_in x_t)_g + (h W_gᵀ))`，其余组保持上一步），
+与 DenseRNN 同参数量（1148928），tanh 激活相同，每步只算 W 的 1/G 行。
+
+mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | stagger@4 | stagger@8 |
+|---|---|---|---|---|
+| mqar4 | 0.2957（50.9 ms） | 0.3411（42.2 ms） | 0.3292（42.3 ms） | 0.3327（38.5 ms） |
+| mqar8 | 0.0785（79.5 ms） | 0.2605（63.0 ms） | 0.2018（69.3 ms） | 0.2216（62.1 ms） |
+
+**三条读数**：
+
+1. **比 dense 好很多**：mqar4 stagger@4 0.3292 / stagger@8 0.3327（dense 0.2957）；mqar8 stagger@4 0.2018 / stagger@8 0.2216（dense 0.0785）。
+2. **仍低于 eventc**：mqar4 0.3292 / 0.3327 vs 0.3411；mqar8 0.2018 / 0.2216 vs 0.2605。
+3. **更快**：stagger@8 38.5 / 62.1 ms vs dense 50.9 / 79.5 ms（每步只算 W 的 1/G 行）；参数量相同（1148928）。
+
+**先例**：Clockwork RNN（2014）的等周期错相模块就是 staggered 块更新；
+《Turing universal neural networks do not require global clocks》（Nature Communications 2026）
+用随机选一个神经元更新的异步模型；Gauss–Seidel / 块坐标更新也有理论文献。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

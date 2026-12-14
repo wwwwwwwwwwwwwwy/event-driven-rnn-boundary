@@ -3602,6 +3602,42 @@ def main():
                   "**先例**：按 chunk 重置 hidden 是 truncated BPTT 的标准做法（stateless RNN）；"
                   "TNT（2511.07343）的 periodic state reset、SF-Mamba（2603.16423）的 periodic state reset。",
                   "检索也命中「把 hidden 在每个 chunk 重置」的教程与论文。**新颖性：零。**", ""]
+        _stg = load("results/stagger_test.json")
+        if _stg and _stg.get("rows"):
+            _g = {}
+            for _r in _stg["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4bp. 交错/异步分组更新 RNN（stagger@G）：比 dense 好很多，仍低于 eventc", "",
+                  "按指令试「异步/交错逐单元更新」：H 个单元分成 G 组，第 t 步只刷新组 g = t mod G",
+                  "（`h_g = tanh(lam·h_g + (W_in x_t)_g + (h W_gᵀ))`，其余组保持上一步），",
+                  "与 DenseRNN 同参数量（%d），tanh 激活相同，每步只算 W 的 1/G 行。" % 1148928, "",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | stagger@4 | stagger@8 |", "|---|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | %.4f（%.1f ms） | %.4f（%.1f ms） |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["stagger@4"]["acc"], _g[_t]["stagger@4"]["ms"],
+                                _g[_t]["stagger@8"]["acc"], _g[_t]["stagger@8"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **比 dense 好很多**：mqar4 stagger@4 %.4f / stagger@8 %.4f（dense %.4f）；"
+                  "mqar8 stagger@4 %.4f / stagger@8 %.4f（dense %.4f）。"
+                  % (_4["stagger@4"]["acc"], _4["stagger@8"]["acc"], _4["dense"]["acc"],
+                     _8["stagger@4"]["acc"], _8["stagger@8"]["acc"], _8["dense"]["acc"]),
+                  "2. **仍低于 eventc**：mqar4 %.4f / %.4f vs %.4f；mqar8 %.4f / %.4f vs %.4f。"
+                  % (_4["stagger@4"]["acc"], _4["stagger@8"]["acc"], _4["eventc@16"]["acc"],
+                     _8["stagger@4"]["acc"], _8["stagger@8"]["acc"], _8["eventc@16"]["acc"]),
+                  "3. **更快**：stagger@8 %.1f / %.1f ms vs dense %.1f / %.1f ms（每步只算 W 的 1/G 行）；"
+                  "参数量相同（%d）。"
+                  % (_4["stagger@8"]["ms"], _8["stagger@8"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"],
+                     _4["dense"]["params"]), "",
+                  "**先例**：Clockwork RNN（2014）的等周期错相模块就是 staggered 块更新；",
+                  "《Turing universal neural networks do not require global clocks》（Nature Communications 2026）",
+                  "用随机选一个神经元更新的异步模型；Gauss–Seidel / 块坐标更新也有理论文献。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

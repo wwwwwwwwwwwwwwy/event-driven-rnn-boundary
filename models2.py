@@ -1599,6 +1599,41 @@ class ResetRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class StaggerRNN(nn.Module):
+    """交错/异步分组更新 RNN（§4bp）：每步只刷新 H/G 个单元，按 t mod G 轮转。
+
+    与 DenseRNN 同参数量（H×H 的 W 全部使用，每步只用对应 1/G 的行），tanh 激活相同。
+    第 t 步只更新组 g = t mod G：h_g = tanh(lam·h_g + (W_in x_t)_g + (h W_g^T))，
+    其余组保持上一步的值。是「异步/流水线式逐单元更新」的最简同步模拟。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, G=8, lam=0.8):
+        super().__init__()
+        self.H, self.lam, self.G = H, lam, int(G)
+        assert H % self.G == 0
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        gs = self.H // self.G
+        for t in range(T):
+            g = t % self.G
+            a, b = g * gs, (g + 1) * gs
+            ug = self.W_in(x[:, t])[:, a:b]
+            cand = torch.tanh(self.lam * h[:, a:b] + ug + h @ self.W[a:b].t())
+            h = torch.cat([h[:, :a], cand, h[:, b:]], dim=1)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -1663,6 +1698,9 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("stagger"):
+        G = int(name.split("@")[1]) if "@" in name else 8
+        return StaggerRNN(n_in, H, G=G, **kw), "rnn"
     if name.startswith("reset"):
         period = int(name.split("@")[1]) if "@" in name else 4
         return ResetRNN(n_in, H, period=period, **kw), "rnn"
