@@ -2868,6 +2868,27 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 **先例**：Ba et al. 2016 NeurIPS《Using Fast Weights to Attend to the Recent Past》（λA + η h⊗h）；Schmidhuber 1992 快速权重；Miconi 2018 differentiable plasticity。
 **新颖性：零。**
 
+### 4bt. 斜对称循环耦合 RNN（skewrnn）：mqar8 好于 dense 但远低于 eventc
+
+按指令试正交/保范数递推：循环矩阵约束成斜对称 `W_skew = (A − Aᵀ)/2`，
+`h_t = tanh(lam·h_{t-1} + W_in x_t + h_{t-1} W_skewᵀ)`。
+与 DenseRNN 同参数量（1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **skewrnn** |
+|---|---|---|---|
+| mqar4 | 0.2957（51.3 ms） | 0.3411（42.6 ms） | **0.2954（53.1 ms）** |
+| mqar8 | 0.0785（81.2 ms） | 0.2605（63.6 ms） | **0.1496（83.8 ms）** |
+
+**三条读数**：
+
+1. **mqar4 与 dense 持平**：0.2954 vs 0.2957。
+2. **mqar8 好于 dense、仍远低于 eventc**：0.1496 vs dense 0.0785、eventc 0.2605。
+3. **速度与参数同 dense**：53.1 / 83.8 ms（dense 51.3 / 81.2 ms），参数量 1148928。
+
+**先例**：Unitary Evolution RNN（Arjovsky et al. 2016）、Full-Capacity Unitary RNN（Wisdom 2016）、
+Orthogonal RNN with Scaled Cayley Transform（Helfrich et al. 2018，用斜对称矩阵参数化）。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

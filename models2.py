@@ -1731,6 +1731,35 @@ class HebbRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class SkewRNN(nn.Module):
+    """斜对称循环耦合 RNN（§4bt）：W_skew = (A − Aᵀ)/2，循环变换近似正交（保范数）。
+
+    h_t = tanh(lam·h_{t-1} + W_in x_t + h_{t-1} W_skewᵀ)。
+    与 DenseRNN 同参数量（A 是 H×H），只是 W 被约束为斜对称。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.8):
+        super().__init__()
+        self.H, self.lam = H, lam
+        self.W_in = nn.Linear(n_in, H)
+        self.A = nn.Parameter(torch.randn(H, H) * (1.0 / math.sqrt(H)))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        S = 0.5 * (self.A - self.A.t())
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            h = torch.tanh(self.lam * h + self.W_in(x[:, t]) + h @ S.t())
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -1795,6 +1824,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("skewrnn"):
+        return SkewRNN(n_in, H, **kw), "rnn"
     if name.startswith("hebb"):
         r = int(name.split("@")[1]) if "@" in name else 8
         return HebbRNN(n_in, H, r=r, **kw), "rnn"

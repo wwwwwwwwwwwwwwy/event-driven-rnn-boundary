@@ -3728,6 +3728,36 @@ def main():
                   "**先例**：Ba et al. 2016 NeurIPS《Using Fast Weights to Attend to the Recent Past》"
                   "（λA + η h⊗h）；Schmidhuber 1992 快速权重；Miconi 2018 differentiable plasticity。",
                   "**新颖性：零。**", ""]
+        _sk = load("results/skewrnn_test.json")
+        if _sk and _sk.get("rows"):
+            _g = {}
+            for _r in _sk["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4bt. 斜对称循环耦合 RNN（skewrnn）：mqar8 好于 dense 但远低于 eventc", "",
+                  "按指令试正交/保范数递推：循环矩阵约束成斜对称 `W_skew = (A − Aᵀ)/2`，",
+                  "`h_t = tanh(lam·h_{t-1} + W_in x_t + h_{t-1} W_skewᵀ)`。",
+                  "与 DenseRNN 同参数量（1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | **skewrnn** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["skewrnn"]["acc"], _g[_t]["skewrnn"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **mqar4 与 dense 持平**：%.4f vs %.4f。"
+                  % (_4["skewrnn"]["acc"], _4["dense"]["acc"]),
+                  "2. **mqar8 好于 dense、仍远低于 eventc**：%.4f vs dense %.4f、eventc %.4f。"
+                  % (_8["skewrnn"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "3. **速度与参数同 dense**：%.1f / %.1f ms（dense %.1f / %.1f ms），参数量 %d。"
+                  % (_4["skewrnn"]["ms"], _8["skewrnn"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"],
+                     _4["skewrnn"]["params"]), "",
+                  "**先例**：Unitary Evolution RNN（Arjovsky et al. 2016）、Full-Capacity Unitary RNN（Wisdom 2016）、",
+                  "Orthogonal RNN with Scaled Cayley Transform（Helfrich et al. 2018，用斜对称矩阵参数化）。",
+                  "**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
