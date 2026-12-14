@@ -13,11 +13,12 @@ import models2, tasks2
 
 torch.set_flush_denormal(True)
 torch.set_num_threads(10)
-H, B, STEPS, EVAL_N = 1024, 64, 600, 120
+import os
+H = int(os.environ.get("H", "1024"))
+B, STEPS, EVAL_N = 64, 600, 120
 task = tasks2.get("copy16")
 lossf = nn.CrossEntropyLoss()
-ARMS = (("dense", 1e-4), ("gru", 3e-3), ("eventc@16", 5e-4),
-        ("sparsegru@16", 3e-3), ("ssm@16", 5e-4))
+ARMS = (("dense", 1e-4), ("gru", 3e-3), ("eventc@16", 5e-4), ("sparsegru@16", 3e-3))
 
 
 def run(arm, lr, seed=0):
@@ -69,7 +70,7 @@ print("交互项（门控×覆盖率）= %+.4f  (sparsegru %.4f - gru %.4f - eve
          res["eventc@16"]["acc"], res["dense"]["acc"]))
 print("mqar8 上是 -0.1633 ~ -0.1818；copy16 上若接近 0 说明任务饱和，若仍显著负则跨 2 倍序列长度成立")
 
-io.open("results/copy16_factorial.json", "w", encoding="utf-8").write(json.dumps(
+io.open("results/copy16_factorial_h%d.json" % H, "w", encoding="utf-8").write(json.dumps(
     {"task": "copy16", "H": H, "steps": STEPS, "arms": res, "interaction": round(inter, 4)},
     indent=1, ensure_ascii=False))
 print("\nCOPY16_OK -> results/copy16_factorial.json")

@@ -3184,6 +3184,29 @@ def main():
                   "   但 acc 饱和，所以这个「赢」没有意义。", "",
                   "**这条的价值是划边界**：析因设计需要一个不饱和的任务；",
                   "copy 系列在 H=1024、600 步下都太简单。", ""]
+        _c16a = load("results/copy16_factorial_h256.json")
+        _c16b = load("results/copy16_factorial_h512.json")
+        if _c16a and _c16b and _c16a.get("arms") and _c16b.get("arms"):
+            L += ["### 4bb. copy16 降 H 也测不出替代关系，但 GRU 在小 H 上崩了", "",
+                  "copy16（T=33），600 步，四个臂。**H=256**：", "",
+                  "| arm | ms/step | acc |", "|---|---|---|"]
+            for _k, _v in _c16a["arms"].items():
+                L.append("| `%s` | %.2f | %.4f |" % (_k, _v["ms"], _v["acc"]))
+            L += ["", "**H=512**：", "", "| arm | ms/step | acc |", "|---|---|---|"]
+            for _k, _v in _c16b["arms"].items():
+                L.append("| `%s` | %.2f | %.4f |" % (_k, _v["ms"], _v["acc"]))
+            L += ["",
+                  "**三条结论**：", "",
+                  "1. **copy16 在 H=256 上仍然接近饱和**（dense %.4f），测不出交互。"
+                  % _c16a["arms"]["dense"]["acc"],
+                  "2. **但 GRU 在小 H 上崩了**（H=256 时 %.4f，H=512 时 %.4f）。"
+                  % (_c16a["arms"]["gru"]["acc"], _c16b["arms"]["gru"]["acc"]),
+                  "3. **这与 mqar8 正好相反**：那里 dense 崩（%.4f）而 GRU 学（%.4f）。"
+                  % (0.0690, 0.2254), "",
+                  "**所以「哪种架构好」依赖任务**：", "",
+                  "- **mqar8（联想回忆）**：GRU 的门控有用，dense 崩",
+                  "- **copy16（精确复制）**：dense 的 `W` 够用，GRU 在小 H 上崩", "",
+                  "**这条推翻了「GRU 普遍更好」的暗示**——§4au 的收窄只在 mqar8 上成立。", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

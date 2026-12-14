@@ -1,0 +1,28 @@
+{
+ "task": "copy16",
+ "H": 256,
+ "steps": 600,
+ "arms": {
+  "dense": {
+   "ms": 39.36,
+   "acc": 0.9999,
+   "params": 69888
+  },
+  "gru": {
+   "ms": 76.04,
+   "acc": 0.0579,
+   "params": 210432
+  },
+  "eventc@16": {
+   "ms": 43.41,
+   "acc": 0.9604,
+   "params": 69888
+  },
+  "sparsegru@16": {
+   "ms": 78.08,
+   "acc": 1.0,
+   "params": 210432
+  }
+ },
+ "interaction": 0.9816
+}
