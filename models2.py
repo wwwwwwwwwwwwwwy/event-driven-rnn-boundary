@@ -1570,6 +1570,35 @@ class LagRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class ResetRNN(nn.Module):
+    """周期性状态重置 RNN（§4bo）：每 period 步把 h 清零后再做常规更新。
+
+    与 DenseRNN 同参数、同激活，只是每隔 period 步把 hidden 归零一次。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, period=4, lam=0.8):
+        super().__init__()
+        self.H, self.lam, self.period = H, lam, int(period)
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            if t > 0 and (t % self.period) == 0:
+                h = torch.zeros_like(h)
+            h = torch.tanh(self.lam * h + self.W_in(x[:, t]) + h @ self.W.t())
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -1634,6 +1663,9 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("reset"):
+        period = int(name.split("@")[1]) if "@" in name else 4
+        return ResetRNN(n_in, H, period=period, **kw), "rnn"
     if name.startswith("lagrnn"):
         return LagRNN(n_in, H, **kw), "rnn"
     if name.startswith("stgssm"):

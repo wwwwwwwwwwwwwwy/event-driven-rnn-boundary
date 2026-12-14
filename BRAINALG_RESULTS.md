@@ -2764,6 +2764,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 
 **先例**：延迟反馈 / 二阶 RNN 有长期文献（DDE 式 RNN；NeurIPS 1994 《Recurrent Networks: Second Order Properties and Pruning》）。**新颖性：零。**
 
+### 4bo. 周期性状态重置 RNN（reset@2 / reset@4）：直接崩到随机水平
+
+按指令试「周期性状态重置」：每 period 步把 hidden 清零后再做常规更新
+`h = tanh(lam·h + W_in x + h Wᵀ)`（清零步把 h 置 0）。与 dense 同参数、同激活。
+mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | reset@2 | reset@4 |
+|---|---|---|---|---|
+| mqar4 | 0.2957（50.7 ms） | 0.3411（42.4 ms） | 0.0618（36.3 ms） | 0.0603（38.7 ms） |
+| mqar8 | 0.0785（80.2 ms） | 0.2605（65.2 ms） | 0.0667（50.7 ms） | 0.0630（52.8 ms） |
+
+**三条读数**：
+
+1. **reset@2 / reset@4 都崩到随机水平**：mqar4 0.0618 / 0.0603（dense 0.2957）；mqar8 0.0667 / 0.0630（dense 0.0785）。
+2. **比 dense 快**：reset@2 36.3 / 50.7 ms vs dense 50.7 / 80.2 ms——每 period 步清零把反向图截断成 period 步一段，梯度回传的计算量小了。
+3. **参数量同 dense（1148928）**，唯一差别是清零。mqar 要跨 >period 步记住键值对，清零把记忆窗口截到 period 步，直接归零。
+
+**先例**：按 chunk 重置 hidden 是 truncated BPTT 的标准做法（stateless RNN）；TNT（2511.07343）的 periodic state reset、SF-Mamba（2603.16423）的 periodic state reset。
+检索也命中「把 hidden 在每个 chunk 重置」的教程与论文。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

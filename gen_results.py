@@ -3568,6 +3568,40 @@ def main():
                                                        _4["lagrnn"]["ms"], _8["lagrnn"]["ms"]), "",
                   "**先例**：延迟反馈 / 二阶 RNN 有长期文献（DDE 式 RNN；NeurIPS 1994 《Recurrent Networks: "
                   "Second Order Properties and Pruning》）。**新颖性：零。**", ""]
+        _pr = load("results/periodreset_test.json")
+        if _pr and _pr.get("rows"):
+            _g = {}
+            for _r in _pr["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4bo. 周期性状态重置 RNN（reset@2 / reset@4）：直接崩到随机水平", "",
+                  "按指令试「周期性状态重置」：每 period 步把 hidden 清零后再做常规更新",
+                  "`h = tanh(lam·h + W_in x + h Wᵀ)`（清零步把 h 置 0）。与 dense 同参数、同激活。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | reset@2 | reset@4 |", "|---|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | %.4f（%.1f ms） | %.4f（%.1f ms） |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["reset@2"]["acc"], _g[_t]["reset@2"]["ms"],
+                                _g[_t]["reset@4"]["acc"], _g[_t]["reset@4"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **reset@2 / reset@4 都崩到随机水平**：mqar4 %.4f / %.4f（dense %.4f）；"
+                  "mqar8 %.4f / %.4f（dense %.4f）。"
+                  % (_4["reset@2"]["acc"], _4["reset@4"]["acc"], _4["dense"]["acc"],
+                     _8["reset@2"]["acc"], _8["reset@4"]["acc"], _8["dense"]["acc"]),
+                  "2. **比 dense 快**：reset@2 %.1f / %.1f ms vs dense %.1f / %.1f ms——"
+                  "每 period 步清零把反向图截断成 period 步一段，梯度回传的计算量小了。"
+                  % (_4["reset@2"]["ms"], _8["reset@2"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数量同 dense（%d）**，唯一差别是清零。mqar 要跨 >period 步记住键值对，"
+                  "清零把记忆窗口截到 period 步，直接归零。"
+                  % _4["dense"]["params"], "",
+                  "**先例**：按 chunk 重置 hidden 是 truncated BPTT 的标准做法（stateless RNN）；"
+                  "TNT（2511.07343）的 periodic state reset、SF-Mamba（2603.16423）的 periodic state reset。",
+                  "检索也命中「把 hidden 在每个 chunk 重置」的教程与论文。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
