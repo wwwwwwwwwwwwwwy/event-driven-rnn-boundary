@@ -1,0 +1,46 @@
+{
+ "H": 1024,
+ "steps": 600,
+ "rows": [
+  {
+   "n_pairs": 4,
+   "seq_len": 11,
+   "acc": 0.2957,
+   "in_band": true
+  },
+  {
+   "n_pairs": 6,
+   "seq_len": 15,
+   "acc": 0.2074,
+   "in_band": true
+  },
+  {
+   "n_pairs": 8,
+   "seq_len": 19,
+   "acc": 0.0785,
+   "in_band": false
+  },
+  {
+   "n_pairs": 10,
+   "seq_len": 23,
+   "acc": 0.0651,
+   "in_band": false
+  },
+  {
+   "n_pairs": 12,
+   "seq_len": 27,
+   "acc": 0.0645,
+   "in_band": false
+  },
+  {
+   "n_pairs": 16,
+   "seq_len": 35,
+   "acc": 0.0665,
+   "in_band": false
+  }
+ ],
+ "in_band": [
+  4,
+  6
+ ]
+}

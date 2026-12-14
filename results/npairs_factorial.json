@@ -1,0 +1,58 @@
+{
+ "H": 1024,
+ "steps": 600,
+ "results": {
+  "4": {
+   "arms": {
+    "dense": {
+     "ms": 50.16,
+     "acc": 0.2957,
+     "params": 1148928
+    },
+    "gru": {
+     "ms": 123.68,
+     "acc": 0.3275,
+     "params": 3449856
+    },
+    "eventc@16": {
+     "ms": 40.72,
+     "acc": 0.3411,
+     "params": 1148928
+    },
+    "sparsegru@16": {
+     "ms": 128.91,
+     "acc": 0.3349,
+     "params": 3449856
+    }
+   },
+   "interaction": -0.038,
+   "dense_in_band": true
+  },
+  "6": {
+   "arms": {
+    "dense": {
+     "ms": 64.81,
+     "acc": 0.2074,
+     "params": 1148928
+    },
+    "gru": {
+     "ms": 162.08,
+     "acc": 0.2591,
+     "params": 3449856
+    },
+    "eventc@16": {
+     "ms": 51.0,
+     "acc": 0.2796,
+     "params": 1148928
+    },
+    "sparsegru@16": {
+     "ms": 166.42,
+     "acc": 0.274,
+     "params": 3449856
+    }
+   },
+   "interaction": -0.0573,
+   "dense_in_band": true
+  }
+ }
+}
