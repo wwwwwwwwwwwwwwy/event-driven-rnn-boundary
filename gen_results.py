@@ -2342,6 +2342,31 @@ def main():
                   "元素级必须全量 matmul 再乘掩码——所以它连稠密都不如。", "",
                   "**这不是 Zoneout 的调参版本能做到的**：同样的更新率，换了掩码的**结构**，",
                   "精度和速度同时变好。", ""]
+        _cur = load("results/curriculum_copy8_h1024.json")
+        if _cur and _cur.get("rows"):
+            _cm = {}
+            for _x in _cur["rows"]:
+                _cm.setdefault(_x["sched"], []).append(_x["acc"])
+            L += ["### 4aa. 课程稀疏：方向错了比不做更糟", "",
+                  "§4y 显示低更新率在 copy8 上掉点，§4x 显示它更快。",
+                  "那能不能「先密后稀」——早期 6.25% 快速学、后期 0.39% 省算力？", "",
+                  "| schedule | copy8 acc（3 seeds） |", "|---|---|"]
+            _lab = {"fixed16": "全程 6.25%%", "fixed256": "全程 0.39%%",
+                    "dense2sparse": "前 6.25%% → 后 0.39%%", "sparse2dense": "前 0.39%% → 后 6.25%%"}
+            for _k in ("fixed16", "fixed256", "dense2sparse", "sparse2dense"):
+                if _k in _cm:
+                    L.append("| %s | %.4f ± %.4f |"
+                             % (_lab[_k].replace("%%", "%"),
+                                _npe.mean(_cm[_k]), _npe.std(_cm[_k], ddof=1)))
+            if all(k in _cm for k in ("fixed16", "fixed256", "dense2sparse", "sparse2dense")):
+                L += ["",
+                      "**「先密后稀」比全程都稀还差**（%.4f 对 %.4f）。原因很直接："
+                      % (_npe.mean(_cm["dense2sparse"]), _npe.mean(_cm["fixed256"])),
+                      "copy8 要求最后阶段把所有位置都写对，而最后 300 步只有 0.39% 的更新率，写不进去。",
+                      "「先稀后密」能拿到 %.4f，但也没超过全程 6.25%% 的 %.4f。"
+                      % (_npe.mean(_cm["sparse2dense"]), _npe.mean(_cm["fixed16"])), "",
+                      "**所以课程稀疏在这个任务上没有收益，方向错了还有害。**",
+                      "这条和 §4y 的形状一致：决定精度的是**后期的更新率**，不是平均值。", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

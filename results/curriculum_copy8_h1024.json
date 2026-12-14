@@ -1,0 +1,85 @@
+{
+ "H": 1024,
+ "task": "copy8",
+ "total": 600,
+ "switch": 300,
+ "seeds": [
+  0,
+  1,
+  2
+ ],
+ "rows": [
+  {
+   "sched": "fixed16",
+   "seed": 0,
+   "acc": 1.0,
+   "secs": 13.1
+  },
+  {
+   "sched": "fixed16",
+   "seed": 1,
+   "acc": 1.0,
+   "secs": 15.8
+  },
+  {
+   "sched": "fixed16",
+   "seed": 2,
+   "acc": 1.0,
+   "secs": 16.1
+  },
+  {
+   "sched": "fixed256",
+   "seed": 0,
+   "acc": 0.8042,
+   "secs": 12.2
+  },
+  {
+   "sched": "fixed256",
+   "seed": 1,
+   "acc": 0.8111,
+   "secs": 11.7
+  },
+  {
+   "sched": "fixed256",
+   "seed": 2,
+   "acc": 0.7817,
+   "secs": 12.7
+  },
+  {
+   "sched": "dense2sparse",
+   "seed": 0,
+   "acc": 0.6142,
+   "secs": 14.2
+  },
+  {
+   "sched": "dense2sparse",
+   "seed": 1,
+   "acc": 0.6062,
+   "secs": 12.5
+  },
+  {
+   "sched": "dense2sparse",
+   "seed": 2,
+   "acc": 0.5991,
+   "secs": 13.6
+  },
+  {
+   "sched": "sparse2dense",
+   "seed": 0,
+   "acc": 0.9989,
+   "secs": 12.9
+  },
+  {
+   "sched": "sparse2dense",
+   "seed": 1,
+   "acc": 0.9998,
+   "secs": 13.5
+  },
+  {
+   "sched": "sparse2dense",
+   "seed": 2,
+   "acc": 0.9998,
+   "secs": 14.8
+  }
+ ]
+}

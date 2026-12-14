@@ -803,6 +803,13 @@ class EventCyclicRNN(nn.Module):
 
     fam = "event"
 
+    def set_k(self, k):
+        """训练中途换 K：block 要一起改，否则轮转覆盖不全。"""
+        self.K = int(k)
+        self.block = max(1, self.H // self.K)
+        self.last_frac = float(self.block) / self.H
+        self.last_pair = float(self.block) / self.H
+
     def __init__(self, n_in, H, lam=0.8, decay=0.9, K=8, f_target=None):
         super().__init__()
         self.H, self.lam, self.decay, self.K = H, lam, decay, int(K)
