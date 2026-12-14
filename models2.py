@@ -822,15 +822,23 @@ class EventCyclicRNN(nn.Module):
         self.last_pair = float(self.block) / H
 
     def forward(self, x):
-        B, T, _ = x.shape
-        u = torch.zeros(B, self.H, device=x.device)
-        h = torch.zeros(B, self.H, device=x.device)
+        if isinstance(x, (list, tuple)):
+            B = x[0].shape[0]
+            T = len(x)
+            dev = x[0].device
+            _get = lambda t: x[t]
+        else:
+            B, T, _ = x.shape
+            dev = x.device
+            _get = lambda t: x[:, t]
+        u = torch.zeros(B, self.H, device=dev)
+        h = torch.zeros(B, self.H, device=dev)
         out = []
         blk = self.block
         for t in range(T):
             lo = ((t + self.phase) % self.K) * blk
             hi = min(self.H, lo + blk)
-            u = self.lam * u + self.W_in(x[:, t])
+            u = self.lam * u + self.W_in(_get(t))
             u = u + h[:, lo:hi] @ self.W[:, lo:hi].t()   # 只乘 blk 列
             new = torch.tanh(u)
             h = torch.cat([h[:, :lo], new[:, lo:hi], h[:, hi:]], dim=1)
@@ -936,8 +944,7 @@ class EventCyclic2Layer(nn.Module):
 
     def forward(self, x):
         h0 = self.l0(x)
-        x1 = torch.stack(h0, 1)
-        return self.l1(x1)
+        return self.l1(h0)
 
     def extra(self):
         return {"union_frac": round(self.last_frac, 4),

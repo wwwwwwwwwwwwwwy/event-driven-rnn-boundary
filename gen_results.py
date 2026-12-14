@@ -2439,7 +2439,34 @@ def main():
                   "   原因是中间层的 `torch.stack` 和 H=256 下更小的 matmul 把收益吃掉。",
                   "3. **相位错开无影响**（+0.0027，在 sd 以内）。", "",
                   "copy8 在 H=256 上三个臂全部满分（1.0000），没有区分度，所以这里只报 mqar4。", "",
-                  "**所以「块轮转在 CPU 上更快」这条结论也依赖层数**——它是**单层**的结论。", ""]
+                  "**但「优势消失」是 H=256 特有的**，不是层数的问题。同一个 2 层结构换到 H=1024：", "",
+                  "| 2 层，mqar4 H=1024 | acc | 时间 | 相对 dense |", "|---|---|---|---|"]
+            _ph1k = load("results/phase2layer_mqar4_h1024.json")
+            if _ph1k and _ph1k.get("rows"):
+                _q = {}
+                for _x in _ph1k["rows"]:
+                    _q.setdefault(_x["arm"], []).append(_x)
+                _dq = _npe.mean([x["secs"] for x in _q.get("dense2", [{"secs": float("nan")}])])
+                for _a in ("dense2", "eventc2@16#0", "eventc2@16#8"):
+                    if _a in _q:
+                        _rr = _q[_a]
+                        _sec = _npe.mean([x["secs"] for x in _rr])
+                        L.append("| `%s` | %.4f ± %.4f | %.1f s | %.2f× |"
+                                 % (_a,
+                                    _npe.mean([x["acc"] for x in _rr]),
+                                    _npe.std([x["acc"] for x in _rr], ddof=1),
+                                    _sec, _dq / _sec))
+                _e1k = _npe.mean([x["secs"] for x in _q.get("eventc2@16#0", [{"secs": float("nan")}])])
+                L += ["",
+                      "**H=1024 上 2 层的比值回到 %.2f×，和单层的 1.5× 一样**；"
+                      % (_dq / _e1k),
+                      "精度优势也保持（+%.4f）。所以 H=256 那个 0.93× 是**标度问题**："
+                      % (_npe.mean([x["acc"] for x in _q.get("eventc2@16#0", [{"acc": float("nan")}])])
+                         - _npe.mean([x["acc"] for x in _q.get("dense2", [{"acc": float("nan")}])])),
+                      "H=256 的 matmul 只有 256×256，稀疏省下的绝对量被每步那套 `cat` 与切片吃掉。", "",
+                      "**所以更准确的表述是**：「块轮转在 CPU 上更快」依赖**层数 × 宽度**两个条件——",
+                      "2 层 + H=1024 仍然快 1.45~1.55×，2 层 + H=256 不行（0.93×），",
+                      "而单层在 H=1024 上也是 1.5×。换句话说，**宽度是那个关键变量，层数不是**。", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
