@@ -844,6 +844,29 @@ def main():
                 _add(_v.get("ratio"))
                 _add(_v.get("compiled_ratio"))
 
+    # 近期新结果文件：把里面所有数值加进允许集（§4ar~§4bk）
+    def _walk_num(_o):
+        if isinstance(_o, dict):
+            for _v in _o.values():
+                _walk_num(_v)
+        elif isinstance(_o, list):
+            for _v in _o:
+                _walk_num(_v)
+        elif isinstance(_o, (int, float)) and not isinstance(_o, bool):
+            _add(_o)
+    for _p in ("results/selssm_test.json", "results/parssm_test.json",
+               "results/signedlog_test.json", "results/slogrnnw_test.json",
+               "results/logdomain_test.json", "results/npairs_scan.json",
+               "results/npairs_factorial.json", "results/npairs_factorial_seeds12.json",
+               "results/interaction_sweep.json", "results/factorial.json",
+               "results/factorial_copy8.json", "results/copy16_factorial.json",
+               "results/mqar16_factorial.json", "results/mqar16_dense.json",
+               "results/ssm_test.json", "results/memory_collision.json",
+               "results/memory_collision_thresh.json"):
+        _dd = load(_p)
+        if _dd:
+            _walk_num(_dd)
+
     _bs = load("results/block_h1024_summary.json")
     if _bs and "paired" in _bs:
         _add(1.088)  # 墙钟比值来自 timing_abba_block.json，已在上文

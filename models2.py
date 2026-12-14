@@ -1450,6 +1450,39 @@ class SignedLogRecurrentRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class SelectiveSSM(nn.Module):
+    """输入依赖衰减的对角 SSM（§4bk，selective diagonal SSM）。
+
+    与 §4bf 的 ssm@1 同递推 h_t = A·h_{t-1} + B·x_t，但衰减由输入决定：
+    eff_t = exp(logA) * sigmoid(W_dec x_t)，落在 (0, exp(logA))。
+    """
+
+    fam = "ssm"
+
+    def __init__(self, n_in, H, decay=0.9, f_target=None):
+        super().__init__()
+        self.H = H
+        self.logA = nn.Parameter(torch.full((H,), math.log(float(decay))))
+        self.W_in = nn.Linear(n_in, H)
+        self.W_dec = nn.Linear(n_in, H)
+
+    def forward(self, x):
+        Bn, T, _ = x.shape
+        u = self.W_in(x)                                # (Bn, T, H)
+        a = torch.exp(self.logA).view(1, 1, self.H)     # base decay
+        d = torch.sigmoid(self.W_dec(x))                # input-dependent gate
+        eff = a * d                                     # (Bn, T, H) in (0, a)
+        h = torch.zeros(Bn, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            h = eff[:, t] * h + u[:, t]
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -1514,6 +1547,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("selssm"):
+        return SelectiveSSM(n_in, H, **kw), "ssm"
     if name.startswith("parssm"):
         return ParallelSSM(n_in, H, **kw), "ssm"
     if name.startswith("slogrnnw"):

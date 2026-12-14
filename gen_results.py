@@ -3442,6 +3442,38 @@ def main():
                   "   与 §4aw 一致——拥挤的是 `W` 不是循环步数。", "",
                   "**先例**：parallel scan 是 Mamba / S4 的标准组件（web 检索命中 Mamba 论文与博客，",
                   "标准 PyTorch 并行扫描就是他们的 baseline）。**新颖性：零。**", ""]
+        _ss = load("results/selssm_test.json")
+        if _ss and _ss.get("rows"):
+            _g = {}
+            for _r in _ss["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4bk. 输入依赖衰减的 SSM（selective decay）：更慢且更差（mqar8 0.1939 vs ssm@1 0.2639）", "",
+                  "按指令实现选择性对角 SSM：衰减改成输入依赖 `eff_t = exp(logA)·sigmoid(W_dec x_t)`，",
+                  "递推仍是 `h_t = eff_t·h_{t-1} + W_in x_t`。", "",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | ssm@1 | **selssm** |", "|---|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["ssm@1"]["acc"], _g[_t]["ssm@1"]["ms"],
+                                _g[_t]["selssm"]["acc"], _g[_t]["selssm"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **不如无选择性的 ssm@1**：mqar8 %.4f vs %.4f（掉 0.07），mqar4 %.4f vs %.4f（微弱下降），"
+                  "并且更慢（多一个 `W_dec` 线性 + 逐元素 sigmoid）。"
+                  % (_8["selssm"]["acc"], _8["ssm@1"]["acc"], _4["selssm"]["acc"], _4["ssm@1"]["acc"]),
+                  "2. **参数是 ssm@1 的两倍**：%d vs %d。"
+                  % (_4["selssm"]["params"], _4["ssm@1"]["params"]),
+                  "3. **推断原因**（未验证）：mqar 的输入是 one-hot 稀疏键，sigmoid 门在训练初期把平均衰减压低",
+                  "   （eff 落在 (0, 0.9)），记忆窗口变短；对「记住最后一个 key」这个任务反而不利。",
+                  "   与 Mamba 在大规模语言上的收益不能直接类比。", "",
+                  "**先例**：Mamba/S6 的 input-dependent Δ,B,C（Gu & Dao 2023）；",
+                  "《Where Should a Gate Look? Input vs State Gating in Diagonal State Spaces》(2611.11336)。",
+                  "**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

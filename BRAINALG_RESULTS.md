@@ -2681,6 +2681,30 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 **先例**：parallel scan 是 Mamba / S4 的标准组件（web 检索命中 Mamba 论文与博客，
 标准 PyTorch 并行扫描就是他们的 baseline）。**新颖性：零。**
 
+### 4bk. 输入依赖衰减的 SSM（selective decay）：更慢且更差（mqar8 0.1939 vs ssm@1 0.2639）
+
+按指令实现选择性对角 SSM：衰减改成输入依赖 `eff_t = exp(logA)·sigmoid(W_dec x_t)`，
+递推仍是 `h_t = eff_t·h_{t-1} + W_in x_t`。
+
+mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | ssm@1 | **selssm** |
+|---|---|---|---|---|
+| mqar4 | 0.2957（50.9 ms） | 0.3411（41.4 ms） | 0.3398（24.7 ms） | **0.3349（29.1 ms）** |
+| mqar8 | 0.0785（77.7 ms） | 0.2605（63.1 ms） | 0.2639（37.4 ms） | **0.1939（50.1 ms）** |
+
+**三条读数**：
+
+1. **不如无选择性的 ssm@1**：mqar8 0.1939 vs 0.2639（掉 0.07），mqar4 0.3349 vs 0.3398（微弱下降），并且更慢（多一个 `W_dec` 线性 + 逐元素 sigmoid）。
+2. **参数是 ssm@1 的两倍**：201728 vs 101376。
+3. **推断原因**（未验证）：mqar 的输入是 one-hot 稀疏键，sigmoid 门在训练初期把平均衰减压低
+   （eff 落在 (0, 0.9)），记忆窗口变短；对「记住最后一个 key」这个任务反而不利。
+   与 Mamba 在大规模语言上的收益不能直接类比。
+
+**先例**：Mamba/S6 的 input-dependent Δ,B,C（Gu & Dao 2023）；
+《Where Should a Gate Look? Input vs State Gating in Diagonal State Spaces》(2611.11336)。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
