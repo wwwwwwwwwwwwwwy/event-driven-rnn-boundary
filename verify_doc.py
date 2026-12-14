@@ -865,7 +865,7 @@ def main():
                "results/memory_collision_thresh.json", "results/lowrank_test.json",
                "results/stgssm_test.json", "results/lagrnn_test.json",
                "results/periodreset_test.json", "results/stagger_test.json",
-               "results/normrnn_test.json"):
+               "results/normrnn_test.json", "results/mulrnn_test.json"):
         _dd = load(_p)
         if _dd:
             _walk_num(_dd)

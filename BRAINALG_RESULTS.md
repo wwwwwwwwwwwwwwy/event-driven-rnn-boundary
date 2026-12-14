@@ -2827,6 +2827,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 **先例**：Layer Normalization（Ba et al. 2016）明确用于 RNN 每步归一化；
 RMSNorm（Zhang & Sennrich 2019）；LN LSTM（ICASSP 2020）。**新颖性：零。**
 
+### 4br. 乘性循环门控 RNN（mulrnn）：mqar4 逼近 eventc，mqar8 仍崩
+
+按指令试乘性循环：`h_t = tanh(W_in x_t + h ⊙ (U h))`（mRNN 形式），
+与 DenseRNN 同参数量（1148928），只是循环项从 `h Wᵀ` 换成 `h ⊙ (U h)`。
+mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **mulrnn** |
+|---|---|---|---|
+| mqar4 | 0.2957（50.6 ms） | 0.3411（43.2 ms） | **0.3326（51.1 ms）** |
+| mqar8 | 0.0785（78.6 ms） | 0.2605（63.9 ms） | **0.0884（81.5 ms）** |
+
+**三条读数**：
+
+1. **mqar4 大幅高于 dense、逼近 eventc**：0.3326 vs dense 0.2957、eventc 0.3411。
+2. **mqar8 只比 dense 高一点**：0.0884 vs dense 0.0785，远低于 eventc 0.2605。
+3. **速度与参数同 dense**：51.1 / 81.5 ms（dense 50.6 / 78.6 ms），参数量 1148928。
+
+**先例**：Multiplicative RNN（Sutskever, Martens & Hinton, ICML 2011）；
+输入决定转移矩阵的乘性连接长期存在。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
