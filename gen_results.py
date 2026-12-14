@@ -1587,6 +1587,40 @@ def main():
                          min(r["ms"] for r in _f2k["rows"]), max(r["ms"] for r in _f2k["rows"])), "",
                       "**所以「成本在 0.04~0.09% 触底」这句话要限定在 H=2048。**",
                       "更准确的表述是：最优稀疏度是**宽度相关的**，但「太密一定变慢」是普遍的。", ""]
+        _fs5 = load("results/f_sweep_mqar4_h512.json")
+        if _fs5 and _fs5.get("rows"):
+            _v5 = [r for r in _fs5["rows"] if r.get("valid")]
+            _x5 = [r for r in _fs5["rows"] if not r.get("valid")]
+            if len(_v5) >= 3:
+                L += ["", "**第三个宽度：H=512 上只剩右端，没有 U**"
+                      "（同一 sandwich 协议，每个 f 前后各测一次 dense，drift>10% 的行已剔除）：", "",
+                      "| f_target | 并集 | eventt ms | dense 参照 ms |", "|---|---|---|---|"]
+                for _r in _v5:
+                    L.append("| %g | %.2f%% | %.2f | %.1f |"
+                             % (_r["f"], 100 * _r["union"], _r["ms"], _r["dense_ref"]))
+                _m5 = [r["ms"] for r in _v5]
+                _mono = all(_m5[i] <= _m5[i + 1] + 1e-9 for i in range(len(_m5) - 1))
+                _rt5 = [r["dense_ref"] / r["ms"] for r in _v5]
+                _dr5 = [r["dense_ref"] for r in _v5]
+                L += ["",
+                      "**绝对耗时%s**（%.2f → %.2f，%+.1f%%）——所以「太密一定变慢」在 H=512 上也成立。"
+                      % ("单调上升" if _mono else "非单调", _m5[0], _m5[-1],
+                         100 * (_m5[-1] / _m5[0] - 1)),
+                      "但**这几个比值不能排序**：dense 参照本身在 %.1f~%.1f 之间漂 %.1f%%，"
+                      "比四行比值之间的差距（%.3f~%.3f）还大。"
+                      % (min(_dr5), max(_dr5), 100 * (max(_dr5) / min(_dr5) - 1),
+                         min(_rt5), max(_rt5)),
+                      "H=512 能支持的结论只有一句：并集从 %.1f%% 到 %.1f%%，"
+                      "eventt 始终是 dense 的 %.1f~%.1f 倍慢，U 形救不回来。"
+                      % (100 * min(r["union"] for r in _v5), 100 * max(r["union"] for r in _v5),
+                         1 / max(_rt5), 1 / min(_rt5)),
+                      "",
+                      "左端没测到：%d 个点里 %d 个被 drift 判据剔除"
+                      "（%s）。所以「H=512 的最优点是不是就是 0.0005」目前没有证据，"
+                      "只能说已测区间内单调。"
+                      % (len(_fs5["rows"]), len(_x5),
+                         "；".join("f=%g 的 dense 参照 %.1f→%.1f" % (r["f"], r["dense_pre"], r["dense_post"])
+                                  for r in _x5)), ""]
             _pw = load("results/pareto_same_width.json")
             if _pw and _pw.get("rows"):
                 import numpy as _nppw

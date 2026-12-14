@@ -676,6 +676,15 @@ def main():
             pass
         if isinstance(_d.get("block8"), dict) and "ratio_vs_dense" in _d["block8"]:
             _add(_d["block8"]["ratio_vs_dense"][0])
+    # f_target 扫描：比值 = dense_ref / ms（每行自带 sandwich 的 dense 参照）
+    for _p in ("results/f_sweep_mqar4_h512.json", "results/f_sweep_mqar4_h2048.json",
+               "results/f_sweep.json"):
+        _d = load(_p)
+        if not _d:
+            continue
+        for _r in (_d.get("rows") or []):
+            if _r.get("dense_ref") and _r.get("ms"):
+                _add(_r["dense_ref"] / _r["ms"])
     # §4j/§4k 的 FTZ 与 compile 结果
     for _p in ("results/abba_ftz_h1024.json", "results/abba_ftz_h2048.json",
                "results/ftz_test.json", "results/abba16_h4096_ftz.json",

@@ -1,7 +1,7 @@
 {
  "H": 1024,
- "dense_ms": 16.75,
+ "dense_ms": 8.69,
  "expected": 7.8,
- "ratio": 2.15,
- "ok": false
+ "ratio": 1.11,
+ "ok": true
 }
