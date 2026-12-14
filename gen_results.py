@@ -4002,6 +4002,37 @@ def main():
                      _4["permrnn"]["params"]), "",
                   "**先例**：Shuffling Recurrent Neural Networks（Rotman & Wolf, AAAI 2021）。",
                   "**新颖性：零。**", ""]
+        _kw = load("results/kwta_test.json")
+        if _kw and _kw.get("rows"):
+            _g = {}
+            for _r in _kw["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4cc. k-WTA 稀疏激活 RNN（kwta@64）：精度更差、速度更慢", "",
+                  "按指令试 k-Winner-Take-All：每步 tanh 更新后只保留 |h| 最大的 64 个单元（H=1024 的 6.25%），",
+                  "其余置零。与 DenseRNN 同参数量（1148928）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | **kwta@64** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["kwta@64"]["acc"], _g[_t]["kwta@64"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **mqar4 明显低于 dense**：%.4f vs %.4f（eventc %.4f）；"
+                  "mqar8 只略高于 dense：%.4f vs %.4f（eventc %.4f）。"
+                  % (_4["kwta@64"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["kwta@64"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **更慢**：%.1f / %.1f ms vs dense %.1f / %.1f ms——"
+                  "每步多一次 abs + topk + scatter mask，精度换不来速度。"
+                  % (_4["kwta@64"]["ms"], _8["kwta@64"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数同 dense**（%d）；每样本恰好 64 个非零（已在 H=256 冒烟里核对 64/64/64/64）。"
+                  % _4["kwta@64"]["params"], "",
+                  "**先例**：k-Winner-Take-All 激活（Maass 2000；k-WTA 网络文献；arXiv 1905.10510 的 k-WTA 激活；",
+                  "WTA/k-WTA 循环网络 IEEE 文献）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

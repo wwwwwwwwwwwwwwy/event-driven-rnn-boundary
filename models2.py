@@ -2019,6 +2019,41 @@ class PermRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class KWTARNN(nn.Module):
+    """k-WTA 稀疏激活 RNN（§4cc）：每步 tanh 更新后只保留绝对值最大的 k 个单元，其余置零。
+
+    h_cand = tanh(lam·h_{t-1} + W_in x_t + h_{t-1} Wᵀ)；
+    h_t 只保留 |h_cand| 的 top-k（每样本），其余 = 0。与 DenseRNN 同参数量。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, K=64, lam=0.8):
+        super().__init__()
+        self.H, self.K, self.lam = H, int(K), float(lam)
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            cand = torch.tanh(self.lam * h + self.W_in(x[:, t]) + h @ self.W.t())
+            if 0 < self.K < self.H:
+                idx = cand.abs().topk(self.K, dim=1).indices
+                mask = torch.zeros_like(cand)
+                mask.scatter_(1, idx, 1.0)
+                h = cand * mask
+            else:
+                h = cand
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -2083,6 +2118,9 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("kwta"):
+        K = int(name.split("@")[1]) if "@" in name else 64
+        return KWTARNN(n_in, H, K=K, **kw), "rnn"
     if name.startswith("permrnn"):
         return PermRNN(n_in, H, **kw), "rnn"
     if name.startswith("specrnn"):
