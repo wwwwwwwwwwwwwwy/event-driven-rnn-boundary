@@ -2991,6 +2991,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 《Homeostatic Neural Networks Adapt to Concept Shift》）；自适应阈值神经元是长期概念。
 **新颖性：零。**
 
+### 4bz. 残差循环 RNN（resrnn）：mqar4 同 dense，mqar8 略好一点，仍远低于 eventc
+
+按指令试残差/恒等跳连：`h_t = 0.9·h_{t-1} + tanh(W_in x_t + h_{t-1} Wᵀ)`，
+线性（衰减 0.9）通路绕过 tanh。与 DenseRNN 同参数量（1148928）。
+mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **resrnn** |
+|---|---|---|---|
+| mqar4 | 0.2957（51.3 ms） | 0.3411（42.2 ms） | **0.2948（52.5 ms）** |
+| mqar8 | 0.0785（80.5 ms） | 0.2605（65.5 ms） | **0.1055（82.0 ms）** |
+
+**三条读数**：
+
+1. **mqar4 与 dense 持平**：0.2948 vs 0.2957（eventc 0.3411）。
+2. **mqar8 只比 dense 高一点**：0.1055 vs 0.0785，远低于 eventc 0.2605。
+3. **速度与参数同 dense**：52.5 / 82.0 ms（dense 51.3 / 80.5 ms），参数量 1148928。
+
+**先例**：Recurrent Residual Learning（Wang & Tian, ACL 2016）、Highway Networks（Srivastava 2015）、
+Recurrent Residual 架构（arXiv 1604.03640）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

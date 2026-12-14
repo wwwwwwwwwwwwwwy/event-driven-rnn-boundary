@@ -3915,6 +3915,35 @@ def main():
                   "**先例**：Homeostatic intrinsic plasticity（Naudé et al. 2013；Man et al. 2022",
                   "《Homeostatic Neural Networks Adapt to Concept Shift》）；自适应阈值神经元是长期概念。",
                   "**新颖性：零。**", ""]
+        _rr = load("results/resrnn_test.json")
+        if _rr and _rr.get("rows"):
+            _g = {}
+            for _r in _rr["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4bz. 残差循环 RNN（resrnn）：mqar4 同 dense，mqar8 略好一点，仍远低于 eventc", "",
+                  "按指令试残差/恒等跳连：`h_t = 0.9·h_{t-1} + tanh(W_in x_t + h_{t-1} Wᵀ)`，",
+                  "线性（衰减 0.9）通路绕过 tanh。与 DenseRNN 同参数量（1148928）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | **resrnn** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["resrnn"]["acc"], _g[_t]["resrnn"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **mqar4 与 dense 持平**：%.4f vs %.4f（eventc %.4f）。"
+                  % (_4["resrnn"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"]),
+                  "2. **mqar8 只比 dense 高一点**：%.4f vs %.4f，远低于 eventc %.4f。"
+                  % (_8["resrnn"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "3. **速度与参数同 dense**：%.1f / %.1f ms（dense %.1f / %.1f ms），参数量 %d。"
+                  % (_4["resrnn"]["ms"], _8["resrnn"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"],
+                     _4["resrnn"]["params"]), "",
+                  "**先例**：Recurrent Residual Learning（Wang & Tian, ACL 2016）、Highway Networks（Srivastava 2015）、",
+                  "Recurrent Residual 架构（arXiv 1604.03640）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

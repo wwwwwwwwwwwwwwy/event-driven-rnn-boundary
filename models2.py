@@ -1922,6 +1922,33 @@ class HomeoRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class ResRNN(nn.Module):
+    """残差循环 RNN（§4bz）：h_t = lam·h_{t-1} + tanh(W_in x_t + h_{t-1} Wᵀ)。
+
+    与 DenseRNN 同参数量，但恒等（衰减 0.9）通路绕过 tanh，形成线性记忆 + 非线性残差。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.9):
+        super().__init__()
+        self.H, self.lam = H, float(lam)
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            h = self.lam * h + torch.tanh(self.W_in(x[:, t]) + h @ self.W.t())
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -1986,6 +2013,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("resrnn"):
+        return ResRNN(n_in, H, **kw), "rnn"
     if name.startswith("homeo"):
         return HomeoRNN(n_in, H, **kw), "rnn"
     if name.startswith("icgate"):
