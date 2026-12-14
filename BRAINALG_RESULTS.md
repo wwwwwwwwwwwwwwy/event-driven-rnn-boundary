@@ -3092,6 +3092,27 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 （Mhammedi et al., ICML 2017）；输入依赖的 I−βkkᵀ 更新也在 DeltaNet/线性注意力系列中。
 **新颖性：零。**
 
+### 4ce. 全线性循环 RNN（linrnn）：去掉 tanh 后 mqar4 逼近 eventc，mqar8 仍差一截
+
+按指令试无 tanh、无门控的全线性递推：`h_t = 0.85·(h_{t-1} Wᵀ) + W_in x_t`，
+W 用 0.5/√H 稳定初始化（谱半径 ≈ 1，乘 0.85 后收缩）；与 DenseRNN 同参数量（1148928），lr=5e-4。
+mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **linrnn** |
+|---|---|---|---|
+| mqar4 | 0.2957（50.4 ms） | 0.3411（40.0 ms） | **0.3333（48.8 ms）** |
+| mqar8 | 0.0785（79.1 ms） | 0.2605（66.5 ms） | **0.1698（76.2 ms）** |
+
+**三条读数**：
+
+1. **mqar4 逼近 eventc、远好于 dense**：0.3333（dense 0.2957，eventc 0.3411）。
+2. **mqar8 好于 dense 但远低于 eventc**：0.1698（dense 0.0785，eventc 0.2605）。
+3. **速度与参数同 dense**：48.8 / 76.2 ms（dense 50.4 / 79.1 ms），参数 1148928。
+
+**先例**：线性 RNN / 线性注意力把联想回忆写成外积累加（Linear Transformer / DeltaNet /
+《Learning in the Recurrent State: Gradient Descent with Linear Recurrent Networks》等）。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

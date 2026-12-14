@@ -2088,6 +2088,33 @@ class HouseRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class LinRNN(nn.Module):
+    """全线性循环 RNN（§4ce）：h_t = lam·(h_{t-1} Wᵀ) + W_in x_t（无 tanh、无门控）。
+
+    与 DenseRNN 同参数量（W + W_in）；W 用 0.5/√H 的稳定初始化（谱半径 ≈ 1，乘 lam=0.85 后收缩）。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.85):
+        super().__init__()
+        self.H, self.lam = H, float(lam)
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (0.5 / math.sqrt(H)))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            h = self.lam * (h @ self.W.t()) + self.W_in(x[:, t])
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -2152,6 +2179,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("linrnn"):
+        return LinRNN(n_in, H, **kw), "rnn"
     if name.startswith("houser"):
         return HouseRNN(n_in, H, **kw), "rnn"
     if name.startswith("kwta"):

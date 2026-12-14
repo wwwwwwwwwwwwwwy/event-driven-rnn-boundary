@@ -4066,6 +4066,36 @@ def main():
                   "**先例**：Efficient Orthogonal Parametrisation of RNNs Using Householder Reflections",
                   "（Mhammedi et al., ICML 2017）；输入依赖的 I−βkkᵀ 更新也在 DeltaNet/线性注意力系列中。",
                   "**新颖性：零。**", ""]
+        _ln = load("results/linrnn_test.json")
+        if _ln and _ln.get("rows"):
+            _g = {}
+            for _r in _ln["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4ce. 全线性循环 RNN（linrnn）：去掉 tanh 后 mqar4 逼近 eventc，mqar8 仍差一截", "",
+                  "按指令试无 tanh、无门控的全线性递推：`h_t = 0.85·(h_{t-1} Wᵀ) + W_in x_t`，",
+                  "W 用 0.5/√H 稳定初始化（谱半径 ≈ 1，乘 0.85 后收缩）；与 DenseRNN 同参数量（1148928），lr=5e-4。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | **linrnn** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["linrnn"]["acc"], _g[_t]["linrnn"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **mqar4 逼近 eventc、远好于 dense**：%.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["linrnn"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"]),
+                  "2. **mqar8 好于 dense 但远低于 eventc**：%.4f（dense %.4f，eventc %.4f）。"
+                  % (_8["linrnn"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "3. **速度与参数同 dense**：%.1f / %.1f ms（dense %.1f / %.1f ms），参数 %d。"
+                  % (_4["linrnn"]["ms"], _8["linrnn"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"],
+                     _4["linrnn"]["params"]), "",
+                  "**先例**：线性 RNN / 线性注意力把联想回忆写成外积累加（Linear Transformer / DeltaNet /",
+                  "《Learning in the Recurrent State: Gradient Descent with Linear Recurrent Networks》等）。",
+                  "**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
