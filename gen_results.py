@@ -3017,6 +3017,47 @@ def main():
                   "GRU（门控）、块轮转（稀疏）、SSM（线性）都能让 mqar8 从 0.06 到 0.23~0.26。", "",
                   "**这是本文第五次自我否证**，而且它把前面三节的核心论断推翻了。",
                   "那三节的数字仍然正确（Elman 确实 0.065），但**归因是错的**。", ""]
+        _rl = load("results/relu_elman.json")
+        _fx = load("results/fix_dense.json")
+        if _rl and _fx and _rl.get("rows") and _fx.get("rows"):
+            _all = {}
+            for _d in (_fx, _rl):
+                for _r in _d["rows"]:
+                    _all.setdefault(_r["arm"], []).append(_r)
+            L += ["### 4av. ReLU-Elman 只修了一半：0.065 → 0.130，仍低于 GRU 的 0.242", "",
+                  "ACL 2018 说「LSTM 与 ReLU-Elman 严格强于 squashing 激活的 RNN 和 GRU」。",
+                  "按这句话，把 tanh 换成 ReLU 应该能追上 GRU。实测（mqar8，H=1024，600 步）：", "",
+                  "| arm | lr | ms/step | acc | 相对随机 |", "|---|---|---|---|---|"]
+            _pick = [("dense", 1e-4), ("relu", 1e-3), ("relu", 1e-2),
+                     ("gru", 3e-3), ("eventc@16", 5e-4), ("ssm@16", 5e-4)]
+            _lbl = {"dense": "tanh-Elman", "relu": "**relu-Elman**", "gru": "gru",
+                    "eventc@16": "eventc@16", "ssm@16": "ssm@16"}
+            for _a, _lr in _pick:
+                for _r in _all.get(_a, []):
+                    if abs(_r["lr"] - _lr) < 1e-12:
+                        L.append("| %s | %g | %.2f | **%.4f** | %.2f× |"
+                                 % (_lbl[_a], _r["lr"], _r["ms"], _r["acc"], _r["acc"] * 16))
+                        break
+            _best_relu = max([r for r in _rl["rows"] if r["arm"] == "relu"], key=lambda x: x["acc"])
+            _tanh = [r for r in _fx["rows"] if r["arm"] == "dense" and abs(r["lr"] - 1e-4) < 1e-12][0]
+            _gru = [r for r in _fx["rows"] if r["arm"] == "gru"][0]
+            _ev = [r for r in _fx["rows"] if r["arm"] == "eventc@16"][0]
+            _ss = [r for r in _fx["rows"] if r["arm"] == "ssm@16"][0]
+            L += ["",
+                  "**三条结论**：", "",
+                  "1. **ReLU 确实修了一半**：%.4f → %.4f（%.2f 倍随机），"
+                  % (_tanh["acc"], _best_relu["acc"], _best_relu["acc"] * 16),
+                  "   所以「tanh 饱和」是崩溃的**一半**原因。",
+                  "2. **但没追上 GRU**：%.4f vs %.4f，差 %.3f。所以「单层 Elman RNN」这个归因只能**部分**收窄成「tanh-Elman」——"
+                  % (_best_relu["acc"], _gru["acc"], _gru["acc"] - _best_relu["acc"]),
+                  "   **剩下的差距是 Elman 结构本身（没有门控）**。",
+                  "3. **ACL 2018 的定理在这个任务上不适用**：他们说 ReLU-Elman 严格强于 GRU，",
+                  "   那是**形式语言识别的计算能力**，不是 associative recall 的精度。", "",
+                  "**所以完整的排序是**：",
+                  "`eventc %.4f ≈ ssm %.4f > gru %.4f >> relu-Elman %.4f >> tanh-Elman %.4f`"
+                  % (_ev["acc"], _ss["acc"], _gru["acc"], _best_relu["acc"], _tanh["acc"]), "",
+                  "**这修正了 §4au 的收窄**：不是「单层 Elman RNN vs 其它一切」，",
+                  "而是**无门控 + tanh 的两重劣势，换掉一个只够一半**。", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

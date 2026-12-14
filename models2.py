@@ -34,6 +34,26 @@ class DenseRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class ReluElmanRNN(DenseRNN):
+    """Elman RNN，激活换成 ReLU（§4av）。
+
+    ACL 2018《On the Practical Computational Power of Finite Precision RNNs》
+    说 LSTM 与 ReLU-Elman 严格强于「squashing 激活的 RNN 和 GRU」。
+    §4au 发现 tanh-Elman 在 mqar8 上崩到 0.065，这里是那个归因的收窄实验。
+    """
+
+    fam = "rnn"
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            h = torch.relu(self.lam * h + self.W_in(x[:, t]) + h @ self.W.t())
+            out.append(h)
+        return out
+
+
 class GRUNet(nn.Module):
     fam = "rnn"
 
@@ -1290,6 +1310,8 @@ def build(name, n_in, H, **kw):
     if name.startswith("eventr"):
         K = int(name.split("@")[1]) if "@" in name else 8
         return EventRandBlockRNN(n_in, H, K=K, **kw), "event"
+    if name.startswith("relu"):
+        return ReluElmanRNN(n_in, H, **kw), "rnn"
     if name.startswith("ssm"):
         K = int(name.split("@")[1]) if "@" in name else 16
         return SparseSSM(n_in, H, K=K, **kw), "ssm"
