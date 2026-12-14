@@ -37,7 +37,7 @@ Details in [`BRAINALG_RESULTS.md`](BRAINALG_RESULTS.md) — read §0, then the �
 
 ---
 
-## 结论（除两处显式标注为「仅观察、无落盘」的并集外，每个数字都能在 `results/*.json` 找到，`verify_doc.py` 机械核对 197 项（其中约 20 项读文档正文：正则绑定若干条、1 条全量比值扫描、1 条**逐字节复现**——现场跑生成器并与文档比对，任何手工改动都会 FAIL））
+## 结论（除两处显式标注为「仅观察、无落盘」的并集外，每个数字都能在 `results/*.json` 找到，`verify_doc.py` 机械核对 198 项（其中约 20 项读文档正文：正则绑定若干条、1 条全量比值扫描、1 条**逐字节复现**——现场跑生成器并与文档比对，任何手工改动都会 FAIL））
 
 ### 1. 墙钟：H≤2048 全负，H=4096 才翻正（1.248）
 
@@ -366,7 +366,7 @@ $PY _precheck.py
 
 $PY gen_results.py --write     # 从 JSON 重生成文档（缺 --write 不落盘，容易以为是生成器坏了）
 $PY stamp_doc.py               # 打 SHA256 戳
-$PY verify_doc.py              # 197 项核对（17 正则 + 74 交叉 + 1 逐字节复现 + 其余）
+$PY verify_doc.py              # 198 项核对（17 正则 + 74 交叉 + 1 逐字节复现 + 1 小节存在性 + 其余）
 ```
 
 完整性检查：跑完 `gen_results.py --write` 后立刻跑 `verify_doc.py`，它内含一条**逐字节复现**——

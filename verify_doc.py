@@ -619,7 +619,7 @@ def main():
     # README 宽度表述与核对项数
     _rdw = io.open("README.md", encoding="utf-8").read()
     for want, why in (("少用 4.8%~7.0% 时间", "H=4096 的节省必须按稠密基线写"),
-                      ("197 项", "核对项数已更新")):
+                      ("198 项", "核对项数已更新")):
         ok = want in _rdw
         (PASS if ok else FAIL).append("README 宽度表述：%s" % why)
         print("%s  %-46s %s" % ("PASS" if ok else "FAIL", "README 含「%s」" % want[:16], ok))
@@ -845,6 +845,26 @@ def main():
     if _allowed:
         check_all_doc("§DOC 全量比值扫描（dense/event）", r"dense/event|比值|dense/block|更快|更慢",
                       r"(\d\.\d{3})", sorted(_allowed))
+
+    # ===== 关键小节必须存在（防「按条件生成」的章节在数据缺失时静默消失）=====
+    # 这组是全文 44 个标题里的 34 个：§0/§1/§3/§4/§5/§7/§9 的叶子节 + 若干一级节。
+    # 不列 §0b 与 §7/§8 的整体，因为它们可能随数据缺席而被合并。
+    _required = (
+        "## 0.", "## 1.", "## 2.", "## 3.", "## 4.", "## 5.", "## 6.", "## 7.", "## 8.", "## 9.", "## 10.",
+        "### 1b.", "### 1c.",
+        "### 4b.", "### 4c.", "### 4d.", "### 4e.", "### 4f.", "### 4g.", "### 4h.",
+        "### 4i.", "### 4j.", "### 4k.", "### 4l.", "### 4m.", "### 4n.", "### 4o.",
+        "### 4p.", "### 4q.", "### 4r.", "### 4s.", "### 4t.",
+        "### 5a.", "### 5b.", "### 5c.", "### 5d.", "### 5e.",
+        "### 7b.", "### 9b.", "### 9c.", "### 9d.", "### 9e.", "### 9f.",
+    )
+    _miss = [h for h in _required if h not in doc_text()]
+    _ok = not _miss
+    (PASS if _ok else FAIL).append("§DOC 关键小节存在性（%d 个）" % len(_required))
+    print("%s  %-46s 缺 %d 个%s"
+          % ("PASS" if _ok else "FAIL", "§DOC 关键小节存在性（%d 个）" % len(_required),
+             len(_miss), "" if _ok else "：" + ", ".join(_miss)))
+
 
     # §0 的宽度序列
     check_doc("§DOC §0 H=512 eventb 比值", r"（(0\.534) / 0\.618 / 0\.719 / 0\.816 / 0\.924）", 0.534, 1e-9)
