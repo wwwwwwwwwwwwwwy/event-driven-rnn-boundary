@@ -2929,6 +2929,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 **先例**：Echo State Networks（Jaeger 2001）、Liquid State Machines（Maass et al. 2002）、
 Reservoir Computing 综述（Lukoševičius & Jaeger 2009）。**新颖性：零。**
 
+### 4bw. 复对角（2×2 旋转+衰减）SSM（rotssm）：精度同 ssm@1，但慢约 1.7 倍
+
+按指令试复对角线性 SSM：每两个单元一对，`h_t = decay·R(theta)·h_{t-1} + W_in x_t`
+（R(theta) 为 2×2 旋转，等价于 H/2 个复数状态；与 ssm@1 同为无 W 族、同参数 101376）。
+mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | ssm@1 | **rotssm** |
+|---|---|---|---|---|
+| mqar4 | 0.2957（50.5 ms） | 0.3411（40.5 ms） | 0.3398（26.9 ms） | **0.3355（41.7 ms）** |
+| mqar8 | 0.0785（77.8 ms） | 0.2605（65.1 ms） | 0.2639（38.9 ms） | **0.2620（70.5 ms）** |
+
+**三条读数**：
+
+1. **精度同 ssm@1**：mqar4 0.3355 vs 0.3398；mqar8 0.2620 vs 0.2639。
+2. **慢约 1.7 倍**：41.7 / 70.5 ms vs ssm@1 26.9 / 38.9 ms——每步多出 cos/sin/stack/reshape 的 Python 与内存开销，旋转没有买到精度。
+3. **参数同 ssm@1**（101376）。
+
+**先例**：S4D（Gu et al. 2022，complex decay + rotation）、LRU（Orvieto et al. 2023）、
+DSS 与复对角 SSM 的系列工作。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

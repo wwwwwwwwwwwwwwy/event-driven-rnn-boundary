@@ -1819,6 +1819,46 @@ class ReservoirRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class RotSSM(nn.Module):
+    """复对角（2×2 旋转+衰减）线性 SSM（§4bw）。
+
+    每两个单元一对：h_t = decay·R(theta)·h_{t-1} + W_in x_t，
+    其中 R(theta) 是 2×2 旋转矩阵。等价于复对角线性递推（H/2 个复数状态）。
+    """
+
+    fam = "ssm"
+
+    def __init__(self, n_in, H, decay=0.9, lam=None):
+        super().__init__()
+        assert H % 2 == 0
+        self.H = H
+        P = H // 2
+        self.log_decay = nn.Parameter(torch.full((P,), math.log(float(decay))))
+        self.theta = nn.Parameter(torch.empty(P).uniform_(-0.5, 0.5))
+        self.W_in = nn.Linear(n_in, H)
+
+    def forward(self, x):
+        Bn, T, _ = x.shape
+        P = self.H // 2
+        u = self.W_in(x)                              # (Bn, T, H)
+        h = torch.zeros(Bn, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            dec = torch.exp(self.log_decay)
+            c, s_ = torch.cos(self.theta), torch.sin(self.theta)
+            h0, h1 = h[:, 0::2], h[:, 1::2]
+            r0 = dec * (c * h0 - s_ * h1)
+            r1 = dec * (s_ * h0 + c * h1)
+            ut = u[:, t]
+            u0, u1 = ut[:, 0::2], ut[:, 1::2]
+            h = torch.stack([r0 + u0, r1 + u1], dim=-1).reshape(Bn, self.H)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -1883,6 +1923,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("rotssm"):
+        return RotSSM(n_in, H, **kw), "ssm"
     if name.startswith("reservoir"):
         return ReservoirRNN(n_in, H, **kw), "rnn"
     if name.startswith("indrnn"):
