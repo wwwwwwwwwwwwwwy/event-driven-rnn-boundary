@@ -2941,6 +2941,44 @@ def main():
                   "覆盖率只要不落在 1.0 这个奇点上，具体多低并不重要。", "",
                   "**口径**：300 步、1 seed、H=1024；mqar4 上 `eventc` 与 `ssm` 的 acc 差",
                   "（0.334~0.341 vs 0.3398）在单 seed 噪声内，不能区分。", ""]
+        _rs = load("results/r_sweep.json")
+        if _rs and _rs.get("rows"):
+            _t = {}
+            for _r in _rs["rows"]:
+                _t.setdefault(_r["r"], {})[_r["arm"]] = _r
+            L += ["### 4at. 定理校准失败：r 扫描既不能验证也不能证伪 2612.00075", "",
+                  "按 2612.00075 的定义（写 r 比例的关联、query 覆盖全部、未写的只能猜）",
+                  "重扫 mqar8，H=1024，300 步，1 seed。定理上界是 `r + (1-r)/16`：", "",
+                  "| r | dense | eventc@16 | 定理上界 |", "|---|---|---|---|"]
+            for _r in _rs["rs"]:
+                _d = _t.get(_r, {})
+                if "dense" in _d and "eventc@16" in _d:
+                    L.append("| %.1f | %.4f | %.4f | %.4f |"
+                             % (_r, _d["dense"]["acc"], _d["eventc@16"]["acc"],
+                                _d["eventc@16"]["upper_bound"]))
+            _dv = sorted([x for x in _rs["rows"] if x["arm"] == "dense"], key=lambda x: x["r"])
+            _ev = sorted([x for x in _rs["rows"] if x["arm"] == "eventc@16"], key=lambda x: x["r"])
+            _fit = lambda vs: np.polyfit([x["r"] for x in vs], [x["acc"] for x in vs], 1)
+            _d_s, _d_i = _fit(_dv)
+            _e_s, _e_i = _fit(_ev)
+            L += ["",
+                  "拟合：", "",
+                  "- **dense**：acc ≈ %.3f + %.3f·r（实际是全平，斜率在噪声内）"
+                  % (_d_i, _d_s),
+                  "- **eventc**：acc ≈ %.3f + %.3f·r" % (_e_i, _e_s), "",
+                  "**三条结论**：", "",
+                  "1. **dense 在所有 r 下都是随机**（%.4f~%.4f）——包括 r=0.1（只有 1 个 pair、任务最简单）。"
+                  % (min(x["acc"] for x in _dv), max(x["acc"] for x in _dv)),
+                  "   所以它的崩溃不是记忆容量问题，是序列处理问题。",
+                  "2. **eventc 随 r 单调上升（斜率 %.3f），但远低于定理上界**：" % _e_s,
+                  "   r=1.0 时 %.4f（上界 1.0），r=0.5 时 %.4f（上界 0.531）。"
+                  % (max(x["acc"] for x in _ev if x["r"] == 1.0),
+                     [x["acc"] for x in _ev if x["r"] == 0.5][0]),
+                  "3. **所以这个扫描既不能验证也不能证伪 2612.00075**：",
+                  "   他们的定理是对**线性联想记忆（矩阵）**证的，不是对 RNN 序列任务。",
+                  "   我的 `MQAR` 是 RNN 任务，两者不是同一个对象。", "",
+                  "**这条的价值是负的**：它说明「把 RNN 任务套进线性联想记忆的定理」",
+                  "这个校准思路本身不成立。", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

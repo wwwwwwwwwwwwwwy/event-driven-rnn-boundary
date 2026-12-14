@@ -1,0 +1,160 @@
+{
+ "H": 1024,
+ "B": 64,
+ "steps": 300,
+ "eval_n": 120,
+ "rs": [
+  0.1,
+  0.2,
+  0.3,
+  0.4,
+  0.5,
+  0.6,
+  0.7,
+  0.8,
+  0.9,
+  1.0
+ ],
+ "rows": [
+  {
+   "arm": "dense",
+   "r": 0.1,
+   "ms": 94.19,
+   "acc": 0.0673,
+   "upper_bound": 0.1562
+  },
+  {
+   "arm": "dense",
+   "r": 0.2,
+   "ms": 105.03,
+   "acc": 0.0642,
+   "upper_bound": 0.25
+  },
+  {
+   "arm": "dense",
+   "r": 0.3,
+   "ms": 97.17,
+   "acc": 0.0642,
+   "upper_bound": 0.3438
+  },
+  {
+   "arm": "dense",
+   "r": 0.4,
+   "ms": 92.84,
+   "acc": 0.0652,
+   "upper_bound": 0.4375
+  },
+  {
+   "arm": "dense",
+   "r": 0.5,
+   "ms": 94.35,
+   "acc": 0.0643,
+   "upper_bound": 0.5312
+  },
+  {
+   "arm": "dense",
+   "r": 0.6,
+   "ms": 60.49,
+   "acc": 0.0632,
+   "upper_bound": 0.625
+  },
+  {
+   "arm": "dense",
+   "r": 0.7,
+   "ms": 56.45,
+   "acc": 0.0625,
+   "upper_bound": 0.7188
+  },
+  {
+   "arm": "dense",
+   "r": 0.8,
+   "ms": 62.72,
+   "acc": 0.0625,
+   "upper_bound": 0.8125
+  },
+  {
+   "arm": "dense",
+   "r": 0.9,
+   "ms": 67.76,
+   "acc": 0.063,
+   "upper_bound": 0.9062
+  },
+  {
+   "arm": "dense",
+   "r": 1.0,
+   "ms": 78.26,
+   "acc": 0.0811,
+   "upper_bound": 1.0
+  },
+  {
+   "arm": "eventc@16",
+   "r": 0.1,
+   "ms": 35.68,
+   "acc": 0.0814,
+   "upper_bound": 0.1562
+  },
+  {
+   "arm": "eventc@16",
+   "r": 0.2,
+   "ms": 34.85,
+   "acc": 0.1535,
+   "upper_bound": 0.25
+  },
+  {
+   "arm": "eventc@16",
+   "r": 0.3,
+   "ms": 36.52,
+   "acc": 0.1535,
+   "upper_bound": 0.3438
+  },
+  {
+   "arm": "eventc@16",
+   "r": 0.4,
+   "ms": 83.91,
+   "acc": 0.1964,
+   "upper_bound": 0.4375
+  },
+  {
+   "arm": "eventc@16",
+   "r": 0.5,
+   "ms": 92.33,
+   "acc": 0.2072,
+   "upper_bound": 0.5312
+  },
+  {
+   "arm": "eventc@16",
+   "r": 0.6,
+   "ms": 96.09,
+   "acc": 0.2044,
+   "upper_bound": 0.625
+  },
+  {
+   "arm": "eventc@16",
+   "r": 0.7,
+   "ms": 88.86,
+   "acc": 0.2258,
+   "upper_bound": 0.7188
+  },
+  {
+   "arm": "eventc@16",
+   "r": 0.8,
+   "ms": 83.76,
+   "acc": 0.2258,
+   "upper_bound": 0.8125
+  },
+  {
+   "arm": "eventc@16",
+   "r": 0.9,
+   "ms": 78.87,
+   "acc": 0.2301,
+   "upper_bound": 0.9062
+  },
+  {
+   "arm": "eventc@16",
+   "r": 1.0,
+   "ms": 90.81,
+   "acc": 0.2527,
+   "upper_bound": 1.0
+  }
+ ]
+}
