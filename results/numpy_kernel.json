@@ -1,0 +1,26 @@
+{
+ "B": 64,
+ "T": 11,
+ "H": 1024,
+ "K": 16,
+ "steps": 60,
+ "torch_1thread_ms": 7.257,
+ "torch_10thread_ms": 99.342,
+ "numpy_ms": 6.968,
+ "max_abs_diff": 5.960464477539063e-08,
+ "ratio_np_over_torch1": 0.96,
+ "blas": [
+  [
+   "openblas",
+   1
+  ],
+  [
+   "openmp",
+   1
+  ],
+  [
+   "openmp",
+   1
+  ]
+ ]
+}
