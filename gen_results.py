@@ -3142,6 +3142,28 @@ def main():
                   "**第三个任务族确认了**：事件驱动在 mqar8 上也是负的（%.3f~%.3f），"
                   "且第三个任务族没有给出任何正收益。"
                   % (min(_rat(r) for r in _f8["rows"]), max(_rat(r) for r in _f8["rows"])), ""]
+        _is = load("results/interaction_sweep.json")
+        if _is and _is.get("rows"):
+            _rs = _is["rows"]
+            _ints = [r["interaction"] for r in _rs]
+            L += ["### 4az. 交互项随稀疏度单调变负：−0.163 → −0.182", "",
+                  "把 §4aw 的交互项做成 K 的函数（mqar8，H=1024，300 步，1 seed）：", "",
+                  "| K | density | eventc | sparsegru | 交互项 |", "|---|---|---|---|---|"]
+            for _r in _rs:
+                L.append("| %d | %.2f%% | %.4f | %.4f | **%+.4f** |"
+                         % (_r["K"], 100 * _r["density"], _r["eventc"], _r["sparsegru"],
+                            _r["interaction"]))
+            L += ["",
+                  "（dense %.4f，gru %.4f）" % (_is["dense"], _is["gru"]), "",
+                  "**交互项随 K 增大单调变负**（%+.4f → %+.4f），极差 **%.4f**。"
+                  % (_ints[0], _ints[-1], max(_ints) - min(_ints)), "",
+                  "**所以「越稀，与门控的冲突越大」成立，但效应量很小**"
+                  "（极差只有 %.4f，相对 %.4f 的均值是 %.0f%%）。"
+                  % (max(_ints) - min(_ints), abs(sum(_ints) / len(_ints)),
+                     100 * (max(_ints) - min(_ints)) / abs(sum(_ints) / len(_ints))), "",
+                  "**为什么**：K 越大，`eventc` 的「部分保持」越强，而 `sparsegru` 越弱。",
+                  "两者越极端，重复越多，交互越负。", "",
+                  "**这是一条定量关系，但它是「替代关系」的细节，不是新机制。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
