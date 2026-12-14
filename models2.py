@@ -788,6 +788,66 @@ class EventHistRNN(nn.Module):
 
 
 
+class SparseSSM(nn.Module):
+    """对角状态空间模型 + 块轮转稀疏 hidden 更新（§4ar）。
+
+    与 Clockwork/Zoneout/Skip/Delta/suRNN 的区别：那些都改**非线性 RNN** 的
+    「更新哪些神经元」；这里是**线性递推** `h_t = A·h_{t-1} + B·x_t`，
+    没有 tanh、没有阈值、没有门控。
+    """
+
+    fam = "ssm"
+
+    def __init__(self, n_in, H, K=16, decay=0.9, f_target=None):
+        super().__init__()
+        self.H, self.K = H, int(K)
+        self.block = max(1, H // int(K))
+        self.logA = nn.Parameter(torch.full((H,), math.log(decay)))
+        self.B = nn.Linear(n_in, H)
+        self.last_frac = float(self.block) / H
+        self.last_pair = self.last_frac
+
+    def forward(self, x):
+        Bn, T, _ = x.shape
+        A = torch.exp(self.logA)
+        h = torch.zeros(Bn, self.H, device=x.device)
+        out = []
+        blk = self.block
+        for t in range(T):
+            lo = (t % self.K) * blk
+            hi = min(self.H, lo + blk)
+            new = A * h + self.B(x[:, t])
+            h = torch.cat([h[:, :lo], new[:, lo:hi], h[:, hi:]], dim=1)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": round(self.last_frac, 4), "pair_rate": round(self.last_pair, 5),
+                "z": 0.0, "segments": 0.0}
+
+
+class HalfHiddenRNN(DenseRNN):
+    """低精度 hidden 存储：每步把 h 截到 fp16 再转回（§4ar 的第二个候选）。
+
+    目的是把「换数值格式能不能省时间」这个预期钉死。CPU 上 fp16 没有专用算力。
+    """
+
+    fam = "rnn"
+
+    def forward(self, x):
+        Bn, T, _ = x.shape
+        u = torch.zeros(Bn, self.H, device=x.device)
+        h = torch.zeros(Bn, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            u = self.lam * u + self.W_in(x[:, t])
+            u = u + h @ self.W.t()
+            h = torch.tanh(u)
+            h = h.half().float()
+            out.append(h)
+        return out
+
+
 class EventCyclicRNN(nn.Module):
     """静态分块轮转：每步只更新 H/K 个神经元，块号按 t 轮转（§4x）。
 
@@ -1230,6 +1290,11 @@ def build(name, n_in, H, **kw):
     if name.startswith("eventr"):
         K = int(name.split("@")[1]) if "@" in name else 8
         return EventRandBlockRNN(n_in, H, K=K, **kw), "event"
+    if name.startswith("ssm"):
+        K = int(name.split("@")[1]) if "@" in name else 16
+        return SparseSSM(n_in, H, K=K, **kw), "ssm"
+    if name.startswith("halfh"):
+        return HalfHiddenRNN(n_in, H, **kw), "rnn"
     if name.startswith("eventc2"):
         parts = name.split("@")[1].split("#")
         K = int(parts[0])
