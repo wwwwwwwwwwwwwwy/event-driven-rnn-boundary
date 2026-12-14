@@ -2909,6 +2909,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 **先例**：Independently Recurrent Neural Network（IndRNN，Li et al., CVPR 2018）。
 **新颖性：零。**
 
+### 4bv. 冻结随机循环权重（reservoir / echo state）：不训练 W 反而比训练 dense 好，接近 eventc
+
+按指令试固定随机循环权重：`W = 0.7·(A+Aᵀ)/2`（对称随机，谱半径约 1，构造后冻结），
+`h_t = tanh(W_in x_t + h_{t-1} W)`，只训练 W_in 与读出（W 不参与优化）。
+mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **reservoir** |
+|---|---|---|---|
+| mqar4 | 0.2957（51.8 ms） | 0.3411（40.4 ms） | **0.3385（33.7 ms）** |
+| mqar8 | 0.0785（78.5 ms） | 0.2605（64.7 ms） | **0.2415（54.2 ms）** |
+
+**三条读数**：
+
+1. **冻结 W 反而比训练的 dense 好很多、接近 eventc**：mqar4 0.3385（dense 0.2957，eventc 0.3411）；mqar8 0.2415（dense 0.0785，eventc 0.2605）。
+2. **更快**：33.7 / 54.2 ms vs eventc 40.4 / 64.7 ms、dense 51.8 / 78.5 ms——少了 W 的梯度（`dhᵀ·h` 的 B×H×H matmul）。
+3. **可训练参数 116752 vs 1165328**（含读出；reservoir 的 W 是 1048576 个冻结的随机权重，总参数量与 dense 相同为 1165328）。
+
+**先例**：Echo State Networks（Jaeger 2001）、Liquid State Machines（Maass et al. 2002）、
+Reservoir Computing 综述（Lukoševičius & Jaeger 2009）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

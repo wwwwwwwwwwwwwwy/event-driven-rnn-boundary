@@ -3787,6 +3787,41 @@ def main():
                   % _4["indrnn"]["params"], "",
                   "**先例**：Independently Recurrent Neural Network（IndRNN，Li et al., CVPR 2018）。",
                   "**新颖性：零。**", ""]
+        _rs = load("results/reservoir_test.json")
+        if _rs and _rs.get("rows"):
+            _g = {}
+            for _r in _rs["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4bv. 冻结随机循环权重（reservoir / echo state）：不训练 W 反而比训练 dense 好，接近 eventc", "",
+                  "按指令试固定随机循环权重：`W = 0.7·(A+Aᵀ)/2`（对称随机，谱半径约 1，构造后冻结），",
+                  "`h_t = tanh(W_in x_t + h_{t-1} W)`，只训练 W_in 与读出（W 不参与优化）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | **reservoir** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["reservoir"]["acc"], _g[_t]["reservoir"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **冻结 W 反而比训练的 dense 好很多、接近 eventc**：mqar4 %.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["reservoir"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["reservoir"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **更快**：%.1f / %.1f ms vs eventc %.1f / %.1f ms、dense %.1f / %.1f ms——"
+                  "少了 W 的梯度（`dhᵀ·h` 的 B×H×H matmul）。"
+                  % (_4["reservoir"]["ms"], _8["reservoir"]["ms"],
+                     _4["eventc@16"]["ms"], _8["eventc@16"]["ms"],
+                     _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **可训练参数 %d vs %d**（含读出；reservoir 的 W 是 %d 个冻结的随机权重，"
+                  "总参数量与 dense 相同为 %d）。"
+                  % (_4["reservoir"]["params"], _4["dense"]["params"], 1048576,
+                     _4["dense"]["params"]), "",
+                  "**先例**：Echo State Networks（Jaeger 2001）、Liquid State Machines（Maass et al. 2002）、",
+                  "Reservoir Computing 综述（Lukoševičius & Jaeger 2009）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

@@ -1788,6 +1788,37 @@ class IndRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class ReservoirRNN(nn.Module):
+    """固定随机循环权重 RNN（§4bv，echo state / reservoir）：W 不训练，只训练 W_in。
+
+    W = 0.7·(A + Aᵀ)/2（对称随机，谱半径约 1，构造时固定）；
+    h_t = tanh(W_in x_t + h_{t-1} W)。与 DenseRNN 的差别只在 W 冻结不更新。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.8):
+        super().__init__()
+        self.H = H
+        g = torch.Generator().manual_seed(20261215)
+        A = torch.randn(H, H, generator=g) / math.sqrt(H)
+        W = 0.7 * 0.5 * (A + A.t())
+        self.register_buffer("W", W)
+        self.W_in = nn.Linear(n_in, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            h = torch.tanh(self.W_in(x[:, t]) + h @ self.W)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -1852,6 +1883,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("reservoir"):
+        return ReservoirRNN(n_in, H, **kw), "rnn"
     if name.startswith("indrnn"):
         return IndRNN(n_in, H, **kw), "rnn"
     if name.startswith("skewrnn"):
