@@ -1634,6 +1634,37 @@ class StaggerRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class NormRNN(nn.Module):
+    """状态归一化 RNN（§4bq）：每步 tanh 更新后对 hidden 做 RMSNorm。
+
+    h_t = tanh(lam·h_{t-1} + W_in x_t + h Wᵀ)，然后 h_t /= sqrt(mean(h_t^2) + eps) * gain。
+    与 DenseRNN 同 W/W_in，多一个 H 维 gain（H 可忽略）。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.8, eps=1e-5):
+        super().__init__()
+        self.H, self.lam, self.eps = H, lam, eps
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+        self.gain = nn.Parameter(torch.ones(H))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            h = torch.tanh(self.lam * h + self.W_in(x[:, t]) + h @ self.W.t())
+            rms = h.pow(2).mean(-1, keepdim=True).add(self.eps).sqrt()
+            h = h / rms * self.gain
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -1698,6 +1729,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("normrnn"):
+        return NormRNN(n_in, H, **kw), "rnn"
     if name.startswith("stagger"):
         G = int(name.split("@")[1]) if "@" in name else 8
         return StaggerRNN(n_in, H, G=G, **kw), "rnn"

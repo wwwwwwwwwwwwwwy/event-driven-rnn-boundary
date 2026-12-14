@@ -3638,6 +3638,34 @@ def main():
                   "**先例**：Clockwork RNN（2014）的等周期错相模块就是 staggered 块更新；",
                   "《Turing universal neural networks do not require global clocks》（Nature Communications 2026）",
                   "用随机选一个神经元更新的异步模型；Gauss–Seidel / 块坐标更新也有理论文献。**新颖性：零。**", ""]
+        _nr = load("results/normrnn_test.json")
+        if _nr and _nr.get("rows"):
+            _g = {}
+            for _r in _nr["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4bq. 状态归一化 RNN（normrnn，每步 RMSNorm）：崩到随机水平且更慢", "",
+                  "按指令试状态归一化：每步 `h = tanh(lam·h + W_in x + h Wᵀ)` 之后做 RMSNorm",
+                  "`h = h / sqrt(mean(h²) + eps) · gain`（gain 初始化为 1）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | **normrnn** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["normrnn"]["acc"], _g[_t]["normrnn"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **崩到随机水平**：mqar4 %.4f（dense %.4f）；mqar8 %.4f（dense %.4f）。"
+                  % (_4["normrnn"]["acc"], _4["dense"]["acc"], _8["normrnn"]["acc"], _8["dense"]["acc"]),
+                  "2. **更慢**：%.1f / %.1f ms vs dense %.1f / %.1f ms——每步多一次平方、均值、开方、除法。"
+                  % (_4["normrnn"]["ms"], _8["normrnn"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **推断原因**（未验证）：归一化把每步 hidden 的 RMS 强行拉到 1，抹掉幅度信息；"
+                  "下一步的 `h Wᵀ` 因此变大，tanh 饱和、记忆被压缩。", "",
+                  "**先例**：Layer Normalization（Ba et al. 2016）明确用于 RNN 每步归一化；",
+                  "RMSNorm（Zhang & Sennrich 2019）；LN LSTM（ICASSP 2020）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

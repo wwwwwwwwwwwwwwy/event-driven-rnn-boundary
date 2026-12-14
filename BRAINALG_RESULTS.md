@@ -2807,6 +2807,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 《Turing universal neural networks do not require global clocks》（Nature Communications 2026）
 用随机选一个神经元更新的异步模型；Gauss–Seidel / 块坐标更新也有理论文献。**新颖性：零。**
 
+### 4bq. 状态归一化 RNN（normrnn，每步 RMSNorm）：崩到随机水平且更慢
+
+按指令试状态归一化：每步 `h = tanh(lam·h + W_in x + h Wᵀ)` 之后做 RMSNorm
+`h = h / sqrt(mean(h²) + eps) · gain`（gain 初始化为 1）。
+mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **normrnn** |
+|---|---|---|---|
+| mqar4 | 0.2957（51.6 ms） | 0.3411（40.9 ms） | **0.0605（62.1 ms）** |
+| mqar8 | 0.0785（77.2 ms） | 0.2605（63.9 ms） | **0.0568（99.9 ms）** |
+
+**三条读数**：
+
+1. **崩到随机水平**：mqar4 0.0605（dense 0.2957）；mqar8 0.0568（dense 0.0785）。
+2. **更慢**：62.1 / 99.9 ms vs dense 51.6 / 77.2 ms——每步多一次平方、均值、开方、除法。
+3. **推断原因**（未验证）：归一化把每步 hidden 的 RMS 强行拉到 1，抹掉幅度信息；下一步的 `h Wᵀ` 因此变大，tanh 饱和、记忆被压缩。
+
+**先例**：Layer Normalization（Ba et al. 2016）明确用于 RNN 每步归一化；
+RMSNorm（Zhang & Sennrich 2019）；LN LSTM（ICASSP 2020）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
