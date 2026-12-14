@@ -2847,6 +2847,27 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 **先例**：Multiplicative RNN（Sutskever, Martens & Hinton, ICML 2011）；
 输入决定转移矩阵的乘性连接长期存在。**新颖性：零。**
 
+### 4bs. Hebbian 快权重 RNN（hebb@8）：精度和 dense 一样，但慢约 2 倍
+
+按指令试状态依赖可塑性：在 dense 递归上加一个 H×r（r=8）的低秩快权重 `M`，
+每步 `M ← decay·M + eta·(h_{t-1} ⊗ k_t)`（k = tanh(W_k x)，Hebbian 外积写入），
+读出 `y = M q_t`（q = tanh(W_q x)），`h = tanh(lam·h + W_in x + h Wᵀ + y)`。
+mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **hebb@8** |
+|---|---|---|---|
+| mqar4 | 0.2957（51.7 ms） | 0.3411（41.1 ms） | **0.2969（92.5 ms）** |
+| mqar8 | 0.0785（78.2 ms） | 0.2605（64.0 ms） | **0.0711（168.9 ms）** |
+
+**三条读数**：
+
+1. **精度基本等于 dense**：mqar4 0.2969 vs 0.2957；mqar8 0.0711 vs 0.0785。
+2. **慢约 2 倍**：92.5 / 168.9 ms vs dense 51.7 / 78.2 ms——每步 `(B,H,r)` 外积写和读取是逐元素乘加，CPU 上的 Python/内存开销远超节省。
+3. **参数几乎同 dense**（1150496 vs 1148928），快权重只有 8 个维度可塑；在这两个任务上 Hebbian 写入没有买到精度。
+
+**先例**：Ba et al. 2016 NeurIPS《Using Fast Weights to Attend to the Recent Past》（λA + η h⊗h）；Schmidhuber 1992 快速权重；Miconi 2018 differentiable plasticity。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

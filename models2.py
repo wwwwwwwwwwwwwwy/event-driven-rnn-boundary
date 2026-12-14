@@ -1692,6 +1692,45 @@ class MulRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class HebbRNN(nn.Module):
+    """Hebbian 快权重 RNN（§4bs）：dense 递归 + 低秩可塑联想记忆。
+
+    M_t = decay·M_{t-1} + eta·(h_{t-1} ⊗ k_t)，k_t = tanh(W_k x_t)，q_t = tanh(W_q x_t)
+    y_t = M_t q_t（读取）
+    h_t = tanh(lam·h_{t-1} + W_in x_t + h_{t-1} Wᵀ + y_t)
+    M 是 H×r 的非参数快权重（随步写、随步衰减），dense 的 W 保持不变。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, r=8, lam=0.8, decay=0.9, eta=0.1):
+        super().__init__()
+        self.H, self.r, self.lam = H, int(r), lam
+        self.decay, self.eta = float(decay), float(eta)
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+        self.W_k = nn.Linear(n_in, self.r)
+        self.W_q = nn.Linear(n_in, self.r)
+
+    def forward(self, x):
+        Bn, T, _ = x.shape
+        h = torch.zeros(Bn, self.H, device=x.device)
+        M = torch.zeros(Bn, self.H, self.r, device=x.device)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            k = torch.tanh(self.W_k(xt))
+            q = torch.tanh(self.W_q(xt))
+            M = self.decay * M + self.eta * (h.unsqueeze(2) * k.unsqueeze(1))
+            y = (M * q.unsqueeze(1)).sum(dim=-1)
+            h = torch.tanh(self.lam * h + self.W_in(xt) + h @ self.W.t() + y)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -1756,6 +1795,9 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("hebb"):
+        r = int(name.split("@")[1]) if "@" in name else 8
+        return HebbRNN(n_in, H, r=r, **kw), "rnn"
     if name.startswith("mulrnn"):
         return MulRNN(n_in, H, **kw), "rnn"
     if name.startswith("normrnn"):

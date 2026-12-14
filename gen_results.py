@@ -3696,6 +3696,38 @@ def main():
                      _4["mulrnn"]["params"]), "",
                   "**先例**：Multiplicative RNN（Sutskever, Martens & Hinton, ICML 2011）；",
                   "输入决定转移矩阵的乘性连接长期存在。**新颖性：零。**", ""]
+        _hb = load("results/hebb_test.json")
+        if _hb and _hb.get("rows"):
+            _g = {}
+            for _r in _hb["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4bs. Hebbian 快权重 RNN（hebb@8）：精度和 dense 一样，但慢约 2 倍", "",
+                  "按指令试状态依赖可塑性：在 dense 递归上加一个 H×r（r=8）的低秩快权重 `M`，",
+                  "每步 `M ← decay·M + eta·(h_{t-1} ⊗ k_t)`（k = tanh(W_k x)，Hebbian 外积写入），",
+                  "读出 `y = M q_t`（q = tanh(W_q x)），`h = tanh(lam·h + W_in x + h Wᵀ + y)`。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | **hebb@8** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["hebb@8"]["acc"], _g[_t]["hebb@8"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **精度基本等于 dense**：mqar4 %.4f vs %.4f；mqar8 %.4f vs %.4f。"
+                  % (_4["hebb@8"]["acc"], _4["dense"]["acc"], _8["hebb@8"]["acc"], _8["dense"]["acc"]),
+                  "2. **慢约 2 倍**：%.1f / %.1f ms vs dense %.1f / %.1f ms——"
+                  "每步 `(B,H,r)` 外积写和读取是逐元素乘加，CPU 上的 Python/内存开销远超节省。"
+                  % (_4["hebb@8"]["ms"], _8["hebb@8"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数几乎同 dense**（%d vs %d），快权重只有 %d 个维度可塑；"
+                  "在这两个任务上 Hebbian 写入没有买到精度。"
+                  % (_4["hebb@8"]["params"], _4["dense"]["params"], 8), "",
+                  "**先例**：Ba et al. 2016 NeurIPS《Using Fast Weights to Attend to the Recent Past》"
+                  "（λA + η h⊗h）；Schmidhuber 1992 快速权重；Miconi 2018 differentiable plasticity。",
+                  "**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
