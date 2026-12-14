@@ -2775,7 +2775,10 @@ def main():
         _dm = load("results/dmts_k.json")
         if _mq8 and _mq8.get("rows"):
             _mq = {r["arm"]: r for r in _mq8["rows"]}
-            L += ["### 4ao. 第三个任务族：mqar8 上稠密臂学不动，只有稀疏臂能学", "",
+            L += ["### 4ao. 第三个任务族：mqar8 上 Elman 臂学不动，稀疏臂能学（归因见 §4au）", "",
+                  "> **归因已被 §4au 推翻**：这里的「稠密臂」是**单层 Elman RNN**。",
+                  "> 换成 GRU（同样是稠密）后 acc 到 0.242，所以崩溃的不是「稠密」，",
+                  "> 而是「单层 Elman RNN 这个结构」。下面的数字仍然正确，归因是错的。", "",
                   "`mqar8` 是 `TASKS` 里另一个没用过的任务（T=19，out_steps=[18]，16 分类），",
                   "与 mqar4（T=11）在序列长度上不同。H=1024，600 步 × 3 seeds：", "",
                   "| arm | ms/step | acc | acc（三个 seed） |", "|---|---|---|---|"]
@@ -2813,7 +2816,9 @@ def main():
                   "因为 dmts 的 T=16、K=64 时归约维只有 16，matmul 太瘦。", ""]
         _lr = load("results/mqar8_dense_lr.json")
         if _lr and _lr.get("rows"):
-            L += ["### 4ap. 稠密崩溃不是学习率问题", "",
+            L += ["### 4ap. Elman 崩溃不是学习率问题（归因见 §4au）", "",
+                  "> **同样受 §4au 更正**：这一节证明的是「单层 Elman RNN 在四个 lr 下都学不动」，",
+                  "> 不是「稠密学不动」——GRU 用 1e-3~1e-2 能到 0.24。", "",
                   "§4ao 里 dense 用 lr=1e-4、eventc 用 5e-4，这是一个混杂——",
                   "「稠密学不动」可能只是学习率没调好。补测 dense 在四个学习率下", 
                   "（mqar8，H=1024，600 步，1 seed）：", "",
@@ -2905,7 +2910,10 @@ def main():
             for _d in (_mc, _mt):
                 for _r in _d["rows"]:
                     _all.setdefault((_r["task"], _r["family"]), []).append(_r)
-            L += ["### 4as. memory collisions 的临界覆盖率：0.9 以上才崩，再低几乎无益", "",
+            L += ["### 4as. memory collisions 的临界覆盖率：0.9 以上才崩，再低几乎无益（基线见 §4au）", "",
+                  "> **基线提醒**：这里的 `dense`（write_frac=1.0）是**单层 Elman RNN**，",
+                  "> 它本来就在随机水平（§4au）。所以「跳到 3.2 倍」是相对于一个死基线，",
+                  "> 不是相对于「一个能学的稠密模型」。", "",
                   "把「每步新写入比例」做成自变量（`eventc` 的 `1/K`、`SparseSSM` 的 `1-decay`），",
                   "H=1024，300 步，1 seed。两个任务族各一行一世界：", "",
                   "**mqar4**：", "",
@@ -2979,6 +2987,36 @@ def main():
                   "   我的 `MQAR` 是 RNN 任务，两者不是同一个对象。", "",
                   "**这条的价值是负的**：它说明「把 RNN 任务套进线性联想记忆的定理」",
                   "这个校准思路本身不成立。", ""]
+        _fd = load("results/fix_dense.json")
+        if _fd and _fd.get("rows"):
+            L += ["### 4au. 修活基线：崩溃的是单层 Elman RNN，不是「稠密」", "",
+                  "§4at 暴露 dense 在 mqar8 上连 r=0.1（只有 1 个 pair）都学不动（0.067）。",
+                  "这一节把稠密基线换成 **GRU**（同一份训练代码、同一个任务），扫 lr：", "",
+                  "| arm | lr | ms/step | acc | params |", "|---|---|---|---|---|"]
+            for _r in _fd["rows"]:
+                L.append("| %s | %g | %.2f | **%.4f** | %d |"
+                         % (_r["arm"], _r["lr"], _r["ms"], _r["acc"], _r["params"]))
+            _by = {}
+            for _r in _fd["rows"]:
+                _by.setdefault(_r["arm"], []).append(_r)
+            _gru = max(_by["gru"], key=lambda x: x["acc"])
+            _dn = max(_by["dense"], key=lambda x: x["acc"])
+            _ev = _by["eventc@16"][0]
+            _ss = _by["ssm@16"][0]
+            L += ["",
+                  "**三条结论**：", "",
+                  "1. **GRU 能学到 %.4f（%.1f 倍随机）**，所以**崩溃的是「单层 Elman RNN」，不是「稠密」**。"
+                  % (_gru["acc"], _gru["acc"] * 16),
+                  "2. **eventc 的 %.4f 只比 GRU 高 %.3f，ssm 的 %.4f 只高 %.3f**——"
+                  % (_ev["acc"], _ev["acc"] - _gru["acc"], _ss["acc"], _ss["acc"] - _gru["acc"]),
+                  "   单 seed，**不能声称「稀疏优于门控」**。",
+                  "3. **SSM 是这里最快的：%.2f ms，比 GRU 快 %.1f 倍**，比 eventc 快 %.2f 倍。"
+                  % (_ss["ms"], _gru["ms"] / _ss["ms"], _ev["ms"] / _ss["ms"]), "",
+                  "**所以 §4ao / §4ap / §4as 的「稀疏能学、稠密不能」必须改写**：",
+                  "真正的分界不是「稠密 vs 稀疏」，而是「**单层 Elman RNN vs 其它一切**」。",
+                  "GRU（门控）、块轮转（稀疏）、SSM（线性）都能让 mqar8 从 0.06 到 0.23~0.26。", "",
+                  "**这是本文第五次自我否证**，而且它把前面三节的核心论断推翻了。",
+                  "那三节的数字仍然正确（Elman 确实 0.065），但**归因是错的**。", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
