@@ -3535,6 +3535,39 @@ def main():
                   "   mqar 上「无门控对角 SSM」(ssm@1) 就已经到顶，加门只加成本。", "",
                   "**先例**：《Where Should a Gate Look? Input vs. State Gating in Diagonal State Space Models》(2611.11336)；"
                   "input 与 state 依赖 decay gate 也在 2608.24810。**新颖性：零。**", ""]
+        _lg = load("results/lagrnn_test.json")
+        if _lg and _lg.get("rows"):
+            _g = {}
+            for _r in _lg["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4bn. 延迟反馈 RNN（lag=2）：比 dense 好一点，仍远低于 eventc", "",
+                  "按指令试「迟滞/延迟反馈」：`h_t = tanh(lam·h_{t-1} + W_in x_t + W·h_{t-2})`，",
+                  "与 `DenseRNN` 同参数量、同激活，只是循环项读两步前的状态。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | ssm@1 | **lagrnn** |", "|---|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["ssm@1"]["acc"], _g[_t]["ssm@1"]["ms"],
+                                _g[_t]["lagrnn"]["acc"], _g[_t]["lagrnn"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **比 dense 好一点**：mqar4 %.4f vs %.4f（+%.4f）；mqar8 %.4f vs %.4f（2 倍于 dense）。"
+                  % (_4["lagrnn"]["acc"], _4["dense"]["acc"],
+                     _4["lagrnn"]["acc"] - _4["dense"]["acc"],
+                     _8["lagrnn"]["acc"], _8["dense"]["acc"]),
+                  "2. **仍远低于 eventc / ssm@1**：mqar4 %.4f vs %.4f / %.4f；mqar8 %.4f vs %.4f / %.4f。"
+                  % (_4["lagrnn"]["acc"], _4["eventc@16"]["acc"], _4["ssm@1"]["acc"],
+                     _8["lagrnn"]["acc"], _8["eventc@16"]["acc"], _8["ssm@1"]["acc"]),
+                  "3. **参数量与速度同 dense**（%d 参数，%.1f / %.1f ms）——"
+                  "延迟反馈只是一个轻微的改善，不是「救活」。" % (_4["lagrnn"]["params"],
+                                                       _4["lagrnn"]["ms"], _8["lagrnn"]["ms"]), "",
+                  "**先例**：延迟反馈 / 二阶 RNN 有长期文献（DDE 式 RNN；NeurIPS 1994 《Recurrent Networks: "
+                  "Second Order Properties and Pruning》）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

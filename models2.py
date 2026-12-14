@@ -1541,6 +1541,35 @@ class StateGateSSM(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class LagRNN(nn.Module):
+    """延迟反馈 RNN（§4bn）：h_t = tanh(lam·h_{t-1} + W_in x_t + W·h_{t-2})。
+
+    与 DenseRNN 同参数量、同激活，只是循环项读两步前的状态（lag=2）。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.8):
+        super().__init__()
+        self.H, self.lam = H, lam
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)    # h_{t-1}
+        hl = torch.zeros(B, self.H, device=x.device)   # h_{t-2}
+        out = []
+        for t in range(T):
+            new = torch.tanh(self.lam * h + self.W_in(x[:, t]) + hl @ self.W.t())
+            hl, h = h, new
+            out.append(new)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -1605,6 +1634,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("lagrnn"):
+        return LagRNN(n_in, H, **kw), "rnn"
     if name.startswith("stgssm"):
         return StateGateSSM(n_in, H, **kw), "ssm"
     if name.startswith("lowrank"):

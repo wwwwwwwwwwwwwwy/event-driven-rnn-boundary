@@ -2745,6 +2745,25 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 
 **先例**：《Where Should a Gate Look? Input vs. State Gating in Diagonal State Space Models》(2611.11336)；input 与 state 依赖 decay gate 也在 2608.24810。**新颖性：零。**
 
+### 4bn. 延迟反馈 RNN（lag=2）：比 dense 好一点，仍远低于 eventc
+
+按指令试「迟滞/延迟反馈」：`h_t = tanh(lam·h_{t-1} + W_in x_t + W·h_{t-2})`，
+与 `DenseRNN` 同参数量、同激活，只是循环项读两步前的状态。
+mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | ssm@1 | **lagrnn** |
+|---|---|---|---|---|
+| mqar4 | 0.2957（52.1 ms） | 0.3411（43.5 ms） | 0.3398（25.4 ms） | **0.3158（51.6 ms）** |
+| mqar8 | 0.0785（80.4 ms） | 0.2605（66.3 ms） | 0.2639（40.7 ms） | **0.1622（79.3 ms）** |
+
+**三条读数**：
+
+1. **比 dense 好一点**：mqar4 0.3158 vs 0.2957（+0.0201）；mqar8 0.1622 vs 0.0785（2 倍于 dense）。
+2. **仍远低于 eventc / ssm@1**：mqar4 0.3158 vs 0.3411 / 0.3398；mqar8 0.1622 vs 0.2605 / 0.2639。
+3. **参数量与速度同 dense**（1148928 参数，51.6 / 79.3 ms）——延迟反馈只是一个轻微的改善，不是「救活」。
+
+**先例**：延迟反馈 / 二阶 RNN 有长期文献（DDE 式 RNN；NeurIPS 1994 《Recurrent Networks: Second Order Properties and Pruning》）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
