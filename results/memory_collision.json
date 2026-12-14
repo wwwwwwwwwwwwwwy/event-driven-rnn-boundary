@@ -1,0 +1,168 @@
+{
+ "H": 1024,
+ "B": 64,
+ "steps": 300,
+ "eval_n": 120,
+ "rows": [
+  {
+   "task": "mqar4",
+   "family": "dense",
+   "param": "dense",
+   "write_frac": 1.0,
+   "ms": 34.24,
+   "acc": 0.2931
+  },
+  {
+   "task": "mqar4",
+   "family": "eventc",
+   "param": "K=8",
+   "write_frac": 0.125,
+   "ms": 23.97,
+   "acc": 0.334
+  },
+  {
+   "task": "mqar4",
+   "family": "eventc",
+   "param": "K=16",
+   "write_frac": 0.0625,
+   "ms": 25.62,
+   "acc": 0.3408
+  },
+  {
+   "task": "mqar4",
+   "family": "eventc",
+   "param": "K=32",
+   "write_frac": 0.0312,
+   "ms": 23.33,
+   "acc": 0.3345
+  },
+  {
+   "task": "mqar4",
+   "family": "eventc",
+   "param": "K=64",
+   "write_frac": 0.0156,
+   "ms": 23.35,
+   "acc": 0.3385
+  },
+  {
+   "task": "mqar4",
+   "family": "ssm",
+   "param": "A=0.5",
+   "write_frac": 0.5,
+   "ms": 15.14,
+   "acc": 0.3398
+  },
+  {
+   "task": "mqar4",
+   "family": "ssm",
+   "param": "A=0.8",
+   "write_frac": 0.2,
+   "ms": 14.65,
+   "acc": 0.3398
+  },
+  {
+   "task": "mqar4",
+   "family": "ssm",
+   "param": "A=0.9",
+   "write_frac": 0.1,
+   "ms": 15.1,
+   "acc": 0.3398
+  },
+  {
+   "task": "mqar4",
+   "family": "ssm",
+   "param": "A=0.95",
+   "write_frac": 0.05,
+   "ms": 14.79,
+   "acc": 0.3398
+  },
+  {
+   "task": "mqar4",
+   "family": "ssm",
+   "param": "A=0.99",
+   "write_frac": 0.01,
+   "ms": 15.15,
+   "acc": 0.3398
+  },
+  {
+   "task": "mqar8",
+   "family": "dense",
+   "param": "dense",
+   "write_frac": 1.0,
+   "ms": 57.62,
+   "acc": 0.069
+  },
+  {
+   "task": "mqar8",
+   "family": "eventc",
+   "param": "K=8",
+   "write_frac": 0.125,
+   "ms": 42.55,
+   "acc": 0.2587
+  },
+  {
+   "task": "mqar8",
+   "family": "eventc",
+   "param": "K=16",
+   "write_frac": 0.0625,
+   "ms": 42.06,
+   "acc": 0.2652
+  },
+  {
+   "task": "mqar8",
+   "family": "eventc",
+   "param": "K=32",
+   "write_frac": 0.0312,
+   "ms": 59.47,
+   "acc": 0.2661
+  },
+  {
+   "task": "mqar8",
+   "family": "eventc",
+   "param": "K=64",
+   "write_frac": 0.0156,
+   "ms": 40.93,
+   "acc": 0.2548
+  },
+  {
+   "task": "mqar8",
+   "family": "ssm",
+   "param": "A=0.5",
+   "write_frac": 0.5,
+   "ms": 28.03,
+   "acc": 0.2292
+  },
+  {
+   "task": "mqar8",
+   "family": "ssm",
+   "param": "A=0.8",
+   "write_frac": 0.2,
+   "ms": 33.39,
+   "acc": 0.2337
+  },
+  {
+   "task": "mqar8",
+   "family": "ssm",
+   "param": "A=0.9",
+   "write_frac": 0.1,
+   "ms": 25.96,
+   "acc": 0.2331
+  },
+  {
+   "task": "mqar8",
+   "family": "ssm",
+   "param": "A=0.95",
+   "write_frac": 0.05,
+   "ms": 28.19,
+   "acc": 0.2329
+  },
+  {
+   "task": "mqar8",
+   "family": "ssm",
+   "param": "A=0.99",
+   "write_frac": 0.01,
+   "ms": 28.98,
+   "acc": 0.2323
+  }
+ ]
+}

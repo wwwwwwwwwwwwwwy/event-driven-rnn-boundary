@@ -2898,6 +2898,49 @@ def main():
                   "- 稠密 RNN 每步用 `tanh(u)` 整体覆盖，长序列上的信号在 19 步里被冲掉。", "",
                   "**这是一个更省的解释**：稀疏不是目的，是「降低覆盖率」的一种手段；",
                   "线性递推是另一种，而且便宜得多（没有 `H×H` 的 `W`）。", ""]
+        _mc = load("results/memory_collision.json")
+        _mt = load("results/memory_collision_thresh.json")
+        if _mc and _mt and _mc.get("rows") and _mt.get("rows"):
+            _all = {}
+            for _d in (_mc, _mt):
+                for _r in _d["rows"]:
+                    _all.setdefault((_r["task"], _r["family"]), []).append(_r)
+            L += ["### 4as. memory collisions 的临界覆盖率：0.9 以上才崩，再低几乎无益", "",
+                  "把「每步新写入比例」做成自变量（`eventc` 的 `1/K`、`SparseSSM` 的 `1-decay`），",
+                  "H=1024，300 步，1 seed。两个任务族各一行一世界：", "",
+                  "**mqar4**：", "",
+                  "| 家族 | write_frac | acc |", "|---|---|---|"]
+            for _k in (("mqar4", "dense"), ("mqar4", "eventc"), ("mqar4", "ssm")):
+                for _r in sorted(_all.get(_k, []), key=lambda x: -x["write_frac"])[:5]:
+                    L.append("| %s（%s） | %.4f | %.4f |"
+                             % (_k[1], _r["param"], _r["write_frac"], _r["acc"]))
+            L += ["", "**mqar8**：", "", "| 家族 | write_frac | acc |", "|---|---|---|"]
+            for _k in (("mqar8", "dense"), ("mqar8", "eventc"), ("mqar8", "ssm")):
+                for _r in sorted(_all.get(_k, []), key=lambda x: -x["write_frac"])[:6]:
+                    L.append("| %s（%s） | %.4f | %.4f |"
+                             % (_k[1], _r["param"], _r["write_frac"], _r["acc"]))
+            _m4 = _all[("mqar4", "ssm")]
+            _m8 = _all[("mqar8", "ssm")]
+            _m8d = _all[("mqar8", "dense")][0]
+            L += ["",
+                  "**两条曲线的形状完全不同，但都说明同一件事**：", "",
+                  "- **mqar4 上，`write_frac` 从 %.2f 到 %.2f，acc 完全不变（%.4f）**；"
+                  % (max(r["write_frac"] for r in _m4), min(r["write_frac"] for r in _m4),
+                     _m4[0]["acc"]),
+                  "- **mqar8 上，从 %.2f 到 %.2f，acc 只涨 %.0f%%（%.4f → %.4f）**。"
+                  % (max(r["write_frac"] for r in _m8), min(r["write_frac"] for r in _m8),
+                     100 * (max(r["acc"] for r in _m8) / min(r["acc"] for r in _m8) - 1),
+                     min(r["acc"] for r in _m8), max(r["acc"] for r in _m8)), "",
+                  "**而 dense（`write_frac = 1.0`）在 mqar8 上是 %.4f。**" % _m8d["acc"], "",
+                  "**所以临界值在 (0.9, 1.0]**：",
+                  "只要每步有哪怕 10%% 的维度不被覆盖，acc 就从 %.4f 跳到 %.4f（%.1f 倍）；" % (_m8d["acc"], min(r["acc"] for r in _m8),
+                                        min(r["acc"] for r in _m8) / _m8d["acc"]),
+                  "再往下几乎没有额外收益（0.9 → 0.2 只 +5%）。", "",
+                  "**这是一个真正的「阈值」形态，不是渐变。**",
+                  "它推翻了 §4ar 的「覆盖率越低越好」的暗示——",
+                  "覆盖率只要不落在 1.0 这个奇点上，具体多低并不重要。", "",
+                  "**口径**：300 步、1 seed、H=1024；mqar4 上 `eventc` 与 `ssm` 的 acc 差",
+                  "（0.334~0.341 vs 0.3398）在单 seed 噪声内，不能区分。", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

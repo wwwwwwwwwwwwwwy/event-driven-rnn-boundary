@@ -1,0 +1,216 @@
+{
+ "H": 1024,
+ "B": 64,
+ "steps": 300,
+ "eval_n": 120,
+ "rows": [
+  {
+   "task": "mqar4",
+   "family": "dense",
+   "param": "dense",
+   "write_frac": 1.0,
+   "ms": 45.27,
+   "acc": 0.2931
+  },
+  {
+   "task": "mqar4",
+   "family": "eventc",
+   "param": "K=8",
+   "write_frac": 0.125,
+   "ms": 30.77,
+   "acc": 0.334
+  },
+  {
+   "task": "mqar4",
+   "family": "eventc",
+   "param": "K=16",
+   "write_frac": 0.0625,
+   "ms": 31.65,
+   "acc": 0.3408
+  },
+  {
+   "task": "mqar4",
+   "family": "eventc",
+   "param": "K=32",
+   "write_frac": 0.0312,
+   "ms": 23.22,
+   "acc": 0.3345
+  },
+  {
+   "task": "mqar4",
+   "family": "eventc",
+   "param": "K=64",
+   "write_frac": 0.0156,
+   "ms": 24.44,
+   "acc": 0.3385
+  },
+  {
+   "task": "mqar4",
+   "family": "ssm",
+   "param": "A=0.1",
+   "write_frac": 0.9,
+   "ms": 16.68,
+   "acc": 0.3398
+  },
+  {
+   "task": "mqar4",
+   "family": "ssm",
+   "param": "A=0.2",
+   "write_frac": 0.8,
+   "ms": 16.33,
+   "acc": 0.3398
+  },
+  {
+   "task": "mqar4",
+   "family": "ssm",
+   "param": "A=0.3",
+   "write_frac": 0.7,
+   "ms": 21.66,
+   "acc": 0.3398
+  },
+  {
+   "task": "mqar4",
+   "family": "ssm",
+   "param": "A=0.4",
+   "write_frac": 0.6,
+   "ms": 15.79,
+   "acc": 0.3398
+  },
+  {
+   "task": "mqar4",
+   "family": "ssm",
+   "param": "A=0.5",
+   "write_frac": 0.5,
+   "ms": 14.74,
+   "acc": 0.3398
+  },
+  {
+   "task": "mqar4",
+   "family": "ssm",
+   "param": "A=0.6",
+   "write_frac": 0.4,
+   "ms": 16.36,
+   "acc": 0.3398
+  },
+  {
+   "task": "mqar4",
+   "family": "ssm",
+   "param": "A=0.7",
+   "write_frac": 0.3,
+   "ms": 16.54,
+   "acc": 0.3398
+  },
+  {
+   "task": "mqar4",
+   "family": "ssm",
+   "param": "A=0.8",
+   "write_frac": 0.2,
+   "ms": 15.65,
+   "acc": 0.3398
+  },
+  {
+   "task": "mqar8",
+   "family": "dense",
+   "param": "dense",
+   "write_frac": 1.0,
+   "ms": 58.44,
+   "acc": 0.069
+  },
+  {
+   "task": "mqar8",
+   "family": "eventc",
+   "param": "K=8",
+   "write_frac": 0.125,
+   "ms": 42.25,
+   "acc": 0.2587
+  },
+  {
+   "task": "mqar8",
+   "family": "eventc",
+   "param": "K=16",
+   "write_frac": 0.0625,
+   "ms": 40.93,
+   "acc": 0.2652
+  },
+  {
+   "task": "mqar8",
+   "family": "eventc",
+   "param": "K=32",
+   "write_frac": 0.0312,
+   "ms": 38.74,
+   "acc": 0.2661
+  },
+  {
+   "task": "mqar8",
+   "family": "eventc",
+   "param": "K=64",
+   "write_frac": 0.0156,
+   "ms": 38.2,
+   "acc": 0.2548
+  },
+  {
+   "task": "mqar8",
+   "family": "ssm",
+   "param": "A=0.1",
+   "write_frac": 0.9,
+   "ms": 26.65,
+   "acc": 0.2219
+  },
+  {
+   "task": "mqar8",
+   "family": "ssm",
+   "param": "A=0.2",
+   "write_frac": 0.8,
+   "ms": 26.17,
+   "acc": 0.2229
+  },
+  {
+   "task": "mqar8",
+   "family": "ssm",
+   "param": "A=0.3",
+   "write_frac": 0.7,
+   "ms": 25.13,
+   "acc": 0.2245
+  },
+  {
+   "task": "mqar8",
+   "family": "ssm",
+   "param": "A=0.4",
+   "write_frac": 0.6,
+   "ms": 25.57,
+   "acc": 0.2262
+  },
+  {
+   "task": "mqar8",
+   "family": "ssm",
+   "param": "A=0.5",
+   "write_frac": 0.5,
+   "ms": 24.85,
+   "acc": 0.2292
+  },
+  {
+   "task": "mqar8",
+   "family": "ssm",
+   "param": "A=0.6",
+   "write_frac": 0.4,
+   "ms": 30.34,
+   "acc": 0.2315
+  },
+  {
+   "task": "mqar8",
+   "family": "ssm",
+   "param": "A=0.7",
+   "write_frac": 0.3,
+   "ms": 32.63,
+   "acc": 0.2324
+  },
+  {
+   "task": "mqar8",
+   "family": "ssm",
+   "param": "A=0.8",
+   "write_frac": 0.2,
+   "ms": 31.51,
+   "acc": 0.2337
+  }
+ ]
+}
