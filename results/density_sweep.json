@@ -1,0 +1,51 @@
+{
+ "H": 1024,
+ "task": "mqar4",
+ "steps": 600,
+ "seeds": [
+  0,
+  1
+ ],
+ "rows": [
+  {
+   "K": 4,
+   "density": 0.25,
+   "dense_ms": 39.56,
+   "event_ms": 38.92,
+   "ratio": 1.016,
+   "acc": 0.3408
+  },
+  {
+   "K": 8,
+   "density": 0.125,
+   "dense_ms": 39.56,
+   "event_ms": 35.37,
+   "ratio": 1.118,
+   "acc": 0.3367
+  },
+  {
+   "K": 16,
+   "density": 0.0625,
+   "dense_ms": 39.56,
+   "event_ms": 30.73,
+   "ratio": 1.287,
+   "acc": 0.3404
+  },
+  {
+   "K": 32,
+   "density": 0.03125,
+   "dense_ms": 39.56,
+   "event_ms": 26.29,
+   "ratio": 1.505,
+   "acc": 0.3339
+  },
+  {
+   "K": 64,
+   "density": 0.015625,
+   "dense_ms": 39.56,
+   "event_ms": 24.89,
+   "ratio": 1.589,
+   "acc": 0.3391
+  }
+ ]
+}
