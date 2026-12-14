@@ -2725,6 +2725,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 
 **先例**：低秩 RNN 的文献很多（Mastrogiuseppe & Ostojic 2018；OpenReview《A new look at low-rank RNNs》）。**新颖性：零。**
 
+### 4bm. 状态门控 SSM（stgssm）：精度同 ssm@1，但慢一倍
+
+按指令试状态门控：`h_t = sigmoid(W_g·h_{t-1}) ⊙ h_{t-1} + W_in·x_t`，
+与 §4bk 的输入门控 `selssm` 对照（门看状态而不是输入）。
+mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | ssm@1 | **stgssm** |
+|---|---|---|---|---|
+| mqar4 | 0.2957（51.5 ms） | 0.3411（40.9 ms） | 0.3398（24.6 ms） | **0.3397（50.8 ms）** |
+| mqar8 | 0.0785（79.7 ms） | 0.2605（63.6 ms） | 0.2639（37.5 ms） | **0.2598（84.5 ms）** |
+
+**三条读数**：
+
+1. **精度与无门控的 ssm@1 相同**：mqar4 0.3397 vs 0.3398；mqar8 0.2598 vs 0.2639。
+2. **但慢一倍**：50.8 vs 24.6 ms（mqar4）、84.5 vs 37.5 ms（mqar8）——
+   多了一个 H×H 的 `W_g`（参数 1149952 vs 101376）。
+3. **在这两个任务上，状态门控没有买到任何精度**——和 §4bk 的输入门控一样：   mqar 上「无门控对角 SSM」(ssm@1) 就已经到顶，加门只加成本。
+
+**先例**：《Where Should a Gate Look? Input vs. State Gating in Diagonal State Space Models》(2611.11336)；input 与 state 依赖 decay gate 也在 2608.24810。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

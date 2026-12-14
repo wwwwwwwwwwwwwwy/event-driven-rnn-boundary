@@ -1512,6 +1512,35 @@ class LowRankRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class StateGateSSM(nn.Module):
+    """状态门控 SSM（§4bm）：衰减由 h_{t-1} 决定（state-based gating）。
+
+    h_t = sigmoid(W_g·h_{t-1}) ⊙ h_{t-1} + W_in·x_t
+    与 §4bk 的 selssm（输入门控）对照：门看的是状态而不是输入。
+    """
+
+    fam = "ssm"
+
+    def __init__(self, n_in, H, decay=0.9, f_target=None):
+        super().__init__()
+        self.H = H
+        self.W_in = nn.Linear(n_in, H)
+        self.W_g = nn.Linear(H, H)
+
+    def forward(self, x):
+        Bn, T, _ = x.shape
+        h = torch.zeros(Bn, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            g = torch.sigmoid(self.W_g(h))
+            h = g * h + self.W_in(x[:, t])
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -1576,6 +1605,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("stgssm"):
+        return StateGateSSM(n_in, H, **kw), "ssm"
     if name.startswith("lowrank"):
         rank = int(name.split("@")[1]) if "@" in name else 16
         return LowRankRNN(n_in, H, rank=rank, **kw), "rnn"

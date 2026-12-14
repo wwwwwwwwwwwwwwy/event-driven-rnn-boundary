@@ -3504,6 +3504,37 @@ def main():
                   "rank=16 不够；而 rank=64 仍只有 0.19，更像是优化问题而不是秩不够。", "",
                   "**先例**：低秩 RNN 的文献很多（Mastrogiuseppe & Ostojic 2018；"
                   "OpenReview《A new look at low-rank RNNs》）。**新颖性：零。**", ""]
+        _sg = load("results/stgssm_test.json")
+        if _sg and _sg.get("rows"):
+            _g = {}
+            for _r in _sg["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4bm. 状态门控 SSM（stgssm）：精度同 ssm@1，但慢一倍", "",
+                  "按指令试状态门控：`h_t = sigmoid(W_g·h_{t-1}) ⊙ h_{t-1} + W_in·x_t`，",
+                  "与 §4bk 的输入门控 `selssm` 对照（门看状态而不是输入）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | ssm@1 | **stgssm** |", "|---|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["ssm@1"]["acc"], _g[_t]["ssm@1"]["ms"],
+                                _g[_t]["stgssm"]["acc"], _g[_t]["stgssm"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **精度与无门控的 ssm@1 相同**：mqar4 %.4f vs %.4f；mqar8 %.4f vs %.4f。"
+                  % (_4["stgssm"]["acc"], _4["ssm@1"]["acc"], _8["stgssm"]["acc"], _8["ssm@1"]["acc"]),
+                  "2. **但慢一倍**：%.1f vs %.1f ms（mqar4）、%.1f vs %.1f ms（mqar8）——"
+                  % (_4["stgssm"]["ms"], _4["ssm@1"]["ms"], _8["stgssm"]["ms"], _8["ssm@1"]["ms"]),
+                  "   多了一个 H×H 的 `W_g`（参数 %d vs %d）。"
+                  % (_4["stgssm"]["params"], _4["ssm@1"]["params"]),
+                  "3. **在这两个任务上，状态门控没有买到任何精度**——和 §4bk 的输入门控一样："
+                  "   mqar 上「无门控对角 SSM」(ssm@1) 就已经到顶，加门只加成本。", "",
+                  "**先例**：《Where Should a Gate Look? Input vs. State Gating in Diagonal State Space Models》(2611.11336)；"
+                  "input 与 state 依赖 decay gate 也在 2608.24810。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
