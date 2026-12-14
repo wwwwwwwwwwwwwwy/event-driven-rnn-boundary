@@ -1,0 +1,127 @@
+{
+ "batch": 64,
+ "steps_per_round": 30,
+ "rounds": 3,
+ "rows": [
+  {
+   "H": 1024,
+   "threads": 1,
+   "dense": {
+    "wall_p50": 172.78,
+    "wall_min": 135.89,
+    "cpu_p50": 114.06,
+    "cpu_min": 96.35,
+    "union": null
+   },
+   "event": {
+    "wall_p50": 122.48,
+    "wall_min": 116.33,
+    "cpu_p50": 103.65,
+    "cpu_min": 100.0,
+    "union": 0.0671
+   },
+   "ratio_wall": 1.411,
+   "ratio_cpu": 1.1
+  },
+  {
+   "H": 1024,
+   "threads": 4,
+   "dense": {
+    "wall_p50": 29.88,
+    "wall_min": 27.1,
+    "cpu_p50": 117.71,
+    "cpu_min": 107.29,
+    "union": null
+   },
+   "event": {
+    "wall_p50": 37.67,
+    "wall_min": 35.85,
+    "cpu_p50": 149.48,
+    "cpu_min": 142.19,
+    "union": 0.0677
+   },
+   "ratio_wall": 0.793,
+   "ratio_cpu": 0.787
+  },
+  {
+   "H": 1024,
+   "threads": 10,
+   "dense": {
+    "wall_p50": 29.86,
+    "wall_min": 29.52,
+    "cpu_p50": 294.79,
+    "cpu_min": 290.62,
+    "union": null
+   },
+   "event": {
+    "wall_p50": 42.41,
+    "wall_min": 39.88,
+    "cpu_p50": 418.75,
+    "cpu_min": 392.71,
+    "union": 0.0661
+   },
+   "ratio_wall": 0.704,
+   "ratio_cpu": 0.704
+  },
+  {
+   "H": 2048,
+   "threads": 1,
+   "dense": {
+    "wall_p50": 518.24,
+    "wall_min": 383.26,
+    "cpu_p50": 500.0,
+    "cpu_min": 371.35,
+    "union": null
+   },
+   "event": {
+    "wall_p50": 335.67,
+    "wall_min": 331.13,
+    "cpu_p50": 322.4,
+    "cpu_min": 321.35,
+    "union": 0.0587
+   },
+   "ratio_wall": 1.544,
+   "ratio_cpu": 1.551
+  },
+  {
+   "H": 2048,
+   "threads": 4,
+   "dense": {
+    "wall_p50": 125.41,
+    "wall_min": 119.83,
+    "cpu_p50": 493.23,
+    "cpu_min": 472.92,
+    "union": null
+   },
+   "event": {
+    "wall_p50": 137.12,
+    "wall_min": 132.89,
+    "cpu_p50": 539.58,
+    "cpu_min": 519.79,
+    "union": 0.0579
+   },
+   "ratio_wall": 0.915,
+   "ratio_cpu": 0.914
+  },
+  {
+   "H": 2048,
+   "threads": 10,
+   "dense": {
+    "wall_p50": 99.21,
+    "wall_min": 98.5,
+    "cpu_p50": 970.83,
+    "cpu_min": 954.17,
+    "union": null
+   },
+   "event": {
+    "wall_p50": 102.3,
+    "wall_min": 100.85,
+    "cpu_p50": 995.83,
+    "cpu_min": 994.27,
+    "union": 0.06
+   },
+   "ratio_wall": 0.97,
+   "ratio_cpu": 0.975
+  }
+ ]
+}

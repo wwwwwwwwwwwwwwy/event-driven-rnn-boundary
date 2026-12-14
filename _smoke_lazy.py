@@ -1,21 +1,17 @@
-import numpy as np, torch, torch.nn as nn
-import models_lazy, models2, tasks2
-torch.set_num_threads(6)
+import numpy as np
+import torch
+import models2, tasks2
+
+torch.set_num_threads(4)
 torch.set_flush_denormal(True)
 t = tasks2.get("mqar4")
-for R in (1, 4):
-    torch.manual_seed(0)
-    m = models_lazy.EventLazyRNN(t.n_in, 512, R=R)
-    head = nn.Linear(512, t.n_classes)
-    opt = torch.optim.Adam(list(m.parameters()) + list(head.parameters()), lr=5e-4)
-    lf = nn.CrossEntropyLoss()
-    rng = np.random.default_rng(0)
-    for i in range(6):
-        xb, yb = t.make_batch(16, rng)
-        opt.zero_grad(set_to_none=True)
-        o = m(xb)
-        lg = head(torch.stack([o[k] for k in t.out_steps], 1))
-        l = lf(lg[:, 0], yb[:, 0])
-        l.backward()
-        opt.step()
-    print("R=%d  ok  loss %.4f  idx %d" % (R, float(l), m.extra()["union_frac"]*512))
+
+for arm in ("eventt@0.002", "eventl@0.002#1", "eventl@0.002#2", "eventl@0.002#4", "eventl@0.002#8", "eventl@0.002#16"):
+    m, _ = models2.build(arm, t.n_in, 256, record=True)
+    xb, yb = t.make_batch(8, np.random.default_rng(0))
+    o = m(xb)
+    s = sum(o[k].sum() for k in range(len(o)))
+    s.backward()
+    print("%-18s ok  T=%d  union=%.4f  pair=%.5f  z=%.3f  params=%d"
+          % (arm, len(o), m.extra()["union_frac"], m.extra()["pair_rate"], m.extra()["z"],
+             sum(p.numel() for p in m.parameters())))

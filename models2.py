@@ -877,6 +877,82 @@ class EventTensorRNN(nn.Module):
                 "segments": round(self.last_segments, 2)}
 
 
+class EventLazyThrRNN(EventTensorRNN):
+    """阈值惰性更新：每 thr_every 步才重算一次分位点（§4v）。
+
+    动机（§4u）：eventt 一次 forward 有 2298 次 aten 调用（T=120，每步 19 个）。
+    10 线程下每个小算子都要付一次毫秒级的 fork-join 唤醒，所以
+    「减少每步的算子数」比「减少每个算子的元素数」更有效。
+    阈值那套（aminmax → edges → bucketize → bincount → cumsum → gather）每步都算，
+    但它只是一个统计量，相邻步之间几乎不变。
+    """
+
+    fam = "event"
+
+    def __init__(self, *a, thr_every=4, **kw):
+        super().__init__(*a, **kw)
+        self.thr_every = int(thr_every)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        u = torch.zeros(B, self.H, device=x.device)
+        h = torch.zeros(B, self.H, device=x.device)
+        idx = torch.arange(self.H, device=x.device)
+        out = []
+        offs = torch.arange(self.bins + 1, device=x.device, dtype=torch.float32) / self.bins
+        thr = None
+        for t in range(T):
+            u = self.lam * u + self.W_in(x[:, t])
+            if idx.numel() > 0:
+                u = u + h[:, idx] @ self.W[:, idx].t()
+            a = u.abs()
+            if thr is None or (t % self.thr_every == 0):
+                flat = a.flatten()
+                n = flat.numel()
+                lo, hi = torch.aminmax(flat)
+                span = (hi - lo).clamp(min=1e-6)
+                edges = lo + span * offs
+                b = torch.bucketize(flat, edges)
+                cnt = torch.bincount(b, minlength=self.bins + 2)[: self.bins + 1]
+                cum = torch.cumsum(cnt, 0)
+                target = (1.0 - self.f_target) * n
+                k = (cum < target).sum().clamp(max=self.bins)
+                thr = edges.gather(0, k.long().view(1))
+            mask = (a >= thr).float()
+            if self.use_ste:
+                mmean = a.mean()
+                sd = a.std(unbiased=False)
+                z_val = self.z.detach().clone()
+                thr_soft = mmean + z_val * sd
+                soft = torch.sigmoid((a - thr_soft) / self.tau)
+                msk = soft - soft.detach() + mask
+                if self.training:
+                    with torch.no_grad():
+                        self.z.add_(self.eta * (mask.mean() - self.f_target)).clamp_(0.0, 12.0)
+            else:
+                msk = mask
+            h = h * self.decay * (1.0 - msk) + msk * torch.tanh(u)
+            u = u * (1.0 - mask)
+            hot = mask.amax(0) > 0
+            idx = hot.nonzero(as_tuple=False).flatten()
+            if self.record and self.training:
+                with torch.no_grad():
+                    self._u.append(int(idx.numel()))
+                    self._p.append(float(mask.mean()))
+                    if idx.numel() > 1:
+                        self._s.append(int((idx[1:] - idx[:-1] > 1).sum()) + 1)
+                    else:
+                        self._s.append(int(idx.numel()))
+            out.append(h)
+        if self._u:
+            self.last_frac = float(sum(self._u) / len(self._u)) / self.H
+            self.last_pair = float(sum(self._p) / len(self._p))
+        if self._s:
+            self.last_segments = float(sum(self._s) / len(self._s))
+        self._u, self._p, self._s = [], [], []
+        return out
+
+
 def count_params(model, n_in, H, n_classes):
     n = sum(p.numel() for p in model.parameters())
     return n + H * n_classes + n_classes
@@ -895,6 +971,10 @@ ARCHS = {
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("eventl"):
+        f = float(name.split("@")[1].split("#")[0]) if "@" in name else 0.002
+        ev = int(name.split("#")[1]) if "#" in name else 4
+        return EventLazyThrRNN(n_in, H, f_target=f, thr_every=ev, **kw), "event"
     if name.startswith("eventt"):
         f = float(name.split("@")[1]) if "@" in name else 0.002
         return EventTensorRNN(n_in, H, f_target=f, **kw), "event"
