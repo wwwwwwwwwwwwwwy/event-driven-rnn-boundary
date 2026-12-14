@@ -2209,6 +2209,36 @@ def main():
             L += ["**对 §4l 的修正**：那句「这条路真正的死结」说得太满。准确的表述是",
                   "「`torch.compile` 因为动态形状不通；TorchScript 通，但只在前向有收益，训练反而更慢」。",
                   "所以「省掉排序之后剩下动态形状」不是死结，死结是**动态形状 + 训练**这个组合。", ""]
+        _cy = load("results/cyclic_vs_dynamic.json")
+        _cy1 = load("results/_archive/cyclic_vs_dynamic_run1.json")
+        if _cy and _cy1 and _cy.get("rows") and _cy1.get("rows"):
+            _pair = {}
+            for _d in (_cy1, _cy):
+                for _r in _d["rows"]:
+                    for _k, _v in (_r.get("ratio") or {}).items():
+                        _pair.setdefault((_r["H"], _k), []).append(_v)
+            L += ["### 4x. 静态分块轮转：比 dense 快 1.3~2.1 倍，但它不是 event-driven", "",
+                  "§4u/§4v 的结论是「动态选择太贵」。这一节做一个反向对照：把「选择」换成**静态的**——",
+                  "块边界在 `__init__` 时就定好，每步只取一段连续切片，",
+                  "没有阈值、没有 `nonzero`、没有 `gather`、没有任何数据相关的形状。", "",
+                  "| H | 线程 | eventc@8（12.5%） | eventc@16（6.25%） | eventc@32（3.1%） | eventt（~6%） |",
+                  "|---|---|---|---|---|---|"]
+            for _h in (1024, 2048):
+                _cells = []
+                for _k in ("eventc@8", "eventc@16", "eventc@32", "eventt@0.002"):
+                    _v = _pair.get((_h, _k)) or []
+                    _cells.append(" / ".join("%.2f" % x for x in _v) if _v else "—")
+                L.append("| %d | 10 | %s |" % (_h, " | ".join(_cells)))
+            L += ["",
+                  "两次独立运行，同一格里两个数字来自这两次。「比值」= dense/event，越大表示 event 越快。", "",
+                  "**静态轮转在 H=1024 上达到 1.32~1.89，而同一宽度的 eventt 只有 0.66~0.84**（并集同为 6%）。",
+                  "H=2048 上这个差距更稳定（eventc 1.34~2.02 对 eventt 0.84~1.08）。", "",
+                  "**但这不能算「我们的方法」**：",
+                  "块级稀疏 RNN 已经发表过（Block-wise Dynamic Sparseness，Pattern Recognition Letters 2021，",
+                  "他们在语言模型上做到「半算力、同困惑度」），而静态轮转是这一族里最笨的成员——连输入都不看。", "",
+                  "它在这里只有一个用途：**给「动态选择的代价」划一条上界**。",
+                  "eventc 每步约 6 个算子、eventt 约 19 个，两者并集可比，",
+                  "所以 1.4~2.0 与 0.66~0.84 之间的差距，就是那 13 个算子买来的东西——而它买来的是负收益。", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
