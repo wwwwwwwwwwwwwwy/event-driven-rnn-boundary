@@ -1,0 +1,29 @@
+{
+ "H": 1024,
+ "B": 64,
+ "steps": 600,
+ "eval_n": 120,
+ "max_dist": 17,
+ "rows": [
+  {
+   "arm": "dense",
+   "ms": 64.89,
+   "acc": 0.0785
+  },
+  {
+   "arm": "dense+curric",
+   "ms": 63.82,
+   "acc": 0.0704
+  },
+  {
+   "arm": "dense+curric@0.0005",
+   "ms": 64.17,
+   "acc": 0.0646
+  },
+  {
+   "arm": "eventc@16+curric",
+   "ms": 44.49,
+   "acc": 0.2589
+  }
+ ]
+}

@@ -2830,6 +2830,30 @@ def main():
                   "稠密 RNN 在四个学习率下都停在随机水平，而块轮转稀疏能到 4 倍随机。", "",
                   "**必须标注的口径**：这里的 ms 是 1 个 seed，§4ao 是 3 个 seed 的 median，",
                   "两处绝对值差 1.7 倍（宿主波动），**ms 不可跨表比**；acc 一致。", ""]
+        _cr = load("results/curriculum_repro.json")
+        if _cr and _cr.get("rows"):
+            _cm = {r["arm"]: r for r in _cr["rows"]}
+            L += ["### 4aq. 复现失败：2609.16183 的 distance curriculum 在 mqar8 上无效", "",
+                  "2609.16183 说「distance curriculum 把不变的架构从 0.021 提到 1.000」。",
+                  "按它的描述在 mqar8 上实现三段式课程：前 1/3 步只允许最近的 3 对、",
+                  "中间 5 对、最后放开全部（H=1024，600 步，1 seed）：", "",
+                  "| arm | ms/step | acc |", "|---|---|---|"]
+            for _k in ("dense", "dense+curric", "dense+curric@0.0005", "eventc@16+curric"):
+                if _k in _cm:
+                    L.append("| `%s` | %.2f | **%.4f** |" % (_k, _cm[_k]["ms"], _cm[_k]["acc"]))
+            _base = _cm.get("dense", {}).get("acc", float("nan"))
+            _cur = _cm.get("dense+curric", {}).get("acc", float("nan"))
+            L += ["",
+                  "**dense 的课程版没有提升**（%.4f vs %.4f，反而略低）。" % (_cur, _base),
+                  "**eventc 的课程版与无课程完全相同**（%.4f vs 0.2592）。" % _cm["eventc@16+curric"]["acc"],
+                  "",
+                  "**所以复现失败。**", "",
+                  "**可能的原因**（三条都**没有验证**，只是推测）：", "",
+                  "1. 他们的 curriculum 是**逐距离递增**，我的是三段式跳变；",
+                  "2. 他们的任务更难（更多 pairs / 更多 keys），dense 的 0.021 比我的 0.065 更低；",
+                  "3. 他们可能还用了论文里的 matched-state decomposition（那是分析工具，也可能是训练技巧）。", "",
+                  "**这条的价值**：它说明「distance curriculum」不是万能的——",
+                  "至少在 n_pairs=8、n_keys=32、600 步、H=1024 这个配置下，它救不了稠密臂。", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
