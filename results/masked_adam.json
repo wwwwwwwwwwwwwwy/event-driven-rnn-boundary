@@ -1,0 +1,22 @@
+{
+ "H": 1024,
+ "B": 64,
+ "steps": 300,
+ "rows": {
+  "dense": {
+   "ms": 39.23,
+   "acc": 0.3012,
+   "nonzero_frac": null
+  },
+  "eventc@16": {
+   "ms": 27.04,
+   "acc": 0.3321,
+   "nonzero_frac": null
+  },
+  "eventc@16+masked": {
+   "ms": 30.39,
+   "acc": 0.332,
+   "nonzero_frac": 0.037867
+  }
+ }
+}

@@ -2644,8 +2644,10 @@ def main():
                   "| total | 35.57 | 23.27 | 1.528 |", "",
                   "**forward 和 backward 都是稀疏的**——梯度和前向一样，只碰 `W` 的对应列。",
                   "所以初稿那句「稀疏只发生在 forward」是错的，这里更正。", "",
-                  "**真正拖后腿的是 `opt`：eventc 的 Adam 反而慢 20%%**。"
-                  .replace("%%", "%"),
+                  "**初稿把账算在 `opt` 头上——这个解释已被 §4ak 推翻。**",
+                  "手动跳过零梯度的 masked Adam 反而慢 12%（30.39 vs 27.04 ms），"
+                  "说明问题不是「更新了不该更新的元素」，而是同样的更新在稀疏梯度上更慢。"
+                  "下面保留原结论以供对照。",
                   "参数总数相同（`W` 仍是全量 H×H），Adam 要遍历全部；",
                   "而 eventc 的梯度大面积为零，更新时的内存访问模式更差。", "",
                   "**所以训练步的 ratio 是 1.53，而 forward 是 1.76**：",
@@ -2656,6 +2658,34 @@ def main():
                   "但 backward 的成本几乎不随稀疏度下降，所以 ratio 永远到不了 1/(1-density)。", "",
                   "**顺带一条精度事实**：acc 在 K=4~64 之间都是 0.334~0.341——",
                   "在 mqar4 上，更新率从 25%% 压到 1.56%% 不损精度。".replace("%%", "%"), ""]
+        _mk = load("results/masked_adam.json")
+        if _mk and _mk.get("rows"):
+            _mr = _mk["rows"]
+            _d = _mr["dense"]["ms"]
+            L += ["### 4ak. masked Adam 反而更慢：§4aj 的 opt 解释被推翻", "",
+                  "§4aj 说 eventc 的 opt 慢 20%%、拖累了训练步。最直接的验证是手动跳过零梯度："
+                  .replace("%%", "%"), "",
+                  "| 臂 | 时间 | acc | 非零梯度占比 |", "|---|---|---|---|",
+                  "| dense + Adam | %.2f ms | %.4f | — |" % (_mr["dense"]["ms"], _mr["dense"]["acc"]),
+                  "| eventc@16 + Adam | %.2f ms | %.4f | — |"
+                  % (_mr["eventc@16"]["ms"], _mr["eventc@16"]["acc"]),
+                  "| eventc@16 + masked Adam | **%.2f ms** | %.4f | %.2f%% |"
+                  % (_mr["eventc@16+masked"]["ms"], _mr["eventc@16+masked"]["acc"],
+                     100 * (_mr["eventc@16+masked"]["nonzero_frac"] or 0)), "",
+                  "**masked 版反而慢 %.0f%%**（%.2f vs %.2f ms），ratio 从 %.3f 掉到 %.3f。"
+                  % (100 * (_mr["eventc@16+masked"]["ms"] / _mr["eventc@16"]["ms"] - 1),
+                     _mr["eventc@16+masked"]["ms"], _mr["eventc@16"]["ms"],
+                     _d / _mr["eventc@16"]["ms"], _d / _mr["eventc@16+masked"]["ms"]), "",
+                  "**为什么**：`p[mask] -= ...` 是 advanced indexing。",
+                  "对只有 %.2f%% 非零的 mask 来说，构造索引与 gather/scatter 的开销"
+                  % (100 * (_mr["eventc@16+masked"]["nonzero_frac"] or 0)),
+                  "超过了省下的算术。PyTorch 的 `SparseAdam` 之所以有收益，",
+                  "是因为它要求**真正的 sparse tensor**，而不是 dense tensor 上的布尔 mask。", "",
+                  "**所以 §4aj 的「opt 慢 20%% 拖累训练步」这个解释撤回。**".replace("%%", "%"),
+                  "分段构成仍然是 forward 1.76 / backward 1.63 / opt 0.83，",
+                  "但 opt 那 0.83 **不能被「跳过零梯度」修好**——",
+                  "说明问题不在「更新了不该更新的元素」，而在**同样的更新在稀疏梯度上更慢**",
+                  "（内存访问模式），在 dense tensor 上绕不开。", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
