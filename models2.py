@@ -1949,6 +1949,45 @@ class ResRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class SpecRNN(nn.Module):
+    """谱归一化密集 RNN（§4ca）：W_eff = radius·W / σ(W)（幂迭代估谱范数，σ 截断梯度）。
+
+    与 DenseRNN 同参数量；每步只是把 W 缩放到谱范数 ≈ radius=0.95，防止训练把 W 推大。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.8, radius=0.95, iters=5):
+        super().__init__()
+        self.H, self.lam = H, lam
+        self.radius, self.iters = float(radius), int(iters)
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+        g = torch.Generator().manual_seed(12345)
+        v0 = torch.randn(H, 1, generator=g)
+        self.register_buffer("v0", v0 / v0.norm())
+
+    def forward(self, x):
+        W = self.W
+        v = self.v0
+        with torch.no_grad():
+            for _ in range(self.iters):
+                u = W @ v
+                v = u / (u.norm() + 1e-8)
+            sigma = float((W @ v).norm())
+        Weff = W * (self.radius / max(sigma, 1e-6))
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            h = torch.tanh(self.lam * h + self.W_in(x[:, t]) + h @ Weff.t())
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -2013,6 +2052,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("specrnn"):
+        return SpecRNN(n_in, H, **kw), "rnn"
     if name.startswith("resrnn"):
         return ResRNN(n_in, H, **kw), "rnn"
     if name.startswith("homeo"):

@@ -3944,6 +3944,35 @@ def main():
                      _4["resrnn"]["params"]), "",
                   "**先例**：Recurrent Residual Learning（Wang & Tian, ACL 2016）、Highway Networks（Srivastava 2015）、",
                   "Recurrent Residual 架构（arXiv 1604.03640）。**新颖性：零。**", ""]
+        _sp = load("results/specrnn_test.json")
+        if _sp and _sp.get("rows"):
+            _g = {}
+            for _r in _sp["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4ca. 谱归一化密集 RNN（specrnn）：比 dense 略好（0.3052 / 0.1292），仍远低于 eventc", "",
+                  "按指令试给循环权重约束谱半径：每步前向用幂迭代（5 步）估 σ(W)，",
+                  "`W_eff = 0.95·W/σ(W)`（σ 截断梯度），其余与 DenseRNN 相同（同参数量 1148928）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | **specrnn** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["specrnn"]["acc"], _g[_t]["specrnn"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **比 dense 略好**：mqar4 %.4f vs %.4f；mqar8 %.4f vs %.4f。"
+                  % (_4["specrnn"]["acc"], _4["dense"]["acc"], _8["specrnn"]["acc"], _8["dense"]["acc"]),
+                  "2. **仍远低于 eventc**：mqar4 %.4f vs %.4f；mqar8 %.4f vs %.4f。"
+                  % (_4["specrnn"]["acc"], _4["eventc@16"]["acc"], _8["specrnn"]["acc"], _8["eventc@16"]["acc"]),
+                  "3. **速度与参数同 dense**：%.1f / %.1f ms（dense %.1f / %.1f ms），参数 %d。"
+                  % (_4["specrnn"]["ms"], _8["specrnn"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"],
+                     _4["specrnn"]["params"]), "",
+                  "**先例**：Spectral Normalization（Miyato et al. 2018）、Eigenvalue Normalized RNN（AAAI 2020，",
+                  "arXiv 1911.07964）、谱半径参数化循环矩阵（arXiv 1803.09327）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

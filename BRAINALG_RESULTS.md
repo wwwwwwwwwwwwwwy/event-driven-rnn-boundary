@@ -3011,6 +3011,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 **先例**：Recurrent Residual Learning（Wang & Tian, ACL 2016）、Highway Networks（Srivastava 2015）、
 Recurrent Residual 架构（arXiv 1604.03640）。**新颖性：零。**
 
+### 4ca. 谱归一化密集 RNN（specrnn）：比 dense 略好（0.3052 / 0.1292），仍远低于 eventc
+
+按指令试给循环权重约束谱半径：每步前向用幂迭代（5 步）估 σ(W)，
+`W_eff = 0.95·W/σ(W)`（σ 截断梯度），其余与 DenseRNN 相同（同参数量 1148928）。
+mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **specrnn** |
+|---|---|---|---|
+| mqar4 | 0.2957（52.1 ms） | 0.3411（41.0 ms） | **0.3052（52.1 ms）** |
+| mqar8 | 0.0785（83.7 ms） | 0.2605（65.4 ms） | **0.1292（80.9 ms）** |
+
+**三条读数**：
+
+1. **比 dense 略好**：mqar4 0.3052 vs 0.2957；mqar8 0.1292 vs 0.0785。
+2. **仍远低于 eventc**：mqar4 0.3052 vs 0.3411；mqar8 0.1292 vs 0.2605。
+3. **速度与参数同 dense**：52.1 / 80.9 ms（dense 52.1 / 83.7 ms），参数 1148928。
+
+**先例**：Spectral Normalization（Miyato et al. 2018）、Eigenvalue Normalized RNN（AAAI 2020，
+arXiv 1911.07964）、谱半径参数化循环矩阵（arXiv 1803.09327）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
