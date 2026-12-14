@@ -1,0 +1,42 @@
+{
+ "H": 1024,
+ "steps": 600,
+ "results": {
+  "4_1": {
+   "arms": {
+    "dense": 0.2993,
+    "gru": 0.3254,
+    "eventc@16": 0.3402,
+    "sparsegru@16": 0.3281
+   },
+   "interaction": -0.0382
+  },
+  "4_2": {
+   "arms": {
+    "dense": 0.2939,
+    "gru": 0.3253,
+    "eventc@16": 0.3323,
+    "sparsegru@16": 0.3257
+   },
+   "interaction": -0.038
+  },
+  "6_1": {
+   "arms": {
+    "dense": 0.1828,
+    "gru": 0.2641,
+    "eventc@16": 0.2863,
+    "sparsegru@16": 0.2733
+   },
+   "interaction": -0.0943
+  },
+  "6_2": {
+   "arms": {
+    "dense": 0.2029,
+    "gru": 0.2641,
+    "eventc@16": 0.2895,
+    "sparsegru@16": 0.2815
+   },
+   "interaction": -0.0692
+  }
+ }
+}

@@ -3320,6 +3320,64 @@ def main():
                   "0.3423 / 0.2527，与这里 ssm@1 的 0.3398 / 0.2639 同量级）。", "",
                   "**新颖性**：`logrnn` 的对数域实现在检索中没有找到直接先例，但结果本身是**否决**的"
                   "（正状态限制表达力），不构成新方法；`ssm@1` 的强势是 S4D / LRU 对角 SSM 的已知性质。", ""]
+        _sl = load("results/signedlog_test.json")
+        if _sl and _sl.get("rows"):
+            _g = {}
+            for _r in _sl["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4bg. 有符号对数域 hidden 状态：把稠密态的表达力补回来，仍没超过 eventc", "",
+                  "§4bf 的 `logrnn` 状态恒正（只能加不能减），mqar8 上崩在 0.0708。",
+                  "这里补回「减」：`slogrnn` 用 `h = s·exp(z)`（s∈{±1}）的带符号 log-magnitude 递推",
+                  "（同号 logaddexp，异号 log|e^max−e^min|），符号 detach、幅值与输入走梯度。", "",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | 臂 | ms/step | acc | params |", "|---|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                for _a in ("dense", "eventc@16", "logrnn", "slogrnn"):
+                    if _a in _g.get(_t, {}):
+                        _r = _g[_t][_a]
+                        L.append("| %s | `%s` | %.2f | **%.4f** | %d |"
+                                 % (_t, _a, _r["ms"], _r["acc"], _r["params"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  ("1. **「减」的表达力确实是关键**：mqar8 上 `logrnn` 0.0708 → `slogrnn` **%.4f**；"
+                   "   mqar4 上 0.2406 → **%.4f**。同样只有 %d 个参数（无 `W` 矩阵）。"
+                   % (_8["slogrnn"]["acc"], _4["slogrnn"]["acc"], _4["slogrnn"]["params"])),
+                  ("2. **但仍没超过 eventc**：mqar4 %.4f vs %.4f，mqar8 %.4f vs %.4f；"
+                   % (_4["slogrnn"]["acc"], _4["eventc@16"]["acc"],
+                      _8["slogrnn"]["acc"], _8["eventc@16"]["acc"])),
+                  ("   而且慢约 2 倍（%.2f vs %.2f ms，logaddexp/expm1 的开销）。"
+                   % (_8["slogrnn"]["ms"], _8["eventc@16"]["ms"])),
+                  ("3. **它救活了稠密态**（高于 dense %.4f），但**有符号对数域只是「另一条路」**——"
+                   "   与 eventc、GRU、SSM 一样，都落在 0.23~0.26 的同一档。"
+                   % _8["dense"]["acc"]), ""]
+        _nf0 = load("results/npairs_factorial.json")
+        _nf12 = load("results/npairs_factorial_seeds12.json")
+        if _nf0 and _nf12 and _nf0.get("results") and _nf12.get("results"):
+            L += ["### 4bh. 中间带交互项的 3-seed 复核：−0.038 与 −0.074，都显著为负", "",
+                  "§4be 的交互项是单 seed。补跑 seeds 1、2（同协议：n_pairs∈{4,6}，4 臂，H=1024，600 步）：", "",
+                  "| n_pairs | seed0 | seed1 | seed2 | 均值 | sd | t |", "|---|---|---|---|---|---|---|"]
+            for _np in (4, 6):
+                _v0 = _nf0["results"][str(_np)]["interaction"]
+                _v1 = _nf12["results"]["%d_1" % _np]["interaction"]
+                _v2 = _nf12["results"]["%d_2" % _np]["interaction"]
+                _vals = [_v0, _v1, _v2]
+                _mean = float(_npe.mean(_vals))
+                _sd = float(_npe.std(_vals, ddof=1))
+                _se = _sd / (3 ** 0.5)
+                _t = _mean / _se if _se > 0 else float("nan")
+                L.append("| %d | %+.4f | %+.4f | %+.4f | **%+.4f** | %.4f | %.1f |"
+                         % (_np, _v0, _v1, _v2, _mean, _sd, _t))
+            L += ["",
+                  "**两条读数**：", "",
+                  "1. **n_pairs=4 的交互项三次几乎一样**（−0.0380 / −0.0382 / −0.0380，sd 0.0001）——",
+                  "   「活基线」下替代关系非常稳定，且显著（t 极大）。",
+                  "2. **n_pairs=6 的交互项均值 −0.0736，sd 0.0189，t ≈ −6.7**——也显著为负，",
+                  "   但 seed 间波动比 n_pairs=4 大（−0.057 ~ −0.094）。", "",
+                  "**所以 §4be 的结论在 3 个 seed 下站住**：",
+                  "在 dense 活着的中间带上，门控×覆盖率交互项**显著为负但很小**（−0.04 ~ −0.07）；",
+                  "dense 崩掉的基线上（mqar8/16）才会放大到 −0.12 ~ −0.18。", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

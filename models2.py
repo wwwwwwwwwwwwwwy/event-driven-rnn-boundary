@@ -1365,6 +1365,48 @@ ARCHS = {
 }
 
 
+class SignedLogRNN(nn.Module):
+    """有符号对数域 hidden 状态（§4bg）：h = s·exp(z)，s∈{±1}。
+
+    §4bf 的 LogDomainRNN 状态恒正（只能加不能减），mqar8 上 0.0708 仍崩。
+    这里补回「减」的表达力：递推 h_t = lam·h_{t-1} + W_in(x_t) 全程用
+    带符号的 log-magnitude 做加法（同号 logaddexp，异号 log|e^max - e^min|）。
+    符号在 forward 里是离散的（detach），幅值与输入走梯度。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.9):
+        super().__init__()
+        self.H = H
+        self.W_in = nn.Linear(n_in, H)
+        self.register_buffer("log_lam", torch.tensor(math.log(float(lam))))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        z = torch.full((B, self.H), -30.0, device=x.device)   # log|h|
+        s = torch.ones((B, self.H), device=x.device)          # sign(h)
+        out = []
+        for t in range(T):
+            v = self.W_in(x[:, t])
+            a_mag = z + self.log_lam
+            b_mag = torch.log(v.abs() + 1e-30)
+            b_sign = torch.where(v >= 0, torch.ones_like(v), -torch.ones_like(v))
+            m = torch.maximum(a_mag, b_mag)
+            d = (a_mag - b_mag).abs()
+            same = (s * b_sign) > 0
+            m_same = m + torch.log1p(torch.exp(-d))
+            m_opp = m + torch.log((-torch.expm1(-d)).clamp(min=1e-30))
+            z = torch.where(same, m_same, m_opp)
+            s_new = torch.where(same, s, torch.where(a_mag >= b_mag, s, b_sign))
+            s = s_new.detach()
+            out.append(s * torch.exp(z))
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class LogDomainRNN(nn.Module):
     """对数域 hidden 状态（§4bf）：h_t = lam*h_{t-1} + softplus(W_in x_t)，以 z = log h 存储。
 
@@ -1396,6 +1438,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("slogrnn"):
+        return SignedLogRNN(n_in, H, **kw), "rnn"
     if name.startswith("logrnn"):
         return LogDomainRNN(n_in, H, **kw), "rnn"
     if name.startswith("zone"):
