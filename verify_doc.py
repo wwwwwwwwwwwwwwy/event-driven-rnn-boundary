@@ -862,7 +862,7 @@ def main():
                "results/factorial_copy8.json", "results/copy16_factorial.json",
                "results/mqar16_factorial.json", "results/mqar16_dense.json",
                "results/ssm_test.json", "results/memory_collision.json",
-               "results/memory_collision_thresh.json"):
+               "results/memory_collision_thresh.json", "results/lowrank_test.json"):
         _dd = load(_p)
         if _dd:
             _walk_num(_dd)

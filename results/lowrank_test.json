@@ -1,0 +1,62 @@
+{
+ "H": 1024,
+ "steps": 600,
+ "rows": [
+  {
+   "task": "mqar4",
+   "arm": "dense",
+   "ms": 51.88,
+   "acc": 0.2957,
+   "params": 1148928
+  },
+  {
+   "task": "mqar4",
+   "arm": "eventc@16",
+   "ms": 42.76,
+   "acc": 0.3411,
+   "params": 1148928
+  },
+  {
+   "task": "mqar4",
+   "arm": "lowrank@16",
+   "ms": 28.38,
+   "acc": 0.11,
+   "params": 133120
+  },
+  {
+   "task": "mqar4",
+   "arm": "lowrank@64",
+   "ms": 30.0,
+   "acc": 0.1939,
+   "params": 231424
+  },
+  {
+   "task": "mqar8",
+   "arm": "dense",
+   "ms": 78.88,
+   "acc": 0.0785,
+   "params": 1148928
+  },
+  {
+   "task": "mqar8",
+   "arm": "eventc@16",
+   "ms": 64.86,
+   "acc": 0.2605,
+   "params": 1148928
+  },
+  {
+   "task": "mqar8",
+   "arm": "lowrank@16",
+   "ms": 42.49,
+   "acc": 0.0564,
+   "params": 133120
+  },
+  {
+   "task": "mqar8",
+   "arm": "lowrank@64",
+   "ms": 46.75,
+   "acc": 0.0646,
+   "params": 231424
+  }
+ ]
+}

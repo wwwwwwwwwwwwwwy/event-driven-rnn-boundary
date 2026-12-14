@@ -1483,6 +1483,35 @@ class SelectiveSSM(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class LowRankRNN(nn.Module):
+    """低秩递归权重 RNN（§4bl）：W = U V^T，rank=r。
+
+    与 DenseRNN 同结构同 tanh，只是把 H×H 的 W 换成 H×r 与 r×H 两个因子的乘积。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, rank=16, lam=0.8):
+        super().__init__()
+        self.H, self.lam, self.rank = H, lam, int(rank)
+        self.W_in = nn.Linear(n_in, H)
+        self.U = nn.Parameter(torch.randn(H, self.rank) * (1.2 / math.sqrt(self.rank)))
+        self.V = nn.Parameter(torch.randn(self.rank, H) * (1.0 / math.sqrt(H)))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            r = h @ self.V.t()
+            h = torch.tanh(self.lam * h + self.W_in(x[:, t]) + r @ self.U.t())
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -1547,6 +1576,9 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("lowrank"):
+        rank = int(name.split("@")[1]) if "@" in name else 16
+        return LowRankRNN(n_in, H, rank=rank, **kw), "rnn"
     if name.startswith("selssm"):
         return SelectiveSSM(n_in, H, **kw), "ssm"
     if name.startswith("parssm"):

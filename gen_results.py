@@ -3474,6 +3474,36 @@ def main():
                   "**先例**：Mamba/S6 的 input-dependent Δ,B,C（Gu & Dao 2023）；",
                   "《Where Should a Gate Look? Input vs State Gating in Diagonal State Spaces》(2611.11336)。",
                   "**新颖性：零。**", ""]
+        _lr = load("results/lowrank_test.json")
+        if _lr and _lr.get("rows"):
+            _g = {}
+            for _r in _lr["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4bl. 低秩递归权重 W=UVᵀ：更快但学不动（rank16 0.110 / rank64 0.194）", "",
+                  "按指令试低秩 RNN：把 `DenseRNN` 的 H×H 的 `W` 换成 `U(H×r)·V(r×H)`。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | lowrank@16 | lowrank@64 |", "|---|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | %.4f（%.1f ms） | %.4f（%.1f ms） |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["lowrank@16"]["acc"], _g[_t]["lowrank@16"]["ms"],
+                                _g[_t]["lowrank@64"]["acc"], _g[_t]["lowrank@64"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "参数：lowrank@16 %d、lowrank@64 %d（dense %d）。"
+                  % (_4["lowrank@16"]["params"], _4["lowrank@64"]["params"], _4["dense"]["params"]), "",
+                  "**三条读数**：", "",
+                  "1. **低秩 16/64 都远低于 dense**：mqar4 上 %.4f / %.4f 对 %.4f；mqar8 上 %.4f / %.4f 都在随机。"
+                  % (_4["lowrank@16"]["acc"], _4["lowrank@64"]["acc"], _4["dense"]["acc"],
+                     _8["lowrank@16"]["acc"], _8["lowrank@64"]["acc"]),
+                  "2. **更快**（28~47 ms）因为 H×r 的乘法小，但没学到。",
+                  "3. **推测原因**（未验证）：低秩把状态空间压到 r 维；mqar 要同时记 n_pairs 个键值对，"
+                  "rank=16 不够；而 rank=64 仍只有 0.19，更像是优化问题而不是秩不够。", "",
+                  "**先例**：低秩 RNN 的文献很多（Mastrogiuseppe & Ostojic 2018；"
+                  "OpenReview《A new look at low-rank RNNs》）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

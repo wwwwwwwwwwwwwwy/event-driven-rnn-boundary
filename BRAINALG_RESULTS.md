@@ -2705,6 +2705,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 《Where Should a Gate Look? Input vs State Gating in Diagonal State Spaces》(2611.11336)。
 **新颖性：零。**
 
+### 4bl. 低秩递归权重 W=UVᵀ：更快但学不动（rank16 0.110 / rank64 0.194）
+
+按指令试低秩 RNN：把 `DenseRNN` 的 H×H 的 `W` 换成 `U(H×r)·V(r×H)`。
+mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | lowrank@16 | lowrank@64 |
+|---|---|---|---|---|
+| mqar4 | 0.2957（51.9 ms） | 0.3411（42.8 ms） | 0.1100（28.4 ms） | 0.1939（30.0 ms） |
+| mqar8 | 0.0785（78.9 ms） | 0.2605（64.9 ms） | 0.0564（42.5 ms） | 0.0646（46.8 ms） |
+
+参数：lowrank@16 133120、lowrank@64 231424（dense 1148928）。
+
+**三条读数**：
+
+1. **低秩 16/64 都远低于 dense**：mqar4 上 0.1100 / 0.1939 对 0.2957；mqar8 上 0.0564 / 0.0646 都在随机。
+2. **更快**（28~47 ms）因为 H×r 的乘法小，但没学到。
+3. **推测原因**（未验证）：低秩把状态空间压到 r 维；mqar 要同时记 n_pairs 个键值对，rank=16 不够；而 rank=64 仍只有 0.19，更像是优化问题而不是秩不够。
+
+**先例**：低秩 RNN 的文献很多（Mastrogiuseppe & Ostojic 2018；OpenReview《A new look at low-rank RNNs》）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
