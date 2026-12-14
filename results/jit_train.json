@@ -1,0 +1,87 @@
+{
+ "batch": 64,
+ "steps": 30,
+ "rounds": 3,
+ "rows": [
+  {
+   "H": 1024,
+   "threads": 4,
+   "dense": {
+    "wall": 37.65,
+    "cpu": 145.31
+   },
+   "eager": {
+    "wall": 45.28,
+    "cpu": 179.69
+   },
+   "script": {
+    "wall": 69.8,
+    "cpu": 271.35
+   },
+   "ratio_eager_wall": 0.831,
+   "ratio_script_wall": 0.539,
+   "ratio_eager_cpu": 0.809,
+   "ratio_script_cpu": 0.536
+  },
+  {
+   "H": 1024,
+   "threads": 10,
+   "dense": {
+    "wall": 38.83,
+    "cpu": 376.04
+   },
+   "eager": {
+    "wall": 59.61,
+    "cpu": 576.04
+   },
+   "script": {
+    "wall": 63.7,
+    "cpu": 615.62
+   },
+   "ratio_eager_wall": 0.651,
+   "ratio_script_wall": 0.61,
+   "ratio_eager_cpu": 0.653,
+   "ratio_script_cpu": 0.611
+  },
+  {
+   "H": 2048,
+   "threads": 4,
+   "dense": {
+    "wall": 164.65,
+    "cpu": 645.31
+   },
+   "eager": {
+    "wall": 155.61,
+    "cpu": 598.96
+   },
+   "script": {
+    "wall": 199.37,
+    "cpu": 773.96
+   },
+   "ratio_eager_wall": 1.058,
+   "ratio_script_wall": 0.826,
+   "ratio_eager_cpu": 1.077,
+   "ratio_script_cpu": 0.834
+  },
+  {
+   "H": 2048,
+   "threads": 10,
+   "dense": {
+    "wall": 111.62,
+    "cpu": 1080.73
+   },
+   "eager": {
+    "wall": 111.7,
+    "cpu": 1067.71
+   },
+   "script": {
+    "wall": 181.7,
+    "cpu": 1329.17
+   },
+   "ratio_eager_wall": 0.999,
+   "ratio_script_wall": 0.614,
+   "ratio_eager_cpu": 1.012,
+   "ratio_script_cpu": 0.813
+  }
+ ]
+}

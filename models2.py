@@ -4,6 +4,7 @@
 这样参数匹配、学习率校准、失败率统计对所有架构一视同仁。
 """
 import math
+from typing import List
 
 import torch
 import torch.nn as nn
@@ -354,7 +355,7 @@ class EventOptRNN(nn.Module):
                     flat = auc.flatten()
                     self.thr = flat.kthvalue(flat.numel() - K + 1).values.detach()
             hot = auc.amax(0) >= self.thr          # (H,) 布尔，不经 (B,H)
-            idx = hot.nonzero(as_tuple=False).flatten()
+            idx = hot.nonzero().flatten()
             mask = auc >= self.thr                 # 仍需 (B,H) 做 where
             h = torch.where(mask, torch.tanh(u), h * self.decay)
             u = torch.where(mask, torch.zeros_like(u), u)
@@ -437,7 +438,7 @@ class EventQRNN(nn.Module):
                     self.scale = mean_auc.detach().clamp(min=1e-6)
             thr_eff = self.thr * (mean_auc / (self.scale + 1e-8)).clamp(1.0 / self.clip, self.clip)
             hot = auc.amax(0) >= thr_eff
-            idx = hot.nonzero(as_tuple=False).flatten()
+            idx = hot.nonzero().flatten()
             mask = auc >= thr_eff
             h = torch.where(mask, torch.tanh(u), h * self.decay)
             u = torch.where(mask, torch.zeros_like(u), u)
@@ -491,7 +492,7 @@ class EventGRNN(nn.Module):
                     flat = auc.detach().flatten()
                     self.thr = flat.kthvalue(flat.numel() - K + 1).values.detach()
             hot = auc.amax(0) >= self.thr           # (H,)
-            idx = hot.nonzero(as_tuple=False).flatten()
+            idx = hot.nonzero().flatten()
             if idx.numel() > 0:
                 sub = u[:, idx]                      # (B,k)
                 m = auc[:, idx] >= self.thr          # (B,k) 只对活跃列
@@ -566,7 +567,7 @@ class EventBalRNN(nn.Module):
                 thr = thr.detach()
             mask = (score >= thr).float()
             hot = mask.amax(0) > 0
-            idx = hot.nonzero(as_tuple=False).flatten()
+            idx = hot.nonzero().flatten()
             if self.use_ste:
                 soft = torch.sigmoid((score - thr) / 0.1)
                 m = soft - soft.detach() + mask
@@ -648,7 +649,7 @@ class EventNormRNN(nn.Module):
             h = h * self.decay * (1.0 - msk) + msk * torch.tanh(u)
             u = u * (1.0 - mask)
             hot = mask.amax(0) > 0
-            idx = hot.nonzero(as_tuple=False).flatten()
+            idx = hot.nonzero().flatten()
             if self.training:
                 with torch.no_grad():
                     rate = mask.mean()
@@ -739,7 +740,7 @@ class EventHistRNN(nn.Module):
             h = h * self.decay * (1.0 - msk) + msk * torch.tanh(u)
             u = u * (1.0 - mask)
             hot = mask.amax(0) > 0
-            idx = hot.nonzero(as_tuple=False).flatten()
+            idx = hot.nonzero().flatten()
             if self.training:
                 with torch.no_grad():
                     self._u.append(int(idx.numel()))
@@ -787,7 +788,107 @@ class EventHistRNN(nn.Module):
 
 
 
+class EventCyclicRNN(nn.Module):
+    """静态分块轮转：每步只更新 H/K 个神经元，块号按 t 轮转（§4x）。
+
+    动机：eventt/eventm 的每一分钱都在「动态选择」上——阈值、nonzero、gather。
+    §4u 量过，10 线程下每个小算子要付一次毫秒级 fork-join，
+    所以动态选择的那十来个算子就是 sparsity tax 的全部来源。
+    这里把选择换成**静态的**：块边界在 __init__ 时就定好，每步只取一段连续切片，
+    没有阈值、没有 nonzero、没有 gather、没有任何数据相关的形状。
+
+    代价是它不是自适应的：哪些神经元被更新由 t % K 决定，与激活大小无关。
+    所以它不能叫 event-driven，只能叫块循环稀疏——正好用来当「自适应选择的代价」的对照。
+    """
+
+    fam = "event"
+
+    def __init__(self, n_in, H, lam=0.8, decay=0.9, K=8, f_target=None):
+        super().__init__()
+        self.H, self.lam, self.decay, self.K = H, lam, decay, int(K)
+        self.block = max(1, H // self.K)
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+        # union = 每步被选中的列占 H 的比例（不是跨步累计）
+        self.last_frac = float(self.block) / H
+        self.last_pair = float(self.block) / H
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        u = torch.zeros(B, self.H, device=x.device)
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        blk = self.block
+        for t in range(T):
+            lo = (t % self.K) * blk
+            hi = min(self.H, lo + blk)
+            u = self.lam * u + self.W_in(x[:, t])
+            u = u + h[:, lo:hi] @ self.W[:, lo:hi].t()   # 只乘 blk 列
+            new = torch.tanh(u)
+            h = torch.cat([h[:, :lo], new[:, lo:hi], h[:, hi:]], dim=1)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": round(self.last_frac, 4),
+                "pair_rate": round(self.last_pair, 5),
+                "z": 0.0, "segments": 0.0}
+
+
+class EventMeanRNN(EventNormRNN):
+    """把 EventNormRNN 的 `.item()` 去掉：z 用 buffer 张量参与运算（§4w）。
+
+    EventNormRNN 只要 9 个算子（无分箱），但每步一次 `self.z.item()` 会打断图；
+    EventTensorRNN 没有标量提取，但每步 19 个算子（多出 10 个分箱）。
+    这两个缺点从来没有被同时避开过：这里保留 mean+z*std 的 9 个算子，
+    把 z 换成 `detach().clone()`，与 eventt 的处理完全一致。
+    """
+
+    fam = "event"
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        u = torch.zeros(B, self.H, device=x.device)
+        h = torch.zeros(B, self.H, device=x.device)
+        idx = torch.arange(self.H, device=x.device)
+        out = []
+        for t in range(T):
+            u = self.lam * u + self.W_in(x[:, t])
+            if idx.numel() > 0:
+                u = u + h[:, idx] @ self.W[:, idx].t()
+            a = u.abs()
+            m = a.mean()
+            sd = a.std(unbiased=False)
+            z_val = self.z.detach().clone()
+            thr = m + z_val * sd
+            mask = (a >= thr).float()
+            if self.use_ste:
+                soft = torch.sigmoid((a - thr) / self.tau)
+                msk = soft - soft.detach() + mask
+            else:
+                msk = mask
+            h = h * self.decay * (1.0 - msk) + msk * torch.tanh(u)
+            u = u * (1.0 - mask)
+            hot = mask.amax(0) > 0
+            idx = hot.nonzero().flatten()
+            if self.training:
+                with torch.no_grad():
+                    rate = mask.mean()
+                    self.z.add_(self.eta * (rate - self.f_target)).clamp_(0.0, 12.0)
+                    self._u.append(int(idx.numel()))
+                    self._p.append(float(rate))
+            out.append(h)
+        if self._u:
+            self.last_frac = float(sum(self._u) / len(self._u)) / self.H
+            self.last_pair = float(sum(self._p) / len(self._p))
+        self._u, self._p = [], []
+        return out
+
+
 class EventTensorRNN(nn.Module):
+    _u: List[int]
+    _p: List[float]
+    _s: List[int]
     """与 EventHistRNN 数值同构，但**全程不做 Python 标量提取**（没有 .item()/float()/int()）。
 
     动机（§4k）：eventh 的 forward 每步有 4 次 `.item()`，`torch.compile` 每次都在
@@ -852,7 +953,7 @@ class EventTensorRNN(nn.Module):
             h = h * self.decay * (1.0 - msk) + msk * torch.tanh(u)
             u = u * (1.0 - mask)
             hot = mask.amax(0) > 0
-            idx = hot.nonzero(as_tuple=False).flatten()
+            idx = hot.nonzero().flatten()
             if self.record and self.training:
                 with torch.no_grad():
                     self._u.append(int(idx.numel()))
@@ -867,7 +968,9 @@ class EventTensorRNN(nn.Module):
             self.last_pair = float(sum(self._p) / len(self._p))
         if self._s:
             self.last_segments = float(sum(self._s) / len(self._s))
-        self._u, self._p, self._s = [], [], []
+        self._u.clear()
+        self._p.clear()
+        self._s.clear()
         return out
 
     def extra(self):
@@ -934,7 +1037,7 @@ class EventLazyThrRNN(EventTensorRNN):
             h = h * self.decay * (1.0 - msk) + msk * torch.tanh(u)
             u = u * (1.0 - mask)
             hot = mask.amax(0) > 0
-            idx = hot.nonzero(as_tuple=False).flatten()
+            idx = hot.nonzero().flatten()
             if self.record and self.training:
                 with torch.no_grad():
                     self._u.append(int(idx.numel()))
@@ -971,6 +1074,12 @@ ARCHS = {
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("eventc"):
+        K = int(name.split("@")[1]) if "@" in name else 8
+        return EventCyclicRNN(n_in, H, K=K, **kw), "event"
+    if name.startswith("eventm"):
+        f = float(name.split("@")[1]) if "@" in name else 0.002
+        return EventMeanRNN(n_in, H, f_target=f, **kw), "event"
     if name.startswith("eventl"):
         f = float(name.split("@")[1].split("#")[0]) if "@" in name else 0.002
         ev = int(name.split("#")[1]) if "#" in name else 4

@@ -1,0 +1,151 @@
+{
+ "batch": 64,
+ "steps": 30,
+ "rounds": 3,
+ "rows": [
+  {
+   "H": 1024,
+   "threads": 4,
+   "arms": {
+    "dense": {
+     "wall": 40.36,
+     "cpu": 157.29,
+     "union": 1.0
+    },
+    "eventn@0.002": {
+     "wall": 45.22,
+     "cpu": 177.08,
+     "union": 0.0811
+    },
+    "eventm@0.002": {
+     "wall": 44.1,
+     "cpu": 172.92,
+     "union": 0.0811
+    },
+    "eventt@0.002": {
+     "wall": 50.91,
+     "cpu": 201.56,
+     "union": 1.0
+    }
+   },
+   "ratio": {
+    "eventn@0.002": 0.893,
+    "eventm@0.002": 0.915,
+    "eventt@0.002": 0.793
+   },
+   "ratio_cpu": {
+    "eventn@0.002": 0.888,
+    "eventm@0.002": 0.91,
+    "eventt@0.002": 0.78
+   }
+  },
+  {
+   "H": 1024,
+   "threads": 10,
+   "arms": {
+    "dense": {
+     "wall": 37.39,
+     "cpu": 357.81,
+     "union": 1.0
+    },
+    "eventn@0.002": {
+     "wall": 45.4,
+     "cpu": 445.31,
+     "union": 0.0778
+    },
+    "eventm@0.002": {
+     "wall": 45.69,
+     "cpu": 454.17,
+     "union": 0.0778
+    },
+    "eventt@0.002": {
+     "wall": 49.06,
+     "cpu": 486.46,
+     "union": 1.0
+    }
+   },
+   "ratio": {
+    "eventn@0.002": 0.824,
+    "eventm@0.002": 0.818,
+    "eventt@0.002": 0.762
+   },
+   "ratio_cpu": {
+    "eventn@0.002": 0.804,
+    "eventm@0.002": 0.788,
+    "eventt@0.002": 0.736
+   }
+  },
+  {
+   "H": 2048,
+   "threads": 4,
+   "arms": {
+    "dense": {
+     "wall": 138.23,
+     "cpu": 538.02,
+     "union": 1.0
+    },
+    "eventn@0.002": {
+     "wall": 118.22,
+     "cpu": 460.94,
+     "union": 0.0698
+    },
+    "eventm@0.002": {
+     "wall": 107.15,
+     "cpu": 423.44,
+     "union": 0.0698
+    },
+    "eventt@0.002": {
+     "wall": 123.8,
+     "cpu": 470.31,
+     "union": 1.0
+    }
+   },
+   "ratio": {
+    "eventn@0.002": 1.169,
+    "eventm@0.002": 1.29,
+    "eventt@0.002": 1.117
+   },
+   "ratio_cpu": {
+    "eventn@0.002": 1.167,
+    "eventm@0.002": 1.271,
+    "eventt@0.002": 1.144
+   }
+  },
+  {
+   "H": 2048,
+   "threads": 10,
+   "arms": {
+    "dense": {
+     "wall": 111.4,
+     "cpu": 1064.58,
+     "union": 1.0
+    },
+    "eventn@0.002": {
+     "wall": 100.01,
+     "cpu": 942.19,
+     "union": 0.072
+    },
+    "eventm@0.002": {
+     "wall": 97.23,
+     "cpu": 961.46,
+     "union": 0.072
+    },
+    "eventt@0.002": {
+     "wall": 105.98,
+     "cpu": 1044.27,
+     "union": 1.0
+    }
+   },
+   "ratio": {
+    "eventn@0.002": 1.114,
+    "eventm@0.002": 1.146,
+    "eventt@0.002": 1.051
+   },
+   "ratio_cpu": {
+    "eventn@0.002": 1.13,
+    "eventm@0.002": 1.107,
+    "eventt@0.002": 1.019
+   }
+  }
+ ]
+}

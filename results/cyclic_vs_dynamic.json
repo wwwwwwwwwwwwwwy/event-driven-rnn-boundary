@@ -1,0 +1,81 @@
+{
+ "batch": 64,
+ "steps": 30,
+ "rounds": 3,
+ "rows": [
+  {
+   "H": 1024,
+   "threads": 10,
+   "arms": {
+    "dense": {
+     "wall": 34.21,
+     "cpu": 341.67,
+     "union": 1.0
+    },
+    "eventc@8": {
+     "wall": 25.86,
+     "cpu": 257.81,
+     "union": 0.125
+    },
+    "eventc@16": {
+     "wall": 24.25,
+     "cpu": 240.1,
+     "union": 0.0625
+    },
+    "eventc@32": {
+     "wall": 25.18,
+     "cpu": 244.27,
+     "union": 0.0312
+    },
+    "eventt@0.002": {
+     "wall": 51.82,
+     "cpu": 509.38,
+     "union": 0.0574
+    }
+   },
+   "ratio": {
+    "eventc@8": 1.323,
+    "eventc@16": 1.411,
+    "eventc@32": 1.359,
+    "eventt@0.002": 0.66
+   }
+  },
+  {
+   "H": 2048,
+   "threads": 10,
+   "arms": {
+    "dense": {
+     "wall": 109.06,
+     "cpu": 1065.62,
+     "union": 1.0
+    },
+    "eventc@8": {
+     "wall": 56.38,
+     "cpu": 557.29,
+     "union": 0.125
+    },
+    "eventc@16": {
+     "wall": 53.99,
+     "cpu": 533.33,
+     "union": 0.0625
+    },
+    "eventc@32": {
+     "wall": 81.45,
+     "cpu": 651.56,
+     "union": 0.0312
+    },
+    "eventt@0.002": {
+     "wall": 129.44,
+     "cpu": 1238.54,
+     "union": 0.0601
+    }
+   },
+   "ratio": {
+    "eventc@8": 1.934,
+    "eventc@16": 2.02,
+    "eventc@32": 1.339,
+    "eventt@0.002": 0.843
+   }
+  }
+ ]
+}

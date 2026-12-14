@@ -2171,6 +2171,44 @@ def main():
                   "单线程下 CPU 频率的浮动直接乘在时间上，所以这一行只报「打平」，不报倍数。", "",
                   "**这条曲线的位置**：它不是新机制，是对 §4u 那个 fork-join 成本的定量补充——",
                   "把一个此前只有「H≤2048 都慢」这一句话的边界，展开成一条以线程数为自变量的单调曲线。", ""]
+        _j1 = load("results/jit_script_eventt_h1024.json")
+        _jt = load("results/jit_train.json")
+        _jd = load("results/jit_dense_control.json")
+        if _j1 and _jt and _jd:
+            L += ["### 4w. TorchScript 能编，但只帮前向", "",
+                  "§4l 的结论是「`torch.compile` 必然 graph break，这才是这条路真正的死结」。",
+                  "这一节把「死结」改成一个更窄的判断：**TorchScript 走的是另一条路**——",
+                  "它不要求静态形状，所以 `nonzero` 那个数据相关的输出在它这里合法。", "",
+                  "代价是两处语法限制，各只需改一行：",
+                  "1. `aten::nonzero` 在 TorchScript 里没有 `as_tuple` 关键字参数"
+                  "（而 `as_tuple=False` 本来就是默认值）；",
+                  "2. `self._u` 这类 list 属性必须在 **class body** 里注解，"
+                  "且 `forward` 末尾不能用 `= []` 重置（会被推断成 `List[Tensor]`），要用 `.clear()`。", "",
+                  "改完之后**前向逐位相同**：`max|eager - jit| = %.1e`，"
+                  "而前向从 %.2f ms 降到 %.2f ms（**快 %.2f 倍**），dense 是 %.2f ms。"
+                  % (_j1["max_abs_diff"], _j1["eager_ms"], _j1["script_ms"],
+                     _j1["eager_ms"] / _j1["script_ms"], _j1["dense_ms"]), "",
+                  "**但训练步全部变慢**：", "",
+                  "| H | 线程 | eager 比 | **script 比** |", "|---|---|---|---|"]
+            for _r in _jt["rows"]:
+                L.append("| %d | %d | %.3f | **%.3f** |"
+                         % (_r["H"], _r["threads"], _r["ratio_eager_wall"], _r["ratio_script_wall"]))
+            _map = {r["H"]: r for r in _jd if "dense_script" in r and "dense_eager" in r}
+            _slow = []
+            for _h in (1024, 2048):
+                if _h in _map:
+                    _slow.append((_h, _map[_h]["dense_eager"]["wall"] / _map[_h]["dense_script"]["wall"]))
+            L += ["",
+                  "「比值」= dense/event，越大表示 event 越快。script 一列全部低于 eager。", ""]
+            if _slow:
+                L += ["**这不是 eventt 特有的**：把 dense 自己也 script 化一遍，"
+                      + "、".join("H=%d 慢 %.1f%%" % (h, 100 * (1 / rr - 1)) for h, rr in _slow)
+                      + "。",
+                      "所以结论只能是：**TorchScript 帮前向，不帮训练**——它的 autograd 路径没有比 eager 更好，"
+                      "而脚本化带来的调度开销在训练里被放大。", ""]
+            L += ["**对 §4l 的修正**：那句「这条路真正的死结」说得太满。准确的表述是",
+                  "「`torch.compile` 因为动态形状不通；TorchScript 通，但只在前向有收益，训练反而更慢」。",
+                  "所以「省掉排序之后剩下动态形状」不是死结，死结是**动态形状 + 训练**这个组合。", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
