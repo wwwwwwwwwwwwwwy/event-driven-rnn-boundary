@@ -2210,7 +2210,7 @@ def main():
                   "「`torch.compile` 因为动态形状不通；TorchScript 通，但只在前向有收益，训练反而更慢」。",
                   "所以「省掉排序之后剩下动态形状」不是死结，死结是**动态形状 + 训练**这个组合。", ""]
         _cy = load("results/cyclic_vs_dynamic.json")
-        _cy1 = load("results/_archive/cyclic_vs_dynamic_run1.json")
+        _cy1 = load("results/cyclic_vs_dynamic_run1.json")
         if _cy and _cy1 and _cy.get("rows") and _cy1.get("rows"):
             _pair = {}
             for _d in (_cy1, _cy):
