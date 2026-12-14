@@ -2536,7 +2536,7 @@ def main():
                   "唯一变量是线程数。" % (_nk["torch_10thread_ms"] / _nk["torch_1thread_ms"]),
                   "2. **numpy 单线程与 PyTorch 单线程几乎相同（%.2f×）**——"
                   "排除了「PyTorch 实现差」这个解释。" % _nk["ratio_np_over_torch1"],
-                  "3. 所以那 %.0f 倍**完全来自 fork-join 唤醒**，不是算法、不是内存带宽、不是数值。"
+                  "3. 所以那 %.1f 倍**完全来自 fork-join 唤醒**，不是算法、不是内存带宽、不是数值。"
                   % (_nk["torch_10thread_ms"] / _nk["torch_1thread_ms"]), "",
                   "**这条比 §4u 的 188 倍更硬**：§4u 比的是不同算子，这里比的是**同一段代码**。",
                   "而且可复现——`_numpy_kernel.py` 把 BLAS 线程数显式钉成 1 并打印出来，",
