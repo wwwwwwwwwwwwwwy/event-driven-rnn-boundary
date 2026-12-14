@@ -3408,6 +3408,40 @@ def main():
                   "   符号 detach 后 W 带来的符号翻转更频繁，梯度传不稳。", "",
                   "**结论**：signed-log 这条路加上循环权重后完全失效——**在 log 域做「带矩阵的加法」不可行**。",
                   "**新颖性：零**（结果是否决，`slogrnn` 无 W 时的 0.23 也只是和 eventc 同档）。", ""]
+        _ps = load("results/parssm_test.json")
+        if _ps and _ps.get("rows"):
+            _g = {}
+            for _r in _ps["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4bj. 时间并行 SSM（Hillis–Steele 扫描）：acc 相同，CPU 上不比顺序循环快", "",
+                  "按指令实现并行扫描 SSM：`h_t = A·h_{t-1} + B·x_t`（A 对角），用 Hillis–Steele 前缀扫描",
+                  "（`seq[d:] += A^d·seq[:-d]`, d=1,2,4,...，非 in-place），与 §4bf 的 `ssm@1`",
+                  "数值一致（`max|par − seq| = 1.19e-07`），同参数（101376）。", "",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | ssm@1（顺序） | **parssm（并行）** |", "|---|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["ssm@1"]["acc"], _g[_t]["ssm@1"]["ms"],
+                                _g[_t]["parssm"]["acc"], _g[_t]["parssm"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **acc 与顺序 SSM 完全相同**（%.4f / %.4f）——数值等价，梯度可用"
+                  "（初版 in-place 扫描会触发 autograd 版本错误，已改非 in-place）。"
+                  % (_4["parssm"]["acc"], _8["parssm"]["acc"]),
+                  "2. **但 CPU 上没有更快**：parssm %.2f / %.2f ms vs ssm@1 %.2f / %.2f ms（反而略慢）。"
+                  % (_4["parssm"]["ms"], _8["parssm"]["ms"], _4["ssm@1"]["ms"], _8["ssm@1"]["ms"]),
+                  "   原因：T 只有 11~19（log T = 4~5 级），并行扫描每级要对整个 `(T,B,H)` 序列做读写，"
+                  "工作量 T·log T 倍于顺序 T；小 T 时 Python 循环开销远小于内存带宽。",
+                  "3. **两者都比 dense 快约 2 倍**（%.2f vs %.2f ms），因为 SSM 没有 `W`；"
+                  % (_4["ssm@1"]["ms"], _4["dense"]["ms"]),
+                  "   与 §4aw 一致——拥挤的是 `W` 不是循环步数。", "",
+                  "**先例**：parallel scan 是 Mamba / S4 的标准组件（web 检索命中 Mamba 论文与博客，",
+                  "标准 PyTorch 并行扫描就是他们的 baseline）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
