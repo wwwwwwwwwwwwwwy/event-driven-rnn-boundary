@@ -2239,6 +2239,42 @@ def main():
                   "它在这里只有一个用途：**给「动态选择的代价」划一条上界**。",
                   "eventc 每步约 6 个算子、eventt 约 19 个，两者并集可比，",
                   "所以 1.4~2.0 与 0.66~0.84 之间的差距，就是那 13 个算子买来的东西——而它买来的是负收益。", ""]
+        _sc1 = load("results/steps_curve_h1024.json")
+        _sc2 = load("results/steps_curve_h2048.json")
+        _sc8 = load("results/steps_curve_copy8_h1024.json")
+        if _sc1 and _sc2 and _sc8:
+            def _last(_d, _arm):
+                _r = [x for x in _d["rows"] if x["arm"] == _arm]
+                if not _r:
+                    return None
+                return float(_npe.mean([x["curve"][-1][1] for x in _r]))
+            _fams = [("mqar4 H=1024", _sc1), ("mqar4 H=2048", _sc2), ("copy8 H=1024", _sc8)]
+            _arms = ["dense", "eventc@16", "eventc@64", "eventc@128", "eventc@256"]
+            _lbl = {"dense": "100%%（dense）", "eventc@16": "6.25%%（64 个）",
+                    "eventc@64": "1.56%%（16 个）", "eventc@128": "0.78%%（8 个）",
+                    "eventc@256": "0.39%%（4 个）"}
+            L += ["### 4y. 更新率的安全点：6.25% 跨任务无损，1.5% 以下开始分叉", "",
+                  "四组曲线，每组 3 seeds × 600 步、每 200 步 eval 一次。", "",
+                  "| 每步更新率 | 每步更新数(H=1024) | " + " | ".join(k for k, _ in _fams) + " |",
+                  "|---|---|---|" + "---|" * len(_fams)]
+            for _a in _arms:
+                _vals = [_last(_d, _a) for _, _d in _fams]
+                _n = {"dense": 1024, "eventc@16": 64, "eventc@64": 16,
+                      "eventc@128": 8, "eventc@256": 4}.get(_a, "-")
+                L.append("| %s | %s | %s |"
+                         % (_lbl[_a].replace("%%", "%"),
+                            ("%d" % _n) if isinstance(_n, int) else "-",
+                            " | ".join(("%.4f" % v) if v is not None else "—" for v in _vals)))
+            L += ["",
+                  "**6.25% 是两个任务共同的安全点**：mqar4 上比稠密高 0.035（两个宽度都成立），",
+                  "copy8 上持平满分（1.000）。再往下（<1.5%）开始分叉：",
+                  "copy8 掉到 0.949 与 0.806，而 mqar4 完全不受影响。", "",
+                  "**为什么分叉**：copy8 要求精确复制 8 个符号，每个位置都必须被写出来；",
+                  "每步只改 4 个神经元时写不进那么多信息。mqar4 只要求在第 10 步做一次匹配，",
+                  "信息可以慢慢累积——所以它对更新率不敏感。", "",
+                  "**这条曲线和 §4m 不是一个量**：§4m 是「一次前向里有多少列参与」（batch 并集 vs 墙钟），",
+                  "这里是「一个 step 里有多少神经元被改写」（更新率 vs 精度）。",
+                  "两者在相同数字上会给出相反的直觉：§4m 说太稀会更慢，这里说太稀在 copy8 上会掉点。", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

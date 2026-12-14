@@ -5,6 +5,7 @@
 """
 import io
 import json
+import os
 import time
 import numpy as np
 import torch
@@ -13,7 +14,10 @@ import models2, tasks2
 
 torch.set_flush_denormal(True)
 torch.set_num_threads(10)
-B, STEPS, SEEDS = 64, 600, (0, 1, 2)
+B = 64
+H_LIST = tuple(int(x) for x in os.environ.get("H_LIST", "2048").split(","))
+STEPS = int(os.environ.get("STEPS", "600"))
+SEEDS = tuple(int(x) for x in os.environ.get("SEEDS", "0,1,2").split(","))
 task = tasks2.get("mqar4")
 lossf = nn.CrossEntropyLoss()
 
@@ -21,7 +25,7 @@ ARMS = (("dense", 1e-4), ("eventc@8", 5e-4), ("eventc@16", 5e-4),
         ("eventc@32", 5e-4), ("eventt@0.002", 5e-4))
 
 
-def eval_acc(m, head, rng, n=200):
+def eval_acc(m, head, rng, n=int(os.environ.get("EVAL_N", "50"))):
     m.eval()
     ok = tot = 0
     with torch.no_grad():
@@ -36,7 +40,7 @@ def eval_acc(m, head, rng, n=200):
 
 
 rows = []
-for H in (2048,):
+for H in H_LIST:
     for arm, lr in ARMS:
         accs = []
         for seed in SEEDS:
@@ -69,7 +73,7 @@ for H in (2048,):
                      "sd": round(float(np.std(accs, ddof=1)), 4)})
         print("  -> %-14s mean %.4f +- %.4f" % (arm, np.mean(accs), np.std(accs, ddof=1)), flush=True)
 
-io.open("results/cyclic_acc_h2048.json", "w", encoding="utf-8").write(
-    json.dumps({"H": 2048, "steps": STEPS, "seeds": list(SEEDS), "rows": rows},
+io.open("results/cyclic_acc_h%d.json" % H_LIST[0], "w", encoding="utf-8").write(
+    json.dumps({"H": H_LIST[0], "steps": STEPS, "seeds": list(SEEDS), "rows": rows},
                indent=1, ensure_ascii=False))
 print("\nCYCLIC_ACC_OK -> results/cyclic_acc_h2048.json")

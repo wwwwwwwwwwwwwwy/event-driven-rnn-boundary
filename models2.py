@@ -835,6 +835,66 @@ class EventCyclicRNN(nn.Module):
                 "z": 0.0, "segments": 0.0}
 
 
+class EventArgmaxBlockRNN(EventCyclicRNN):
+    """块级动态选择：每步更新「最紧迫」的那一块（batch 级 argmax）。
+
+    与 eventc 的唯一差别是块号来自 `|u|` 的块均值 argmax，而不是 t % K。
+    与 eventt 的差别是选择在**块级**（K 个候选）而不是元素级（B*H 个），
+    所以只需要 1 个 argmax + 1 个切片，不需要阈值、分位点、nonzero、gather。
+    """
+
+    fam = "event"
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        u = torch.zeros(B, self.H, device=x.device)
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        blk = self.block
+        usable = self.H // blk
+        for t in range(T):
+            u = self.lam * u + self.W_in(x[:, t])
+            scores = u.abs().view(B, usable, blk).mean(dim=(0, 2))
+            b = int(scores.argmax().item())
+            lo = b * blk
+            hi = min(self.H, lo + blk)
+            u = u + h[:, lo:hi] @ self.W[:, lo:hi].t()
+            new = torch.tanh(u)
+            h = torch.cat([h[:, :lo], new[:, lo:hi], h[:, hi:]], dim=1)
+            out.append(h)
+        return out
+
+
+class EventRandBlockRNN(EventCyclicRNN):
+    """随机块顺序：每步随机选一块更新，用来判断「周期性」本身有没有用。
+
+    与 EventCyclicRNN 唯一的差别是块号从 t % K 换成随机数。
+    若两者精度相同，说明起作用的是「部分更新」（Zoneout 那条线），周期顺序无关；
+    若固定顺序更好，说明「周期性」本身是一个独立的因素。
+    """
+
+    fam = "event"
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        u = torch.zeros(B, self.H, device=x.device)
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        blk = self.block
+        gen = torch.Generator(device="cpu")
+        gen.manual_seed(int(self.K) * 1000 + 17)
+        for t in range(T):
+            b = int(torch.randint(0, self.K, (1,), generator=gen).item())
+            lo = b * blk
+            hi = min(self.H, lo + blk)
+            u = self.lam * u + self.W_in(x[:, t])
+            u = u + h[:, lo:hi] @ self.W[:, lo:hi].t()
+            new = torch.tanh(u)
+            h = torch.cat([h[:, :lo], new[:, lo:hi], h[:, hi:]], dim=1)
+            out.append(h)
+        return out
+
+
 class EventMeanRNN(EventNormRNN):
     """把 EventNormRNN 的 `.item()` 去掉：z 用 buffer 张量参与运算（§4w）。
 
@@ -1074,6 +1134,12 @@ ARCHS = {
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("eventa"):
+        K = int(name.split("@")[1]) if "@" in name else 8
+        return EventArgmaxBlockRNN(n_in, H, K=K, **kw), "event"
+    if name.startswith("eventr"):
+        K = int(name.split("@")[1]) if "@" in name else 8
+        return EventRandBlockRNN(n_in, H, K=K, **kw), "event"
     if name.startswith("eventc"):
         K = int(name.split("@")[1]) if "@" in name else 8
         return EventCyclicRNN(n_in, H, K=K, **kw), "event"
