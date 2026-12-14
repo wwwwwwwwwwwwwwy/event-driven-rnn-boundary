@@ -16,7 +16,8 @@ import models2, tasks2
 torch.set_flush_denormal(True)
 torch.set_num_threads(10)
 H, B, STEPS, EVAL_N = 1024, 64, 600, 120
-task = tasks2.get("mqar8")
+import os
+task = tasks2.get(os.environ.get("TASK", "mqar8"))
 lossf = nn.CrossEntropyLoss()
 ARMS = (("dense", 1e-4), ("relu", 1e-3), ("eventc@16", 5e-4),
         ("relueventc@16", 5e-4), ("gru", 3e-3), ("sparsegru@16", 3e-3))
@@ -79,8 +80,8 @@ print("面 B（门控×覆盖率） 交互项 = %.4f  (gate+sparse %.4f - gate %
 print()
 print("判读：|交互项| < 0.01 -> 可加；否则有交互")
 
-io.open("results/factorial.json", "w", encoding="utf-8").write(json.dumps(
-    {"task": "mqar8", "H": H, "steps": STEPS, "arms": res,
+io.open("results/factorial_%s.json" % os.environ.get("TASK", "mqar8"), "w", encoding="utf-8").write(json.dumps(
+    {"task": os.environ.get("TASK", "mqar8"), "H": H, "steps": STEPS, "arms": res,
      "interaction_activation_x_coverage": round(ia, 4),
      "interaction_gating_x_coverage": round(ib, 4)},
     indent=1, ensure_ascii=False))

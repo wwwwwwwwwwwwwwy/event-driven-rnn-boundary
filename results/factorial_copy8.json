@@ -1,0 +1,39 @@
+{
+ "task": "copy8",
+ "H": 1024,
+ "steps": 600,
+ "arms": {
+  "dense": {
+   "ms": 60.94,
+   "acc": 1.0,
+   "params": 1065984
+  },
+  "relu": {
+   "ms": 61.88,
+   "acc": 1.0,
+   "params": 1065984
+  },
+  "eventc@16": {
+   "ms": 50.13,
+   "acc": 1.0,
+   "params": 1065984
+  },
+  "relueventc@16": {
+   "ms": 48.32,
+   "acc": 1.0,
+   "params": 1065984
+  },
+  "gru": {
+   "ms": 186.22,
+   "acc": 1.0,
+   "params": 3201024
+  },
+  "sparsegru@16": {
+   "ms": 193.45,
+   "acc": 1.0,
+   "params": 3201024
+  }
+ },
+ "interaction_activation_x_coverage": 0.0,
+ "interaction_gating_x_coverage": 0.0
+}
