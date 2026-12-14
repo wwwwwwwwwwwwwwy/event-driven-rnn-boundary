@@ -835,6 +835,49 @@ class EventCyclicRNN(nn.Module):
                 "z": 0.0, "segments": 0.0}
 
 
+class ZoneoutRNN(nn.Module):
+    """元素级 Zoneout（Krueger et al. 2017）：每个神经元独立以 p 的概率保持旧值。
+
+    对照组：eventc 是「每步固定更新 1/K 的块」，Zoneout 是「每步随机保持 p 的比例」。
+    两者更新率可以对齐，但 Zoneout 的掩码是元素级随机的，
+    所以它的 matmul 仍然是全量的（无法切片），墙钟上必然更慢。
+    这里只用来比精度：若精度相当，则「块结构」没有价值，起作用的只是「部分更新」。
+    eval 时用期望 p*h + (1-p)*new（Zoneout 原文做法）。
+    """
+
+    fam = "event"
+
+    def __init__(self, n_in, H, lam=0.8, decay=0.9, p=0.9375, f_target=None):
+        super().__init__()
+        self.H, self.lam, self.decay, self.p = H, lam, decay, float(p)
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+        self.last_frac = 1.0 - self.p
+        self.last_pair = 1.0 - self.p
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        u = torch.zeros(B, self.H, device=x.device)
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            u = self.lam * u + self.W_in(x[:, t])
+            u = u + h @ self.W.t()
+            new = torch.tanh(u)
+            if self.training:
+                m = (torch.rand(B, self.H, device=x.device) > self.p).float()
+                h = h * (1.0 - m) + new * m
+            else:
+                h = self.p * h + (1.0 - self.p) * new
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": round(1.0 - self.p, 4),
+                "pair_rate": round(1.0 - self.p, 5),
+                "z": 0.0, "segments": 0.0}
+
+
 class EventArgmaxBlockRNN(EventCyclicRNN):
     """块级动态选择：每步更新「最紧迫」的那一块（batch 级 argmax）。
 
@@ -1134,6 +1177,9 @@ ARCHS = {
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("zone"):
+        p = float(name.split("@")[1]) if "@" in name else 0.9375
+        return ZoneoutRNN(n_in, H, p=p, **kw), "event"
     if name.startswith("eventa"):
         K = int(name.split("@")[1]) if "@" in name else 8
         return EventArgmaxBlockRNN(n_in, H, K=K, **kw), "event"

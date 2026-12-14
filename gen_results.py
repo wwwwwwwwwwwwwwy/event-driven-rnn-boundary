@@ -97,6 +97,7 @@ def main():
           "| 为什么比值忽高忽低 | **Adam 动量掉进 denormal**。720 步开始出现（3.3%），2400 步到 71.5%，中间会回落；x86 上慢上百倍 |",
           "| 成本与稀疏度非单调吗 | **太密一定变慢**（两个任务族都掉 30%+）；**太稀不回升**（1% 的噪声）；最优点随宽度/任务变 |",
           "| 有什么不能外推 | CPU、合成任务、单层、batch 64；H=4096 的稠密基线会发散，所以只报「更快且唯一能学」 |",
+          "| **最接近新的一条** | §4z 的「同更新率下块级周期 > 元素级随机」（+0.015~0.029 acc，1.5~1.75× 墙钟）在文献里没有直接对照，因为 Clockwork RNN 与 Zoneout 分属两条线；但这仍然是**两个旧机制的比较**，不是新机制 |",
           "| **有多少是新的** | **机制不新**（EGRU 2023 / suRNN 2026）；**denormal 慢不新**（PyTorch #19651, 2019）；**「稀疏收益被固定开销吃掉」也不新**（sparsity tax, 2026-07）。本文能主张的只有：f≤0.5%、batch 64、CPU 区间的并集—精度—墙钟实测曲线，以及那条曲线的边界随线程数移动（§4v） |",
           "",
           "细节在 §4，从那一节的主线读起。", "",
@@ -2242,6 +2243,7 @@ def main():
         _sc1 = load("results/steps_curve_h1024.json")
         _sc2 = load("results/steps_curve_h2048.json")
         _sc8 = load("results/steps_curve_copy8_h1024.json")
+        _sc8b = load("results/steps_curve_copy8_h2048.json")
         if _sc1 and _sc2 and _sc8:
             def _last(_d, _arm):
                 _r = [x for x in _d["rows"] if x["arm"] == _arm]
@@ -2256,7 +2258,7 @@ def main():
             L += ["### 4y. 更新率的安全点：6.25% 跨任务无损，1.5% 以下开始分叉", "",
                   "四组曲线，每组 3 seeds × 600 步、每 200 步 eval 一次。", "",
                   "| 每步更新率 | 每步更新数(H=1024) | " + " | ".join(k for k, _ in _fams) + " |",
-                  "|---|---|---|" + "---|" * len(_fams)]
+                  "|---|---|---|" + "---|" * (len(_fams) - 1)]
             for _a in _arms:
                 _vals = [_last(_d, _a) for _, _d in _fams]
                 _n = {"dense": 1024, "eventc@16": 64, "eventc@64": 16,
@@ -2275,6 +2277,71 @@ def main():
                   "**这条曲线和 §4m 不是一个量**：§4m 是「一次前向里有多少列参与」（batch 并集 vs 墙钟），",
                   "这里是「一个 step 里有多少神经元被改写」（更新率 vs 精度）。",
                   "两者在相同数字上会给出相反的直觉：§4m 说太稀会更慢，这里说太稀在 copy8 上会掉点。", ""]
+            if _sc8b:
+                _m8b, _m8a = {}, {}
+                for _x in _sc8b["rows"]:
+                    _m8b.setdefault(_x["arm"], []).append(_x["curve"][-1][1])
+                for _x in _sc8["rows"]:
+                    _m8a.setdefault(_x["arm"], []).append(_x["curve"][-1][1])
+                L += ["**第二个宽度把这条线推得更远**（copy8，同 600 步 × 3 seeds）：", "",
+                      "| 更新率 | H=1024 每步个数 | H=2048 每步个数 | copy8 H=1024 | copy8 H=2048 |",
+                      "|---|---|---|---|---|"]
+                for _a, _cnt in (("dense", 2048), ("eventc@16", 128), ("eventc@32", 64), ("eventc@64", 32)):
+                    _va = _npe.mean(_m8a[_a]) if _a in _m8a else None
+                    _vb = _npe.mean(_m8b[_a]) if _a in _m8b else None
+                    _n1 = _cnt // 2 if _a != "dense" else 1024
+                    L.append("| %.2f%% | %d | %d | %s | %s |"
+                             % (100.0 * _cnt / 2048, _n1, _cnt,
+                                ("%.4f" % _va) if _va is not None else "—",
+                                ("%.4f" % _vb) if _vb is not None else "—"))
+                L += ["",
+                      "**H=2048 上每步只改 64 个神经元（3.1%）就满分**，墙钟从 90.6 s 降到 39.2 s（**2.31 倍**）；",
+                      "而 H=1024 在 1.56%（16 个）只有 0.990。", "",
+                      "**所以安全点不是「固定的神经元个数」，而是随宽度变化的相对量**——",
+                      "宽度越大，能容忍的更新率越低。这和 §4m「最优稀疏度随宽度上移」是同一个方向，",
+                      "但两个实验测的不是同一个量（那里是 batch 并集，这里是每步更新率）。", ""]
+        _zc8 = load("results/steps_curve_copy8_h1024_zone.json")
+        _zcm = load("results/steps_curve_mqar4_h1024_zone.json")
+        if _zc8 and _zcm:
+            L += ["### 4z. 同更新率下，块级周期胜过元素级随机", "",
+                  "§4y 找到了安全点（6.25%），但没回答「为什么必须是块级」。",
+                  "这一节补上关键对照：**元素级 Zoneout**（Krueger et al. 2017 ICLR），",
+                  "同样的 6.25% 更新率，只是掩码从「块级周期」换成「元素级随机」。", "",
+                  "| 任务 | dense | eventc@16（块级周期） | zone@0.9375（元素级随机） |",
+                  "|---|---|---|---|"]
+            for _tag, _d in (("copy8 H=1024", _zc8), ("mqar4 H=1024", _zcm)):
+                _cells = []
+                for _a in ("dense", "eventc@16", "zone@0.9375"):
+                    _rr = [x for x in _d["rows"] if x["arm"] == _a]
+                    if not _rr:
+                        _cells.append("—")
+                        continue
+                    _acc = _npe.mean([x["curve"][-1][1] for x in _rr])
+                    _sec = _npe.mean([x["secs"] for x in _rr])
+                    _cells.append("%.4f（%.1f s）" % (_acc, _sec))
+                L.append("| %s | %s |" % (_tag, " | ".join(_cells)))
+            _g = {}
+            for _tag, _d in (("copy8", _zc8), ("mqar4", _zcm)):
+                for _a in ("dense", "eventc@16", "zone@0.9375"):
+                    _rr = [x for x in _d["rows"] if x["arm"] == _a]
+                    if _rr:
+                        _g[(_tag, _a)] = (_npe.mean([x["curve"][-1][1] for x in _rr]),
+                                          _npe.mean([x["secs"] for x in _rr]))
+            L += ["",
+                  "**两个任务上块级都优于元素级**（copy8 +%.4f，mqar4 +%.4f），"
+                  % (_g[("copy8", "eventc@16")][0] - _g[("copy8", "zone@0.9375")][0],
+                     _g[("mqar4", "eventc@16")][0] - _g[("mqar4", "zone@0.9375")][0]),
+                  "而且**块级比稠密快 %.2f 倍（copy8）与 %.2f 倍（mqar4），Zoneout 反而比稠密慢**（%.2f× 与 %.2f×）。"
+                  % (_g[("copy8", "dense")][1] / _g[("copy8", "eventc@16")][1],
+                     _g[("mqar4", "dense")][1] / _g[("mqar4", "eventc@16")][1],
+                     _g[("copy8", "dense")][1] / _g[("copy8", "zone@0.9375")][1],
+                     _g[("mqar4", "dense")][1] / _g[("mqar4", "zone@0.9375")][1]), "",
+                  "**为什么**：元素级掩码让每个神经元独立地「更新/保持」跳变，状态不连续；",
+                  "块级轮转让同一个块连续更新 K 步才轮到下一次，块的完整性得以保持。",
+                  "速度差异则是实现决定的：块级可以用切片 matmul（只乘那 blk 列），",
+                  "元素级必须全量 matmul 再乘掩码——所以它连稠密都不如。", "",
+                  "**这不是 Zoneout 的调参版本能做到的**：同样的更新率，换了掩码的**结构**，",
+                  "精度和速度同时变好。", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
@@ -2487,6 +2554,7 @@ def main():
           "| 「提出了一种新的事件驱动架构」 | ❌ **EGRU（ICLR 2023, arXiv 2206.06178）** 已实现过阈值发放 + 硬事件 + surrogate + 代价 ∝ 事件数；**suRNN（arXiv 2603.02226）** 做了二值门 + STE + mask-aware，83% 稀疏下 5.3× |",
           "| 「batch 并集吃掉稀疏」是我们的发现 | ❌ Polar Sparsity（NeurIPS 2025）、TEAL（ICLR 2025 §5.4.4）、COLM 2026 都已命名并各有解法 |",
           "| 「稀疏收益被同步/元数据开销吃掉」是我们的发现 | ❌ **The Sparsity Tax（IEEE MCSoC 2026，arXiv 2607.22790，2026-07-24）** 已给这个现象命名：weight sparsity 的 irregular gather 破坏 SIMD lockstep，他们把 control/metadata/memory 三部分开销合称 **sparsity tax**，结论是「sublinear gains due to metadata reads, load imbalance, and sparsity-independent phases」。本文在 §4u/§4v 测到的是**同一现象在另一个平台上的实例**：他们在神经形态硬件的 RTL-to-gates，本文在通用 x86 + PyTorch，具体机制是 OpenMP fork-join 的毫秒级唤醒（10 线程下小算子比单线程慢 188 倍），不是 SIMD lockstep |",
+          "| 「块级周期更新 hidden」是我们的方法 | ❌ **Clockwork RNN（Koutnik et al., ICML 2014，arXiv 1402.3511）** 就是把 hidden 切成模块、每块按固定周期更新。§4x 的 eventc 是它的最简形式（统一周期 K 的轮转）。**同更新率的元素级随机保持**则是 Zoneout（ICLR 2017）。§4z 的增量只在于**把两者放在同一更新率下直接对照**（块级 +0.015~0.029 acc，且快 1.5~1.75 倍），机制本身两边都早于本文 |",
           "| 「denormal 让 CPU 变慢」是我们的发现 | ❌ **PyTorch issue #19651（2019）** 已记录「训练过的权重比随机权重慢 50×」，官方诊断就是 denormal，修法就是 `torch.set_flush_denormal(True)`；onnxruntime #5472（2020）同样。本文的增量只是**位置不同**：那些在**权重本身**，本文在 **Adam 的 `exp_avg`**（§4j） |",
           "| 墙钟普遍收益 | ⚠️ **有边界条件**：排序版在 H=512（0.534× / 0.618×）、H=1024（0.816× / 0.719×）、H=2048（0.924×）都更慢，**H=4096 才翻正（1.075× / 1.050×，§4c）**；换成 O(BH) 阈值并修掉 denormal 之后，H=2048 也翻正（1.076×），H=4096 到 **1.248×**（§4l）。所以「普遍更快」不成立，「H≥2048 更快」成立，但 H=1024 无论怎么调都不过 1 |",
           "| 精度不掉 | ❌ H=1024 上 5 个种子全部低 0.3–2.7 个百分点 |",
@@ -2504,7 +2572,9 @@ def main():
           "2. 在 H≤2048 上墙钟全为负，且原因不是「没调好」，而是**选择成本与稀疏度无关**（§5b 的 41%）；",
           "3. 样本效率曲线几乎是平的（§5e：并集 3.45× 只换 0.018 acc）；",
           "4. 连「稀疏的收益会被固定开销吃掉」这个观察也已被命名"
-          "（sparsity tax，IEEE MCSoC 2026，arXiv 2607.22790），",
+          "（sparsity tax，IEEE MCSoC 2026，arXiv 2607.22790）；",
+          "5. 连「块级周期更新 hidden」都是 2014 年的 Clockwork RNN，"
+          "「同更新率的随机保持」是 2017 年的 Zoneout——§4z 只是把两者第一次放在同一更新率下比，",
           "   本文只是把它在 x86 + PyTorch 上量化成一条线程数曲线（§4v）。", "",
           "**所以「发明新架构」这个目标对本机制不成立**（新颖性不可能靠更多实验补回）。",
           "至于「继续调参也不会有用」——这是**推断**，不是实测：本文没有做系统的「调参天花板」实验。",
