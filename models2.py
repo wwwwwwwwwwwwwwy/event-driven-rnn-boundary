@@ -34,6 +34,40 @@ class DenseRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class SparseGRU(nn.Module):
+    """GRU + 块轮转（§4aw 的门控×覆盖率面）。
+
+    用 GRUCell 手写循环，每步只把 1/K 的维度替换成 GRU 的输出。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, K=16, f_target=None):
+        super().__init__()
+        self.H, self.K = H, int(K)
+        self.block = max(1, H // int(K))
+        self.cell = nn.GRUCell(n_in, H)
+        self.last_frac = float(self.block) / H
+        self.last_pair = self.last_frac
+
+    def forward(self, x):
+        Bn, T, _ = x.shape
+        h = torch.zeros(Bn, self.H, device=x.device)
+        out = []
+        blk = self.block
+        for t in range(T):
+            lo = (t % self.K) * blk
+            hi = min(self.H, lo + blk)
+            new = self.cell(x[:, t], h)
+            h = torch.cat([h[:, :lo], new[:, lo:hi], h[:, hi:]], dim=1)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": round(self.last_frac, 4), "pair_rate": round(self.last_pair, 5),
+                "z": 0.0, "segments": 0.0}
+
+
 class ReluElmanRNN(DenseRNN):
     """Elman RNN，激活换成 ReLU（§4av）。
 
@@ -931,6 +965,37 @@ class EventCyclicRNN(nn.Module):
                 "z": 0.0, "segments": 0.0}
 
 
+class ReluEventCyclicRNN(EventCyclicRNN):
+    """块轮转稀疏 + ReLU 激活（§4aw 的激活×覆盖率面）。"""
+
+    fam = "event"
+
+    def forward(self, x):
+        if isinstance(x, (list, tuple)):
+            Bn = x[0].shape[0]
+            T = len(x)
+            dev = x[0].device
+            _get = lambda t: x[t]
+        else:
+            Bn, T, _ = x.shape
+            dev = x.device
+            _get = lambda t: x[:, t]
+        u = torch.zeros(Bn, self.H, device=dev)
+        h = torch.zeros(Bn, self.H, device=dev)
+        out = []
+        blk = self.block
+        for t in range(T):
+            lo = ((t + self.phase) % self.K) * blk
+            hi = min(self.H, lo + blk)
+            u = self.lam * u + self.W_in(_get(t))
+            u = u + h[:, lo:hi] @ self.W[:, lo:hi].t()
+            new = torch.relu(u)
+            h = torch.cat([h[:, :lo], new[:, lo:hi], h[:, hi:]], dim=1)
+            out.append(h)
+        return out
+
+
+
 class ZoneoutRNN(nn.Module):
     """元素级 Zoneout（Krueger et al. 2017）：每个神经元独立以 p 的概率保持旧值。
 
@@ -1310,6 +1375,12 @@ def build(name, n_in, H, **kw):
     if name.startswith("eventr"):
         K = int(name.split("@")[1]) if "@" in name else 8
         return EventRandBlockRNN(n_in, H, K=K, **kw), "event"
+    if name.startswith("relueventc"):
+        K = int(name.split("@")[1]) if "@" in name else 16
+        return ReluEventCyclicRNN(n_in, H, K=K, **kw), "event"
+    if name.startswith("sparsegru"):
+        K = int(name.split("@")[1]) if "@" in name else 16
+        return SparseGRU(n_in, H, K=K, **kw), "rnn"
     if name.startswith("relu"):
         return ReluElmanRNN(n_in, H, **kw), "rnn"
     if name.startswith("ssm"):
