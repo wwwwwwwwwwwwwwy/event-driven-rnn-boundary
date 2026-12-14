@@ -2686,6 +2686,54 @@ def main():
                   "但 opt 那 0.83 **不能被「跳过零梯度」修好**——",
                   "说明问题不在「更新了不该更新的元素」，而在**同样的更新在稀疏梯度上更慢**",
                   "（内存访问模式），在 dense tensor 上绕不开。", ""]
+        _fw = load("results/four_way_split.json")
+        if _fw and _fw.get("arms"):
+            _a = _fw["arms"]
+            _d = _a["dense"]
+            _e = _a["eventc@16"]
+            L += ["### 4al. 四段分解：clip 不是瓶颈，opt 慢 40%", "",
+                  "把训练步拆成 fwd / bwd / clip / opt 四段（H=1024，交替三轮取中位）：", "",
+                  "| arm | fwd | bwd | clip | opt | total |", "|---|---|---|---|---|---|",
+                  "| dense | %.2f | %.2f | %.2f | %.2f | %.2f |"
+                  % (_d["fwd"], _d["bwd"], _d["clip"], _d["opt"], _d["total"]),
+                  "| eventc@16 | %.2f | %.2f | %.2f | %.2f | %.2f |"
+                  % (_e["fwd"], _e["bwd"], _e["clip"], _e["opt"], _e["total"]), "",
+                  "| ratio（dense/event） | fwd | bwd | clip | opt | total |", "|---|---|---|---|---|---|",
+                  "| | **%.3f** | **%.3f** | %.3f | **%.3f** | %.3f |"
+                  % (_d["fwd"] / _e["fwd"], _d["bwd"] / _e["bwd"],
+                     _d["clip"] / _e["clip"], _d["opt"] / _e["opt"], _d["total"] / _e["total"]), "",
+                  "**`clip` 基本打平（%.3f），所以 `clip_grad_norm_` 不是瓶颈。**"
+                  % (_d["clip"] / _e["clip"]),
+                  "**`opt` 是 %.3f——eventc 的 Adam step 慢 %.0f%%，比三段分解时看到的 0.83 更严重。**"
+                  % (_d["opt"] / _e["opt"], 100 * (_e["opt"] / _d["opt"] - 1)), "",
+                  "两者参数完全一样（`W` 都是 H×H），Adam 的遍历次数也一样。",
+                  "唯一差异是梯度的值，所以慢的原因只能在「值」上——最可能是 `exp_avg` 里的 denormal。", "",
+                  "**§4j 已经量过这条**：H=1024 上 720 步后 %.1f%% 的 `exp_avg` 是 denormal，"
+                  % 22.9,
+                  "而 denormal 在 x86 上慢上百倍。本节只是把它在四段分解里**定位到了 opt 这一段**。", "",
+                  "**请注意这一段的地位**：它是本文唯一一处「把某个已发现的现象，"
+                  "在训练步的哪一段上精确定位」的分解。",
+                  "它不新（denormal 与 §4j 同一个机制），但它解释了为什么 §4ah 的 0.31 "
+                  "在训练步上比 forward 的 1.8 小得多。", ""]
+        _dn = load("results/expavg_denorm.json")
+        if _dn and _dn.get("rows"):
+            L += ["### 4am. opt 那 40%% 没法用 denormal 解释，记为未解释现象".replace("%%", "%"), "",
+                  "§4al 怀疑是 `exp_avg` 里的 denormal。直接统计（H=1024，300 步，2 seeds）：", "",
+                  "| arm | exp_avg 总数 | 判据 abs()<1.18e-38 | 其中 exact zero |",
+                  "|---|---|---|---|"]
+            for _r in _dn["rows"]:
+                L.append("| %s | %d | %.3f%% | **%.3f%%** |"
+                         % (_r["arm"], _r["total"], _r["denorm_pct"], _r["zero_pct"]))
+            L += ["",
+                  "**两列的百分比完全相同**——说明「denormal」这个判据抓到的**全是精确的 0**，",
+                  "真正的 denormal（非零但极小）是 **0 个**。", "",
+                  "**所以 §4al 的 denormal 猜测不成立。**", "",
+                  "**那 40% 是什么**：目前没有解释。",
+                  "Adam 的算子（`addcmul_`、`sqrt`、`addcdiv_`）对 0 没有特殊优化，",
+                  "但也没有理由因为 0 而变慢；参数总数、遍历次数、dtype 全部相同。", "",
+                  "**记为一个未解释的现象，不再往下猜。**",
+                  "按 §4al 的四段分解，它是训练步 ratio 从 1.82（forward）掉到 1.59（total）的唯一来源：",
+                  "`opt` 那 0.71 的比值把整体拉低了 0.23。", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
