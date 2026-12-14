@@ -2144,6 +2144,42 @@ class QuadSSM(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class ILRRNN(nn.Module):
+    """输入条件低秩转移 RNN（§4cg）：W_t = W0 + a_t b_tᵀ/||b_t||（rank-1，由输入决定）。
+
+    a_t = W_a x_t，b_t = W_b x_t，b̂ = b/||b||；
+    h_t = tanh(lam·h_{t-1} + W_in x_t + h_{t-1} W0ᵀ + (h_{t-1}·b̂) a_t)。
+    与 DenseRNN 相比多 W_a、W_b 两个 n_in→H 线性。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.8):
+        super().__init__()
+        self.H, self.lam = H, float(lam)
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+        self.W_a = nn.Linear(n_in, H)
+        self.W_b = nn.Linear(n_in, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            a = self.W_a(xt)
+            b = self.W_b(xt)
+            bn = b / (b.norm(dim=-1, keepdim=True) + 1e-6)
+            coef = (h * bn).sum(-1, keepdim=True)
+            h = torch.tanh(self.lam * h + self.W_in(xt) + h @ self.W.t() + coef * a)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -2208,6 +2244,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("ilr"):
+        return ILRRNN(n_in, H, **kw), "rnn"
     if name.startswith("quadssm"):
         return QuadSSM(n_in, H, **kw), "ssm"
     if name.startswith("linrnn"):

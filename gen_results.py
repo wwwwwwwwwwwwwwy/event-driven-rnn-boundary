@@ -4125,6 +4125,35 @@ def main():
                   % (_4["quadssm"]["params"], _4["ssm@1"]["params"]), "",
                   "**先例**：RiccatiSSM（arXiv 2609.35441）——对角非线性 SSM，二次状态项；",
                   "非线性/多项式 SSM 文献。**新颖性：零。**", ""]
+        _il = load("results/ilr_test.json")
+        if _il and _il.get("rows"):
+            _g = {}
+            for _r in _il["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4cg. 输入条件低秩转移 RNN（ilr）：mqar4 接近 eventc，mqar8 只有 0.1280，更慢", "",
+                  "按指令试输入条件 rank-1 转移：`W_t = W0 + a_t b_tᵀ/||b_t||`（a_t = W_a x_t，b_t = W_b x_t），",
+                  "即 `h_t = tanh(lam·h_{t-1} + W_in x_t + h_{t-1} W0ᵀ + (h_{t-1}·b̂) a_t)`。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | **ilr** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["ilr"]["acc"], _g[_t]["ilr"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **mqar4 接近 eventc、好于 dense**：%.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["ilr"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"]),
+                  "2. **mqar8 只比 dense 高一点**：%.4f（dense %.4f，eventc %.4f）。"
+                  % (_8["ilr"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "3. **更慢、参数更多**：%.1f / %.1f ms（dense %.1f / %.1f ms），参数 %d（dense %d）。"
+                  % (_4["ilr"]["ms"], _8["ilr"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"],
+                     _4["ilr"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Hypernetworks（Ha et al. 2017）、HyperRNN（NeurIPS 2024）、",
+                  "输入条件 LoRA（2604.02051）；输入依赖转移矩阵（mRNN 2011）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
