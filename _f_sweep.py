@@ -85,6 +85,16 @@ for f in FS:
              100 * f, ex["z"], np.mean(d_pre), np.mean(d_post),
              100 * drift, "OK" if valid else "INVALID"), flush=True)
 
+# sandwich 只看相对漂移：如果某一段里 dense 整体慢 3.5 倍，前后都一样慢，drift 只有 4.6%，
+# 仍会被判 OK，但 ratio 已经被放大 3.5 倍。补一条绝对判据。
+if rows:
+    _med_ref = float(np.median([r["dense_ref"] for r in rows]))
+    for r in rows:
+        if r["valid"] and _med_ref > 0 and r["dense_ref"] > 1.5 * _med_ref:
+            r["valid"] = False
+            r["invalid_reason"] = "dense_ref %.1f > 1.5x median %.1f" % (r["dense_ref"], _med_ref)
+            print("f=%-7g dense ref %.1f is %.1fx the global median %.1f -> re-marked INVALID"
+                  % (r["f"], r["dense_ref"], r["dense_ref"] / _med_ref, _med_ref), flush=True)
 valid_rows = [r for r in rows if r["valid"]]
 io.open("results/f_sweep_%s_h%d%s.json" % (TASK, H, SUFFIX), "w", encoding="utf-8").write(json.dumps(
     {"H": H, "task": TASK, "batch": BATCH, "steps": STEPS, "blocks": N_BLOCKS, "ftz": bool(OK),

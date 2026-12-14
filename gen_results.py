@@ -2060,6 +2060,73 @@ def main():
         cfz = None
         if bf:
             cfz = (np.mean([r["acc"] for r in bf]), np.mean([r["union"] for r in bf]), len(bf))
+        _ts = load("results/threads_scaling.json")
+        _tt = load("results/threads_train_h2048.json")
+        if _ts and _tt and _ts.get("rows") and _tt.get("rows"):
+            L += ["### 4u. 小算子的 fork-join：线程数会改变谁更快", "",
+                  "§4l 把 H=1024 的天花板归因于「二十多个小算子的调度」，这一节把它量化，",
+                  "并指出那个归因有一个前提：`torch.set_num_threads(10)`。", "",
+                  "发现链：precheck 反复拒绝 → 但 CPU 只用了 **22%**（空闲 78%），不是 CPU 竞争 →",
+                  "matmul 微基准正常（H=2048 的 64×2048×2048，p50 2.27 ms，300 次里 0 次超过 5× p50）→",
+                  "可是同一份 dense 的「一步训练」在两次运行里差 8 倍（104.58 vs 915.01 ms）。",
+                  "把一步拆开，慢的那次是 fwd 348.58 / bwd 484.37 / step 82.05。", "",
+                  "于是去测最小单位——128K 元素的逐元素算子：".replace("%%", "%"), "",
+                  "| 线程数 | 逐元素 64×2048 p50 | 同尺寸 matmul p50 |", "|---|---|---|"]
+            for _r in _ts["rows"]:
+                L.append("| %d | %.1f µs | %.2f ms |"
+                         % (_r["threads"], _r["ew_p50_us"], _r["mm_p50_ms"]))
+            _e1 = [r for r in _ts["rows"] if r["threads"] == 1]
+            _e10 = [r for r in _ts["rows"] if r["threads"] == 10]
+            if _e1 and _e10:
+                _r1, _r10 = _e1[0], _e10[0]
+                L += ["",
+                      "**逐元素算子在 10 线程下比单线程慢 %.0f 倍**（%.1f µs → %.1f µs），"
+                      "而同一时刻的 matmul 快 %.1f 倍（%.2f ms → %.2f ms）。"
+                      % (_r10["ew_p50_us"] / _r1["ew_p50_us"], _r1["ew_p50_us"], _r10["ew_p50_us"],
+                         _r1["mm_p50_ms"] / _r10["mm_p50_ms"], _r1["mm_p50_ms"], _r10["mm_p50_ms"]),
+                      "",
+                      "机制是 fork-join：每个算子都要把线程池唤醒一次，而**唤醒延迟是毫秒级**"
+                      "（深 C-state 退出，加上桌面/3D 应用占着部分核）。对 128K 元素的算子，"
+                      "这点计算量远小于唤醒成本，所以多线程是纯亏；对 2048² 的 matmul，"
+                      "并行收益压过唤醒成本。", "",
+                      "**这正好解释了 eventt 为什么在所有宽度上都慢**：它每一步有二十多个小算子，"
+                      "每个都要付一次唤醒；dense 的主力是一个 `H×H` matmul。"
+                      "§4l 说「阈值机制的固定成本与 H 无关，只能靠大 matmul 摊薄」，"
+                      "这里给出那个固定成本的具体来源。", ""]
+            L += ["", "把线程数换成自变量，同一个训练步：", "",
+                  "| 线程数 | dense p50 | eventt p50 | eventt 最好 | dense/eventt（用最好） |",
+                  "|---|---|---|---|---|"]
+            _by = {}
+            for _r in _tt["rows"]:
+                _by.setdefault(_r["threads"], {})[_r["arm"]] = _r
+            for _nt in sorted(_by):
+                _d = _by[_nt].get("dense")
+                _e = _by[_nt].get("eventt@0.002")
+                if _d and _e:
+                    L.append("| %d | %.1f | %.1f | %.1f | **%.2f** |"
+                             % (_nt, _d["p50"], _e["p50"], _e["min"], _d["p50"] / _e["min"]))
+            _t2 = [r for r in _tt["rows"] if r["threads"] == 2]
+            _t10 = [r for r in _tt["rows"] if r["threads"] == 10]
+            if _t2 and _t10:
+                _d2 = [r for r in _t2 if r["arm"] == "dense"][0]
+                _e2 = [r for r in _t2 if r["arm"] == "eventt@0.002"][0]
+                _e10 = [r for r in _t10 if r["arm"] == "eventt@0.002"][0]
+                L += ["",
+                      "**这里只能报方向，不能报数**：eventt 那一列的 p50 和最好值差 %.1f 倍"
+                      "（%.1f vs %.1f ms），说明 3 轮 × 30 步里仍有整轮被宿主拖走。"
+                      % (_e2["p50"] / _e2["min"], _e2["p50"], _e2["min"]),
+                      "能站住的只有两条：一是 **threads=10 时 dense 稳定更快**（三次独立测量都是这样）；"
+                      "二是 **threads=2 时 eventt 的最好成绩比 dense 快**"
+                      "（%.1f vs %.1f ms，%d 次独立测量分别是 1.31 / 1.23 / 1.15 倍），"
+                      "但这个「快」只在最好那一轮成立，threads=4 的两次测量还互相矛盾（1.08 与 0.83）。"
+                      % (_e2["min"], _d2["p50"], 3),
+                      "",
+                      "**所以不能声称「低线程数下 eventt 更快」。** 能说的是：",
+                      "§4l 那个 0.705 的天花板是在 10 线程下测的，"
+                      "而 eventt 的小算子对线程数的敏感度（两个数量级）远高于 dense；"
+                      "换一个并行度，这个天花板的位置会移动，移动多少目前的证据定不下来。"
+                      "要定下来需要一个**没有宿主停顿**的窗口跑 16 块 ABBA——"
+                      "这一夜没等到。", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

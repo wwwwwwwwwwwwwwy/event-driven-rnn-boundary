@@ -1,0 +1,56 @@
+{
+ "H": 2048,
+ "batch": 64,
+ "steps_per_round": 30,
+ "rounds": 3,
+ "rows": [
+  {
+   "threads": 2,
+   "arm": "dense",
+   "p50": 318.54,
+   "min": 314.62,
+   "max": 321.81,
+   "union": null
+  },
+  {
+   "threads": 2,
+   "arm": "eventt@0.002",
+   "p50": 2160.91,
+   "min": 277.02,
+   "max": 2801.32,
+   "union": 0.0566
+  },
+  {
+   "threads": 4,
+   "arm": "dense",
+   "p50": 189.52,
+   "min": 188.31,
+   "max": 193.58,
+   "union": null
+  },
+  {
+   "threads": 4,
+   "arm": "eventt@0.002",
+   "p50": 235.22,
+   "min": 228.43,
+   "max": 868.71,
+   "union": 0.058
+  },
+  {
+   "threads": 10,
+   "arm": "dense",
+   "p50": 153.41,
+   "min": 149.9,
+   "max": 165.49,
+   "union": null
+  },
+  {
+   "threads": 10,
+   "arm": "eventt@0.002",
+   "p50": 3929.61,
+   "min": 296.95,
+   "max": 6920.95,
+   "union": 0.0601
+  }
+ ]
+}

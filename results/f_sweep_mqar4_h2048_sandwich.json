@@ -1,0 +1,54 @@
+{
+ "H": 2048,
+ "task": "mqar4",
+ "batch": 64,
+ "steps": 100,
+ "blocks": 3,
+ "ftz": true,
+ "protocol": "dense sandwich around each f; drift>10% marked invalid",
+ "valid_rows": 3,
+ "rows": [
+  {
+   "f": 0.0002,
+   "arch": "eventt@0.0002",
+   "ms": 107.74,
+   "ms_sd": 2.45,
+   "union": 0.0089,
+   "pair": 0.00017,
+   "z": 2.32,
+   "dense_ref": 406.37,
+   "dense_pre": 397.28,
+   "dense_post": 415.46,
+   "drift": 0.0458,
+   "valid": true
+  },
+  {
+   "f": 0.002,
+   "arch": "eventt@0.002",
+   "ms": 120.65,
+   "ms_sd": 3.08,
+   "union": 0.0569,
+   "pair": 0.00178,
+   "z": 1.35,
+   "dense_ref": 115.5,
+   "dense_pre": 115.9,
+   "dense_post": 115.1,
+   "drift": 0.0068,
+   "valid": true
+  },
+  {
+   "f": 0.01,
+   "arch": "eventt@0.01",
+   "ms": 153.68,
+   "ms_sd": 2.21,
+   "union": 0.2833,
+   "pair": 0.00931,
+   "z": 0.0,
+   "dense_ref": 114.97,
+   "dense_pre": 114.72,
+   "dense_post": 115.22,
+   "drift": 0.0043,
+   "valid": true
+  }
+ ]
+}
