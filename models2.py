@@ -810,9 +810,10 @@ class EventCyclicRNN(nn.Module):
         self.last_frac = float(self.block) / self.H
         self.last_pair = float(self.block) / self.H
 
-    def __init__(self, n_in, H, lam=0.8, decay=0.9, K=8, f_target=None):
+    def __init__(self, n_in, H, lam=0.8, decay=0.9, K=8, f_target=None, phase=0):
         super().__init__()
         self.H, self.lam, self.decay, self.K = H, lam, decay, int(K)
+        self.phase = int(phase)
         self.block = max(1, H // self.K)
         self.W_in = nn.Linear(n_in, H)
         self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
@@ -827,7 +828,7 @@ class EventCyclicRNN(nn.Module):
         out = []
         blk = self.block
         for t in range(T):
-            lo = (t % self.K) * blk
+            lo = ((t + self.phase) % self.K) * blk
             hi = min(self.H, lo + blk)
             u = self.lam * u + self.W_in(x[:, t])
             u = u + h[:, lo:hi] @ self.W[:, lo:hi].t()   # 只乘 blk 列
@@ -913,6 +914,35 @@ class EventArgmaxBlockRNN(EventCyclicRNN):
             h = torch.cat([h[:, :lo], new[:, lo:hi], h[:, hi:]], dim=1)
             out.append(h)
         return out
+
+
+class EventCyclic2Layer(nn.Module):
+    """两层块轮转：第二层的相位可以和第一层错开（§4ac）。
+
+    单层的块轮转是 Clockwork RNN（2014）的特例；多层时多了一个自由度——
+    两层的「活跃块」是同时对齐还是错开。Clockwork 原文只有单层，没有覆盖这一点。
+    phase_gap=0 表示两层同步，K//2 表示错开一半。
+    """
+
+    fam = "event"
+
+    def __init__(self, n_in, H, lam=0.8, decay=0.9, K=8, f_target=None, phase_gap=0):
+        super().__init__()
+        self.l0 = EventCyclicRNN(n_in, H, lam=lam, decay=decay, K=K, phase=0)
+        self.l1 = EventCyclicRNN(H, H, lam=lam, decay=decay, K=K, phase=int(phase_gap))
+        self.H, self.K = H, int(K)
+        self.last_frac = float(max(1, H // int(K))) / H
+        self.last_pair = self.last_frac
+
+    def forward(self, x):
+        h0 = self.l0(x)
+        x1 = torch.stack(h0, 1)
+        return self.l1(x1)
+
+    def extra(self):
+        return {"union_frac": round(self.last_frac, 4),
+                "pair_rate": round(self.last_pair, 5),
+                "z": 0.0, "segments": 0.0}
 
 
 class EventRandBlockRNN(EventCyclicRNN):
@@ -1193,6 +1223,11 @@ def build(name, n_in, H, **kw):
     if name.startswith("eventr"):
         K = int(name.split("@")[1]) if "@" in name else 8
         return EventRandBlockRNN(n_in, H, K=K, **kw), "event"
+    if name.startswith("eventc2"):
+        parts = name.split("@")[1].split("#")
+        K = int(parts[0])
+        gap = int(parts[1]) if len(parts) > 1 else 0
+        return EventCyclic2Layer(n_in, H, K=K, phase_gap=gap, **kw), "event"
     if name.startswith("eventc"):
         K = int(name.split("@")[1]) if "@" in name else 8
         return EventCyclicRNN(n_in, H, K=K, **kw), "event"

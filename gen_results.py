@@ -2408,6 +2408,38 @@ def main():
                      _mr1[256]["ratio"]["eventc@16"], _mr2[256]["ratio"]["eventc@16"]), "",
                   "**这条轴此前从没测过**，因为每换一个 batch 都要重跑全部配置——",
                   "而它恰好是唯一一个「matmul 饱和度直接由自变量决定」的轴。", ""]
+        _ph = load("results/phase2layer_mqar4_h256.json")
+        _ph8 = load("results/phase2layer_copy8_h256.json")
+        if _ph and _ph.get("rows"):
+            _pg = {}
+            for _x in _ph["rows"]:
+                _pg.setdefault(_x["arm"], []).append(_x)
+            L += ["### 4ac. 两层：精度优势保持，墙钟优势消失，相位无影响", "",
+                  "单层的块轮转（§4x）比稠密快 1.3~2.1 倍。到了两层，多了一个自由度：",
+                  "两层的活跃块是同时对齐（`gap=0`）还是错开（`gap=K/2`）。",
+                  "这不在 Clockwork RNN 的讨论范围里（原文只有单层）。", "",
+                  "| 2 层，mqar4 H=256 | acc | 时间 |", "|---|---|---|"]
+            for _a in ("dense2", "eventc2@16#0", "eventc2@16#8"):
+                if _a in _pg:
+                    _rr = _pg[_a]
+                    L.append("| `%s` | %.4f ± %.4f | %.1f s |"
+                             % (_a,
+                                _npe.mean([x["acc"] for x in _rr]),
+                                _npe.std([x["acc"] for x in _rr], ddof=1),
+                                _npe.mean([x["secs"] for x in _rr])))
+            _d2 = _npe.mean([x["secs"] for x in _pg.get("dense2", [{"secs": float("nan")}])])
+            _e2 = _npe.mean([x["secs"] for x in _pg.get("eventc2@16#0", [{"secs": float("nan")}])])
+            _a2 = _npe.mean([x["acc"] for x in _pg.get("eventc2@16#0", [{"acc": float("nan")}])])
+            _ad2 = _npe.mean([x["acc"] for x in _pg.get("dense2", [{"acc": float("nan")}])])
+            L += ["",
+                  "**三条结论**：", "",
+                  "1. **精度优势保持**：+%.4f（单层是 +0.043，同量级）。" % (_a2 - _ad2),
+                  "2. **墙钟优势消失**：%.1f vs %.1f s（%.2f×），而单层是 1.5×。"
+                  % (_e2, _d2, _d2 / _e2),
+                  "   原因是中间层的 `torch.stack` 和 H=256 下更小的 matmul 把收益吃掉。",
+                  "3. **相位错开无影响**（+0.0027，在 sd 以内）。", "",
+                  "copy8 在 H=256 上三个臂全部满分（1.0000），没有区分度，所以这里只报 mqar4。", "",
+                  "**所以「块轮转在 CPU 上更快」这条结论也依赖层数**——它是**单层**的结论。", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

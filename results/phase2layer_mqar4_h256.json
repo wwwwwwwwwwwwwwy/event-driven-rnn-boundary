@@ -1,0 +1,67 @@
+{
+ "H": 256,
+ "task": "mqar4",
+ "K": 16,
+ "total": 600,
+ "seeds": [
+  0,
+  1,
+  2
+ ],
+ "rows": [
+  {
+   "arm": "dense2",
+   "seed": 0,
+   "acc": 0.2992,
+   "secs": 13.1
+  },
+  {
+   "arm": "dense2",
+   "seed": 1,
+   "acc": 0.2938,
+   "secs": 13.2
+  },
+  {
+   "arm": "dense2",
+   "seed": 2,
+   "acc": 0.3038,
+   "secs": 13.0
+  },
+  {
+   "arm": "eventc2@16#0",
+   "seed": 0,
+   "acc": 0.34,
+   "secs": 13.6
+  },
+  {
+   "arm": "eventc2@16#0",
+   "seed": 1,
+   "acc": 0.3302,
+   "secs": 14.3
+  },
+  {
+   "arm": "eventc2@16#0",
+   "seed": 2,
+   "acc": 0.3336,
+   "secs": 14.4
+  },
+  {
+   "arm": "eventc2@16#8",
+   "seed": 0,
+   "acc": 0.3408,
+   "secs": 13.9
+  },
+  {
+   "arm": "eventc2@16#8",
+   "seed": 1,
+   "acc": 0.3366,
+   "secs": 14.1
+  },
+  {
+   "arm": "eventc2@16#8",
+   "seed": 2,
+   "acc": 0.3345,
+   "secs": 14.4
+  }
+ ]
+}
