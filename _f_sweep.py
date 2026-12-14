@@ -44,43 +44,60 @@ def run_block(m, head, opt, rng, steps):
 rng = np.random.default_rng(1234)
 
 
-def measure_dense(tag):
-    m, head, opt = build("dense", 1e-4)
+def warm(m, head, opt):
     for _ in range(20):
         run_block(m, head, opt, rng, 5)
-    v = [run_block(m, head, opt, rng, STEPS) for _ in range(N_BLOCKS)]
-    print("dense(%s) %.1f ± %.1f" % (tag, np.mean(v), np.std(v, ddof=1)), flush=True)
-    return v
 
 
-dense_head = measure_dense("before")
+def measure(m, head, opt):
+    return [run_block(m, head, opt, rng, STEPS) for _ in range(N_BLOCKS)]
+
+
+# 每个 f 用 dense 前后夹住：中途被宿主拖慢时 dense 会自己涨，drift 一栏就能发现。
+# 原版只在首尾各测一次 dense，中途退化会让所有比值变成「event 看起来更快」。
 rows = []
 for f in FS:
     arch = "eventt@%g" % f
+    dm, dh, do = build("dense", 1e-4)
+    warm(dm, dh, do)
+    d_pre = measure(dm, dh, do)
+
     m, head, opt = build(arch, 5e-4)
-    for _ in range(20):
-        run_block(m, head, opt, rng, 5)
-    ms = [run_block(m, head, opt, rng, STEPS) for _ in range(N_BLOCKS)]
+    warm(m, head, opt)
+    ms = measure(m, head, opt)
+
+    d_post = measure(dm, dh, do)
+
     ex = m.extra()
+    dref = float(np.mean(d_pre + d_post))
+    drift = abs(float(np.mean(d_post)) / float(np.mean(d_pre)) - 1.0)
+    valid = drift <= 0.10
     rows.append({"f": f, "arch": arch, "ms": round(float(np.mean(ms)), 2),
                  "ms_sd": round(float(np.std(ms, ddof=1)), 2),
                  "union": ex["union_frac"], "pair": ex["pair_rate"],
-                 "z": ex["z"]})
-    print("f=%-7g  %.2f ± %.2f ms  率 %.3f%%  (目标 %.1f%%)  z %.2f"
-          % (f, np.mean(ms), np.std(ms, ddof=1), 100 * ex["pair_rate"],
-             100 * f, ex["z"]), flush=True)
+                 "z": ex["z"], "dense_ref": round(dref, 2),
+                 "dense_pre": round(float(np.mean(d_pre)), 2),
+                 "dense_post": round(float(np.mean(d_post)), 2),
+                 "drift": round(drift, 4), "valid": bool(valid)})
+    print("f=%-7g  %.2f +- %.2f ms  union %.3f%%  (target %.1f%%)  z %.2f  dense %.1f->%.1f (drift %.1f%%) %s"
+          % (f, np.mean(ms), np.std(ms, ddof=1), 100 * ex["union_frac"],
+             100 * f, ex["z"], np.mean(d_pre), np.mean(d_post),
+             100 * drift, "OK" if valid else "INVALID"), flush=True)
 
-dense_tail = measure_dense("after")
+valid_rows = [r for r in rows if r["valid"]]
 io.open("results/f_sweep_%s_h%d.json" % (TASK, H), "w", encoding="utf-8").write(json.dumps(
     {"H": H, "task": TASK, "batch": BATCH, "steps": STEPS, "blocks": N_BLOCKS, "ftz": bool(OK),
-     "dense_before": [round(x, 2) for x in dense_head],
-     "dense_after": [round(x, 2) for x in dense_tail], "rows": rows},
+     "protocol": "dense sandwich around each f; drift>10% marked invalid",
+     "valid_rows": len(valid_rows), "rows": rows},
     indent=1, ensure_ascii=False))
 
-d = np.mean(dense_head + dense_tail)
-print("\ndense 参考 %.2f ms" % d)
-for r in rows:
-    print("f=%-7g  %.2f ms  比值 %.3f" % (r["f"], r["ms"], d / r["ms"]))
-best = min(rows, key=lambda r: r["ms"])
-print("最省的一档: f=%g (%.2f ms)" % (best["f"], best["ms"]))
+print("")
+print("valid rows %d / %d (drift >10%% excluded from ratios)" % (len(valid_rows), len(rows)))
+if not valid_rows:
+    print("F_SWEEP_DRIFT: every row was slowed by the host; no ratios produced")
+    raise SystemExit(4)
+for r in valid_rows:
+    print("f=%-7g  %.2f ms  ratio %.3f  (dense ref %.1f)" % (r["f"], r["ms"], r["dense_ref"] / r["ms"], r["dense_ref"]))
+best = min(valid_rows, key=lambda r: r["ms"])
+print("cheapest: f=%g (%.2f ms, ratio %.3f)" % (best["f"], best["ms"], best["dense_ref"] / best["ms"]))
 print("F_SWEEP_OK")
