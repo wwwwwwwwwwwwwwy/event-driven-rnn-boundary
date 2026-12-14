@@ -94,9 +94,10 @@ def main():
           "| 选择成本能降到 O(BH) 吗 | 能。前向 97.17 → 67.32 ms（H=4096），精度 0.284 vs 排序版 0.288 |",
           "| 墙钟能过 1 吗 | **H≥2048 能（1.248 / 1.076），H=1024 不能（0.705）**；旋钮关到底也只有 0.621 |",
           "| 为什么窄宽度不行 | O(H) 对 O(H²)。阈值机制每步扫 `B×H`，dense 的主力是 `H×H` 的 matmul |",
-          "| 为什么比值忽高忽低 | **Adam 动量掉进 denormal**。720 步后 22.9% 的 `exp_avg` 是次正规数，x86 上慢上百倍 |",
+          "| 为什么比值忽高忽低 | **Adam 动量掉进 denormal**。720 步开始出现（3.3%），2400 步到 71.5%，中间会回落；x86 上慢上百倍 |",
           "| 成本与稀疏度非单调吗 | **太密一定变慢**（两个任务族都掉 30%+）；**太稀不回升**（1% 的噪声）；最优点随宽度/任务变 |",
           "| 有什么不能外推 | CPU、合成任务、单层、batch 64；H=4096 的稠密基线会发散，所以只报「更快且唯一能学」 |",
+          "| **有多少是新的** | **机制不新**（EGRU 2023 / suRNN 2026）；**denormal 慢也不新**（PyTorch #19651, 2019）。本文能主张的只有：f≤0.5%、batch 64、CPU 区间的并集—精度—墙钟实测曲线 |",
           "",
           "细节在 §4，从那一节的主线读起。", "",
           "**完整判决，逐条带出处：**", "",
@@ -1435,6 +1436,39 @@ def main():
                                  _dn16[8:].mean() / _ev16[8:].mean()),
                               "逐块耗时：%s——从第 5 块起就在 271~277 之间，没有漂。" % " ".join("%.0f" % x for x in _ev16),
                               "对照 eventh 的两次 1280 步是 1.213 与 1.221，所以 eventt 的 1.248 是**真实提升**，不是窗口差异。", ""]
+                _e2t16 = load("results/abba16_h2048_eventt_v2.json")
+                if _e2t16:
+                    _ev = _npe.array([r["ms"] for r in _e2t16["rows"] if r["arm"] == "eventt@0.002"])
+                    _dn = _npe.array([r["ms"] for r in _e2t16["rows"] if r["arm"] == "dense"])
+                    _um = _e2t16.get("union_mean")
+                    if _ev.size and _dn.size and _um is not None:
+                        _mk = lambda v: v[v < _npe.median(v) * 1.5]
+                        _evk, _dnk = _mk(_ev), _mk(_dn)
+                        _rl = lambda v: 100 * v.std(ddof=1) / v.mean()
+                        L += ["",
+                              "**H=2048 拉长到 1920 步，并且这次把并集真正测出来**：并集 **%.2f%%**"
+                              "（块间 %.2f%%–%.2f%%），放电率 %.3f%%。"
+                              % (100 * _um,
+                                 100 * min(r["union"] for r in _e2t16["rows"] if r.get("union") is not None),
+                                 100 * max(r["union"] for r in _e2t16["rows"] if r.get("union") is not None),
+                                 100 * _npe.mean([r["pair"] for r in _e2t16["rows"] if r.get("pair") is not None])),
+                              "",
+                              "这批数据同时暴露了一件事：**均值比在这台机器上不可用**。"
+                              "16 块里 eventt 有一块 **%.0f ms**、一块 %.0f ms，dense 有三块 %.0f / %.0f / %.0f ms，"
+                              "都是宿主级的突发停顿（相邻块在 110 ms 上下）。"
+                              % (float(_ev.max()), float(_npe.sort(_ev)[-2]),
+                                 float(_npe.sort(_dn)[-1]), float(_npe.sort(_dn)[-2]), float(_npe.sort(_dn)[-3])),
+                              "于是同一批数据：**均值比 %.3f，中位比 %.3f**——差了两倍多。"
+                              % (_dn.mean() / _ev.mean(), _npe.median(_dn) / _npe.median(_ev)),
+                              "所以这里报中位数。剔除 >1.5×中位的块之后，eventt %d 块 CV **%.1f%%**、"
+                              "dense %d 块 CV %.1f%%，中位比 **%.3f**，与 §4l 上表里 8 块 × 120 步的 1.076 独立吻合。"
+                              % (_evk.size, _rl(_evk), _dnk.size, _rl(_dnk), _npe.median(_dn) / _npe.median(_ev)),
+                              "",
+                              "顺带修掉一个工具缺陷：`_abba16.py` 原来没有传 `record=True`，"
+                              "而 `extra()` 在未 record 时返回基类默认值 `1.0`——"
+                              "所以它历史上所有 json 的 `union` 字段都是「没测」而不是「并集 100%」。"
+                              "本文引用的 8 块比值（1.076 / 0.705 / 1.234）来自同一类脚本，"
+                              "**比值仍是真测的，并集列不再是**；上面这批 16 块是第一次带并集重测。", ""]
                 _at = load("results/eventh_acc.json")
                 if _at:
                     _rt = [r for r in _at if str(r.get("arch", "")).startswith("eventt")]

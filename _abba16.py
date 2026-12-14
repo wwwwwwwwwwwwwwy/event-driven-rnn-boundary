@@ -33,7 +33,10 @@ lossf = nn.CrossEntropyLoss()
 
 def build(arch, lr, seed=0):
     torch.manual_seed(seed)
-    m, _ = models2.build(arch, task.n_in, H)
+    # 只有 eventt 有 record 形参；eventh 没有，它的并集在本脚本里无法测量。
+    # 未开 record 时 extra() 回落到基类默认值 1.0——那不是"100% 并集"，是"没测"。
+    kw = {"record": True} if arch.startswith("eventt") else {}
+    m, _ = models2.build(arch, task.n_in, H, **kw)
     head = nn.Linear(H, task.n_classes)
     opt = torch.optim.Adam(list(m.parameters()) + list(head.parameters()), lr=lr)
     return m, head, opt
@@ -58,8 +61,11 @@ def run_block(m, head, opt, steps):
 
 for name, (m, head, opt) in arms.items():
     run_block(m, head, opt, 20)
-print("warmup done | 并集 %.2f%% | RSS %.0f MB"
-      % (100 * arms[ARM][0].extra()["union_frac"], rss_mb()), flush=True)
+_m0 = arms[ARM][0]
+_rec0 = bool(getattr(_m0, "record", False))
+print("warmup done | 并集 %s | record=%s | RSS %.0f MB"
+      % (("%.2f%%" % (100 * _m0.extra()["union_frac"])) if _rec0 else "n/a",
+         _rec0, rss_mb()), flush=True)
 
 order = ["dense", ARM]
 rows = []
@@ -70,24 +76,32 @@ for b in range(N_BLOCKS):
         ms = run_block(m, head, opt, STEPS)
         r1 = rss_mb()
         ex = m.extra() if hasattr(m, "extra") else {}
+        rec = bool(getattr(m, "record", False))
+        # 未 record 时 extra() 返回基类默认 1.0，写进 json 会被误读成"并集 100%"。
         rows.append({"block": b, "arm": name, "ms": round(ms, 2),
                      "rss": round(r1, 1), "rss_delta": round(r1 - r0, 2),
-                     "union": ex.get("union_frac"), "pair": ex.get("pair_rate"),
+                     "record": rec,
+                     "union": (ex.get("union_frac") if rec else None),
+                     "pair": (ex.get("pair_rate") if rec else None),
                      "segments": ex.get("segments"),
                      "absmin": ex.get("absmin"), "absmax": ex.get("absmax"),
                      "denorm": ex.get("denorm")})
         print("[b%02d %-14s] %7.2f ms  并集 %6s  率 %7s  段数 %5s  absmin %9s  denorm %6s  RSS %.0f MB"
               % (b, name, ms,
-                 ("%.2f%%" % (100 * ex["union_frac"])) if ex.get("union_frac") else "—",
-                 ("%.3f%%" % (100 * ex["pair_rate"])) if ex.get("pair_rate") else "—",
+                 ("%.2f%%" % (100 * ex["union_frac"])) if rec else "n/a",
+                 ("%.3f%%" % (100 * ex["pair_rate"])) if rec else "n/a",
                  ("%.0f" % ex["segments"]) if ex.get("segments") else "—",
                  ("%.2e" % ex["absmin"]) if ex.get("absmin") else "—",
                  ("%.1f" % ex["denorm"]) if ex.get("denorm") is not None else "—",
                  r1), flush=True)
 
+_us = [r["union"] for r in rows if r.get("record") and r.get("union") is not None]
+_union_mean = round(float(np.mean(_us)), 5) if _us else None
 io.open(os.environ.get("OUT_JSON", "results/abba16.json"), "w", encoding="utf-8").write(
     json.dumps({"H": H, "batch": BATCH, "steps": STEPS, "n_blocks": N_BLOCKS,
-                "arm": ARM, "ftz": FTZ, "rows": rows}, indent=1, ensure_ascii=False))
+                "arm": ARM, "ftz": FTZ, "union_mean": _union_mean,
+                "union_measured": _union_mean is not None, "rows": rows},
+               indent=1, ensure_ascii=False))
 
 for name in order:
     sub = [r for r in rows if r["arm"] == name]
