@@ -1760,6 +1760,34 @@ class SkewRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class IndRNN(nn.Module):
+    """IndRNN（§4bu）：逐单元独立递归 h_t = tanh(u ⊙ h_{t-1} + W_in x_t)，无跨单元 W。
+
+    与 ssm@1 同为「无 W」族：ssm@1 是对角线性递推，IndRNN 在递推外加了 tanh，
+    u 是 H 维可学习向量。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.8):
+        super().__init__()
+        self.H = H
+        self.W_in = nn.Linear(n_in, H)
+        self.u = nn.Parameter(torch.full((H,), float(lam)))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            h = torch.tanh(self.u * h + self.W_in(x[:, t]))
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -1824,6 +1852,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("indrnn"):
+        return IndRNN(n_in, H, **kw), "rnn"
     if name.startswith("skewrnn"):
         return SkewRNN(n_in, H, **kw), "rnn"
     if name.startswith("hebb"):

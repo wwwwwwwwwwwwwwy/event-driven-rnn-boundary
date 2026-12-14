@@ -3758,6 +3758,35 @@ def main():
                   "**先例**：Unitary Evolution RNN（Arjovsky et al. 2016）、Full-Capacity Unitary RNN（Wisdom 2016）、",
                   "Orthogonal RNN with Scaled Cayley Transform（Helfrich et al. 2018，用斜对称矩阵参数化）。",
                   "**新颖性：零。**", ""]
+        _id = load("results/indrnn_test.json")
+        if _id and _id.get("rows"):
+            _g = {}
+            for _r in _id["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4bu. IndRNN（逐单元独立递归）：精度同 ssm@1，略快一点", "",
+                  "按指令试「逐单元独立递归」：`h_t = tanh(u ⊙ h_{t-1} + W_in x_t)`，",
+                  "无跨单元 `W`，u 是 H 维可学习向量（与 ssm@1 同为无 W 族，多一个 tanh）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | ssm@1 | **indrnn** |", "|---|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["ssm@1"]["acc"], _g[_t]["ssm@1"]["ms"],
+                                _g[_t]["indrnn"]["acc"], _g[_t]["indrnn"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **精度同 ssm@1**：mqar4 %.4f vs %.4f；mqar8 %.4f vs %.4f。"
+                  % (_4["indrnn"]["acc"], _4["ssm@1"]["acc"], _8["indrnn"]["acc"], _8["ssm@1"]["acc"]),
+                  "2. **略快一点**：%.1f / %.1f ms vs ssm@1 %.1f / %.1f ms。"
+                  % (_4["indrnn"]["ms"], _8["indrnn"]["ms"], _4["ssm@1"]["ms"], _8["ssm@1"]["ms"]),
+                  "3. **同样远快于 dense / eventc**：参数 %d（ssm@1 同）。"
+                  % _4["indrnn"]["params"], "",
+                  "**先例**：Independently Recurrent Neural Network（IndRNN，Li et al., CVPR 2018）。",
+                  "**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

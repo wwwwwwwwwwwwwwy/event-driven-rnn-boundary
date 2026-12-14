@@ -2889,6 +2889,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 Orthogonal RNN with Scaled Cayley Transform（Helfrich et al. 2018，用斜对称矩阵参数化）。
 **新颖性：零。**
 
+### 4bu. IndRNN（逐单元独立递归）：精度同 ssm@1，略快一点
+
+按指令试「逐单元独立递归」：`h_t = tanh(u ⊙ h_{t-1} + W_in x_t)`，
+无跨单元 `W`，u 是 H 维可学习向量（与 ssm@1 同为无 W 族，多一个 tanh）。
+mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | ssm@1 | **indrnn** |
+|---|---|---|---|---|
+| mqar4 | 0.2957（51.3 ms） | 0.3411（42.0 ms） | 0.3398（24.4 ms） | **0.3391（22.0 ms）** |
+| mqar8 | 0.0785（78.4 ms） | 0.2605（64.2 ms） | 0.2639（39.1 ms） | **0.2618（36.0 ms）** |
+
+**三条读数**：
+
+1. **精度同 ssm@1**：mqar4 0.3391 vs 0.3398；mqar8 0.2618 vs 0.2639。
+2. **略快一点**：22.0 / 36.0 ms vs ssm@1 24.4 / 39.1 ms。
+3. **同样远快于 dense / eventc**：参数 101376（ssm@1 同）。
+
+**先例**：Independently Recurrent Neural Network（IndRNN，Li et al., CVPR 2018）。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
