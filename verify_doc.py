@@ -870,7 +870,7 @@ def main():
                "results/indrnn_test.json", "results/reservoir_test.json",
                "results/rotssm_test.json", "results/icgate_test.json",
                "results/homeo_test.json", "results/resrnn_test.json",
-               "results/specrnn_test.json"):
+               "results/specrnn_test.json", "results/permrnn_test.json"):
         _dd = load(_p)
         if _dd:
             _walk_num(_dd)

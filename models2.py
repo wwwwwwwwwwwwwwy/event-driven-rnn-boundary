@@ -1988,6 +1988,37 @@ class SpecRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class PermRNN(nn.Module):
+    """置换混合 RNN（§4cb）：每步把 hidden 按固定随机置换重排后再进稠密循环。
+
+    h_t = tanh(lam·h_{t-1} + W_in x_t + P(h_{t-1}) Wᵀ)，P 是固定随机置换（Shuffling RNN 的最简形式）。
+    与 DenseRNN 同参数量（1148928），只多一次索引重排。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.8):
+        super().__init__()
+        self.H, self.lam = H, float(lam)
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+        g = torch.Generator().manual_seed(777)
+        self.register_buffer("perm", torch.randperm(H, generator=g))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            hp = h[:, self.perm]
+            h = torch.tanh(self.lam * h + self.W_in(x[:, t]) + hp @ self.W.t())
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -2052,6 +2083,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("permrnn"):
+        return PermRNN(n_in, H, **kw), "rnn"
     if name.startswith("specrnn"):
         return SpecRNN(n_in, H, **kw), "rnn"
     if name.startswith("resrnn"):

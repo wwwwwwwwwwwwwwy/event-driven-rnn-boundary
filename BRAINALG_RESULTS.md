@@ -3031,6 +3031,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 **先例**：Spectral Normalization（Miyato et al. 2018）、Eigenvalue Normalized RNN（AAAI 2020，
 arXiv 1911.07964）、谱半径参数化循环矩阵（arXiv 1803.09327）。**新颖性：零。**
 
+### 4cb. 置换混合 RNN（permrnn）：与 dense 持平（mqar8 同样崩），略慢
+
+按指令试置换混合：每步把 hidden 按固定随机置换 `P` 重排后再进稠密循环，
+`h_t = tanh(lam·h_{t-1} + W_in x_t + P(h_{t-1}) Wᵀ)`（Shuffling RNN 的最简形式）。
+与 DenseRNN 同参数量（1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **permrnn** |
+|---|---|---|---|
+| mqar4 | 0.2957（52.3 ms） | 0.3411（40.2 ms） | **0.2978（55.1 ms）** |
+| mqar8 | 0.0785（79.8 ms） | 0.2605（64.7 ms） | **0.0785（87.5 ms）** |
+
+**三条读数**：
+
+1. **mqar4 与 dense 持平**：0.2978 vs 0.2957（eventc 0.3411）。
+2. **mqar8 同样崩**：0.0785 vs dense 0.0785（eventc 0.2605）。
+3. **比 dense 略慢、参数同 dense**：55.1 / 87.5 ms vs dense 52.3 / 79.8 ms，参数 1148928。
+
+**先例**：Shuffling Recurrent Neural Networks（Rotman & Wolf, AAAI 2021）。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
