@@ -2969,6 +2969,28 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 **先例**：Mamba/S6 的输入依赖 Δ 门（Gu & Dao 2023）；Gated Feedback RNN（Chung et al. 2015）；
 Theory of Gating in RNNs（Krishnamurthy et al. 2022）。**新颖性：零。**
 
+### 4by. 稳态可塑性 / 自适应阈值 RNN（homeo）：接近 eventc，略慢于 dense
+
+按指令试状态依赖可塑性的一个变体：每单元维护慢均值 `θ`（β=0.2），
+`h_t = tanh(W_in x_t + (h_{t-1} − θ_{t-1}) Wᵀ)`，`θ_t = (1−β)θ_{t-1} + β h_t`，
+`out_t = h_t − θ_t`（去直流/高通）。无新增参数，与 dense 同 1148928。
+mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **homeo** |
+|---|---|---|---|
+| mqar4 | 0.2957（51.4 ms） | 0.3411（41.1 ms） | **0.3348（55.3 ms）** |
+| mqar8 | 0.0785（80.6 ms） | 0.2605（64.9 ms） | **0.2259（88.0 ms）** |
+
+**三条读数**：
+
+1. **接近 eventc、远好于 dense**：mqar4 0.3348（dense 0.2957，eventc 0.3411）；mqar8 0.2259（dense 0.0785，eventc 0.2605）。
+2. **比 dense 略慢**：55.3 / 88.0 ms vs dense 51.4 / 80.6 ms（eventc 41.1 / 64.9 ms）。
+3. **参数同 dense**（1148928）——慢均值只记忆状态，无额外参数。
+
+**先例**：Homeostatic intrinsic plasticity（Naudé et al. 2013；Man et al. 2022
+《Homeostatic Neural Networks Adapt to Concept Shift》）；自适应阈值神经元是长期概念。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

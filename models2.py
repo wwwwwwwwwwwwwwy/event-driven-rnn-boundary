@@ -1890,6 +1890,38 @@ class ICGateRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class HomeoRNN(nn.Module):
+    """稳态可塑性 / 自适应阈值 RNN（§4by）：做一个逐单元慢均值高通。
+
+    h_t = tanh(W_in x_t + (h_{t-1} − θ_{t-1}) Wᵀ)
+    θ_t = (1−β)·θ_{t-1} + β·h_t      （β = 0.2，逐单元）
+    out_t = h_t − θ_t
+    与 DenseRNN 同参数量（没有新增参数），差别只在减去慢均值。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.8, beta=0.2):
+        super().__init__()
+        self.H, self.beta = H, float(beta)
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        th = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            h = torch.tanh(self.W_in(x[:, t]) + (h - th) @ self.W.t())
+            th = (1.0 - self.beta) * th + self.beta * h
+            out.append(h - th)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -1954,6 +1986,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("homeo"):
+        return HomeoRNN(n_in, H, **kw), "rnn"
     if name.startswith("icgate"):
         return ICGateRNN(n_in, H, **kw), "rnn"
     if name.startswith("rotssm"):
