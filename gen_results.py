@@ -2367,6 +2367,47 @@ def main():
                       % (_npe.mean(_cm["sparse2dense"]), _npe.mean(_cm["fixed16"])), "",
                       "**所以课程稀疏在这个任务上没有收益，方向错了还有害。**",
                       "这条和 §4y 的形状一致：决定精度的是**后期的更新率**，不是平均值。", ""]
+        _ba = load("results/batch_axis.json")
+        _ba1 = load("results/batch_axis_run1.json")
+        if _ba and _ba1 and _ba.get("rows") and _ba1.get("rows"):
+            _mr1 = {r["batch"]: r for r in _ba1["rows"]}
+            _mr2 = {r["batch"]: r for r in _ba["rows"]}
+            L += ["### 4ab. batch 轴：两条曲线都在大 batch 上翻正，但只有 batch=256 可复现", "",
+                  "所有既有结论都在 **batch=64** 下测。这一节扫 batch ∈ {1, 8, 32, 64, 256}",
+                  "（H=2048，10 线程，每配置 2 轮 × 20 步），**两次独立运行**。", "",
+                  "| batch | dense ms（两次） | eventt 比值（两次） | eventc@16 比值（两次） |",
+                  "|---|---|---|---|"]
+            for _b in (1, 8, 32, 64, 256):
+                _x, _y = _mr1.get(_b), _mr2.get(_b)
+                if not (_x and _y):
+                    continue
+                L.append("| %d | %.1f / %.1f | %.3f / %.3f | %.3f / %.3f |"
+                         % (_b, _x["arms"]["dense"]["wall"], _y["arms"]["dense"]["wall"],
+                            _x["ratio"]["eventt@0.002"], _y["ratio"]["eventt@0.002"],
+                            _x["ratio"]["eventc@16"], _y["ratio"]["eventc@16"]))
+            L += ["",
+                  "**只有 batch≥64 的两行在小数点后两位一致**（eventc 1.97/1.91 与 2.67/2.54）；",
+                  "batch≤32 的两次差 2~4 倍——那一档的绝对值只有 26~120 ms，",
+                  "单块停顿就能把整行翻过去（§4u 的宿主问题在小 batch 上被放大）。", "",
+                  "**但 batch=256 那一行两次都翻正**：eventt **%.3f / %.3f**，eventc **%.3f / %.3f**。"
+                  % (_mr1[256]["ratio"]["eventt@0.002"], _mr2[256]["ratio"]["eventt@0.002"],
+                     _mr1[256]["ratio"]["eventc@16"], _mr2[256]["ratio"]["eventc@16"]),
+                  "这是整条轴上唯一可复现的交叉点。", "",
+                  "**为什么大 batch 才翻正**：batch 越大，`B×H @ H×H` 越接近 GEMM 的饱和区。",
+                  "从 batch=64 到 256（两档都两次一致，所以可以比）：",
+                  "dense 从 %.0f 涨到 %.0f（%.1f 倍），其中大部分是可省的算术；"
+                  % (_mr2[64]["arms"]["dense"]["wall"], _mr2[256]["arms"]["dense"]["wall"],
+                     _mr2[256]["arms"]["dense"]["wall"] / _mr2[64]["arms"]["dense"]["wall"]),
+                  "而稀疏那一侧由固定开销（算子数 × fork-join）主导，",
+                  "eventt 从 %.0f 涨到 %.0f 只有 %.1f 倍。"
+                  % (_mr2[64]["arms"]["eventt@0.002"]["wall"], _mr2[256]["arms"]["eventt@0.002"]["wall"],
+                     _mr2[256]["arms"]["eventt@0.002"]["wall"] / _mr2[64]["arms"]["eventt@0.002"]["wall"]), "",
+                  "**所以「H≤2048 上事件驱动更慢」这句话漏了一个条件**：它是 **batch=64** 下的结论。",
+                  "batch=256 上 eventt 翻正（%.3f / %.3f），eventc 到 %.3f / %.3f。"
+                  % (_mr1[256]["ratio"]["eventt@0.002"], _mr2[256]["ratio"]["eventt@0.002"],
+                     _mr1[256]["ratio"]["eventc@16"], _mr2[256]["ratio"]["eventc@16"]), "",
+                  "**这条轴此前从没测过**，因为每换一个 batch 都要重跑全部配置——",
+                  "而它恰好是唯一一个「matmul 饱和度直接由自变量决定」的轴。", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
@@ -2579,6 +2620,7 @@ def main():
           "| 「提出了一种新的事件驱动架构」 | ❌ **EGRU（ICLR 2023, arXiv 2206.06178）** 已实现过阈值发放 + 硬事件 + surrogate + 代价 ∝ 事件数；**suRNN（arXiv 2603.02226）** 做了二值门 + STE + mask-aware，83% 稀疏下 5.3× |",
           "| 「batch 并集吃掉稀疏」是我们的发现 | ❌ Polar Sparsity（NeurIPS 2025）、TEAL（ICLR 2025 §5.4.4）、COLM 2026 都已命名并各有解法 |",
           "| 「稀疏收益被同步/元数据开销吃掉」是我们的发现 | ❌ **The Sparsity Tax（IEEE MCSoC 2026，arXiv 2607.22790，2026-07-24）** 已给这个现象命名：weight sparsity 的 irregular gather 破坏 SIMD lockstep，他们把 control/metadata/memory 三部分开销合称 **sparsity tax**，结论是「sublinear gains due to metadata reads, load imbalance, and sparsity-independent phases」。本文在 §4u/§4v 测到的是**同一现象在另一个平台上的实例**：他们在神经形态硬件的 RTL-to-gates，本文在通用 x86 + PyTorch，具体机制是 OpenMP fork-join 的毫秒级唤醒（10 线程下小算子比单线程慢 188 倍），不是 SIMD lockstep |",
+          "| 「稀疏收益的交叉点随 batch 移动」是我们的发现 | ❌ **arXiv 2605.08575**（MoE 激活稀疏）已明确写出「the range of batch sizes with speedup scale with the degree of sparsity；at smaller batch sizes the speedup differences across sparsity levels are less pronounced」；**arXiv 2609.33889** 直接用「crossover」做标题。本文 §4ab 的增量只是在 RNN + PyTorch 上重测了同一条轴，并给出 eventt / eventc 各自的具体交叉点 |",
           "| 「块级周期更新 hidden」是我们的方法 | ❌ **Clockwork RNN（Koutnik et al., ICML 2014，arXiv 1402.3511）** 就是把 hidden 切成模块、每块按固定周期更新。§4x 的 eventc 是它的最简形式（统一周期 K 的轮转）。**同更新率的元素级随机保持**则是 Zoneout（ICLR 2017）。§4z 的增量只在于**把两者放在同一更新率下直接对照**（块级 +0.015~0.029 acc，且快 1.5~1.75 倍），机制本身两边都早于本文 |",
           "| 「denormal 让 CPU 变慢」是我们的发现 | ❌ **PyTorch issue #19651（2019）** 已记录「训练过的权重比随机权重慢 50×」，官方诊断就是 denormal，修法就是 `torch.set_flush_denormal(True)`；onnxruntime #5472（2020）同样。本文的增量只是**位置不同**：那些在**权重本身**，本文在 **Adam 的 `exp_avg`**（§4j） |",
           "| 墙钟普遍收益 | ⚠️ **有边界条件**：排序版在 H=512（0.534× / 0.618×）、H=1024（0.816× / 0.719×）、H=2048（0.924×）都更慢，**H=4096 才翻正（1.075× / 1.050×，§4c）**；换成 O(BH) 阈值并修掉 denormal 之后，H=2048 也翻正（1.076×），H=4096 到 **1.248×**（§4l）。所以「普遍更快」不成立，「H≥2048 更快」成立，但 H=1024 无论怎么调都不过 1 |",
@@ -2598,7 +2640,8 @@ def main():
           "3. 样本效率曲线几乎是平的（§5e：并集 3.45× 只换 0.018 acc）；",
           "4. 连「稀疏的收益会被固定开销吃掉」这个观察也已被命名"
           "（sparsity tax，IEEE MCSoC 2026，arXiv 2607.22790）；",
-          "5. 连「块级周期更新 hidden」都是 2014 年的 Clockwork RNN，"
+          "5. 「稀疏收益随 batch 移动」也已被 MoE 那条线写清楚（2605.08575），§4ab 只是换到 RNN 重测；",
+          "6. 连「块级周期更新 hidden」都是 2014 年的 Clockwork RNN，"
           "「同更新率的随机保持」是 2017 年的 Zoneout——§4z 只是把两者第一次放在同一更新率下比，",
           "   本文只是把它在 x86 + PyTorch 上量化成一条线程数曲线（§4v）。", "",
           "**所以「发明新架构」这个目标对本机制不成立**（新颖性不可能靠更多实验补回）。",
