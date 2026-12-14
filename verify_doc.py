@@ -941,7 +941,7 @@ def main():
     except Exception:
         _want6 = 1165328
     check_doc("§DOC §6 H=1024 dense（期望值由源码现算）",
-              r"\| 1024 \| ([0-9]+) \| [0-9]+ \| [0-9]+ \|", _want6, 0.5)
+              r"\| 1024 \| ([0-9]{6,}) \| [0-9]{6,} \| [0-9]{6,} \|", _want6, 0.5)
     # §9c 拆解
     _ps = load("results/profile_step_clean.json")
     if _ps:

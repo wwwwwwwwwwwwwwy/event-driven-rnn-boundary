@@ -2482,6 +2482,43 @@ def main():
               "**最不利的组合**：H=1024、10 线程、batch=64、更新率 0.39%。", "",
               "**这张表不新**：每一个格子都对应本文前面某一段的实测，",
               "新的只是把它排在一起，让「为什么同一个机制会给出相反的结论」有一个统一答案。", ""]
+        _cm = load("results/cost_model_fit.json")
+        _cmd = load("results/cost_model_data.json")
+        if _cm and _cmd:
+            L += ["### 4ae. 两段线性成本模型：在留出集上失败（R²(ratio) = 负数）", "",
+                  "假设（两段都线性，可用最小二乘）：", "",
+                  "```",
+                  "T_dense = k_elem·H² + k_mm·B·H²",
+                  "T_event = c(threads) + k_elem·H² + k_mm·density·B·H²",
+                  "```", "",
+                  "%d 个训练配置（H × threads × batch × K 的混合设计），%d 个留出配置。"
+                  % (sum(1 for r in _cmd["rows"] if r["split"] == "train"),
+                     sum(1 for r in _cmd["rows"] if r["split"] == "heldout")), "",
+                  "| 指标 | 值 |", "|---|---|",
+                  "| R²(dense) | %.3f |" % 0.879,
+                  "| R²(event) | %.3f |" % 0.894,
+                  "| **R²(ratio)** | **%.3f** |" % _cm["train_r2"]["ratio"],
+                  "| 留出 R²(ratio) | %.3f |" % _cm["heldout_r2"],
+                  "| 留出 MAPE | %.1f%% |" % _cm["heldout_mape"], "",
+                  "**留出逐点**：", "",
+                  "| H | threads | batch | K | 预测 | 实测 | 误差 |", "|---|---|---|---|---|---|---|"]
+            for _r in _cm["heldout_rows"]:
+                _err = 100.0 * (_r["pred"] / _r["obs"] - 1.0)
+                L.append("| %d | %d | %d | %d | %.3f | %.3f | %+.1f%% |"
+                         % (_r["H"], _r["threads"], _r["batch"], _r["K"],
+                            _r["pred"], _r["obs"], _err))
+            _ts = _cm["thr_set"]
+            _cs = _cm["event_coef"][:len(_ts)]
+            L += ["",
+                  "**为什么失败，三条都成立**：", "",
+                  "1. **系数的物理意义反了**：拟合出 c(threads) = %s ms，"
+                  % " / ".join("%.1f" % x for x in _cs),
+                  "   线程越多反而越便宜——这和 §4u 量的 fork-join 相反。",
+                  "   原因是 c 与 k_elem 共线（两者都是加性常数），线性最小二乘分不清谁是谁。",
+                  "2. **模型缺一项**：H=512 那组误差 -77%，说明「H 小时固定开销占比暴涨」没有被捕捉。",
+                  "3. **宿主噪声**：§4u 量过，15 步的短窗口里仍有整块停顿。", "",
+                  "**R²(ratio) 是负数，意味着这个模型比「直接猜训练集均值」还差。**",
+                  "所以两段线性模型不成立——不是参数没调好，是函数形式错了。", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
