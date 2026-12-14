@@ -2115,6 +2115,35 @@ class LinRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class QuadSSM(nn.Module):
+    """对角二次（非线性）SSM（§4cf）：h_t = A·h_{t-1} + q·h_{t-1}² + W_in x_t（逐元素）。
+
+    与 §4bf 的 ssm@1 同为无 W 对角递推，只多一个可学习二次项系数 q（初值 0.01）。
+    """
+
+    fam = "ssm"
+
+    def __init__(self, n_in, H, decay=0.9):
+        super().__init__()
+        self.H = H
+        self.logA = nn.Parameter(torch.full((H,), math.log(float(decay))))
+        self.q = nn.Parameter(torch.full((H,), 0.01))
+        self.W_in = nn.Linear(n_in, H)
+
+    def forward(self, x):
+        Bn, T, _ = x.shape
+        A = torch.exp(self.logA)
+        h = torch.zeros(Bn, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            h = A * h + self.q * h * h + self.W_in(x[:, t])
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -2179,6 +2208,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("quadssm"):
+        return QuadSSM(n_in, H, **kw), "ssm"
     if name.startswith("linrnn"):
         return LinRNN(n_in, H, **kw), "rnn"
     if name.startswith("houser"):

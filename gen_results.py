@@ -4096,6 +4096,35 @@ def main():
                   "**先例**：线性 RNN / 线性注意力把联想回忆写成外积累加（Linear Transformer / DeltaNet /",
                   "《Learning in the Recurrent State: Gradient Descent with Linear Recurrent Networks》等）。",
                   "**新颖性：零。**", ""]
+        _qd = load("results/quadssm_test.json")
+        if _qd and _qd.get("rows"):
+            _g = {}
+            for _r in _qd["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4cf. 对角二次（非线性）SSM（quadssm）：精度同 ssm@1，略慢", "",
+                  "按指令试对角非线性递推：`h_t = A·h_{t-1} + q·h_{t-1}² + W_in x_t`（逐元素，",
+                  "q 可学习、初值 0.01）；与 ssm@1 同为无 W 对角族，只多一个二次项。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | ssm@1 | **quadssm** |", "|---|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["ssm@1"]["acc"], _g[_t]["ssm@1"]["ms"],
+                                _g[_t]["quadssm"]["acc"], _g[_t]["quadssm"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **精度同 ssm@1**：mqar4 %.4f vs %.4f；mqar8 %.4f vs %.4f。"
+                  % (_4["quadssm"]["acc"], _4["ssm@1"]["acc"], _8["quadssm"]["acc"], _8["ssm@1"]["acc"]),
+                  "2. **略慢**：%.1f / %.1f ms vs ssm@1 %.1f / %.1f ms（每步多一次平方与乘加）。"
+                  % (_4["quadssm"]["ms"], _8["quadssm"]["ms"], _4["ssm@1"]["ms"], _8["ssm@1"]["ms"]),
+                  "3. **参数 %d**（ssm@1 %d）。"
+                  % (_4["quadssm"]["params"], _4["ssm@1"]["params"]), "",
+                  "**先例**：RiccatiSSM（arXiv 2609.35441）——对角非线性 SSM，二次状态项；",
+                  "非线性/多项式 SSM 文献。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
