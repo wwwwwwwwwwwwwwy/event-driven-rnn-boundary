@@ -3286,6 +3286,40 @@ def main():
                   "3. **2×2 析因在 dense 崩掉的基线上量出的交互项被高估了**：",
                   "   真正「两边都活着」的交互只有 −0.04 到 −0.06。", "",
                   "**这条的数据是新的，但结论仍不新**：替代关系的方向不变（负），只是给出它在活基线上的真实大小。", ""]
+        _ld = load("results/logdomain_test.json")
+        if _ld and _ld.get("rows"):
+            _g = {}
+            for _r in _ld["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4bf. 换机制：对数域 hidden 状态救不了稠密 RNN；非稀疏 SSM 与 eventc 打平且最快", "",
+                  "按指令离开 Clockwork/Zoneout/Skip/Delta/suRNN 族，试两个新机制：", "",
+                  "1. **`logrnn`**：hidden 以对数域存储（`h_t = lam·h_{t-1} + softplus(W_in x_t)`，用 `logaddexp` 递推），"
+                  "状态恒正；",
+                  "2. **`ssm@1`**：非稀疏对角 SSM（每步全量更新，`h_t = A·h_{t-1} + B·x_t`，无 `W`）。", "",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | 臂 | ms/step | acc | params |", "|---|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                for _a in ("dense", "eventc@16", "ssm@1", "logrnn"):
+                    if _a in _g.get(_t, {}):
+                        _r = _g[_t][_a]
+                        L.append("| %s | `%s` | %.2f | **%.4f** | %d |"
+                                 % (_t, _a, _r["ms"], _r["acc"], _r["params"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **对数域不救稠密**：mqar8 上 `logrnn` %.4f，和 dense（%.4f）一样崩；"
+                  % (_8["logrnn"]["acc"], _8["dense"]["acc"]),
+                  "   mqar4 上 %.4f 还低于 dense 的 %.4f。**状态恒正（只能加、不能减）表达力不够**。"
+                  % (_4["logrnn"]["acc"], _4["dense"]["acc"]),
+                  "2. **非稀疏 SSM 与 eventc 打平**：mqar4 %.4f vs %.4f，mqar8 %.4f vs %.4f；"
+                  % (_4["ssm@1"]["acc"], _4["eventc@16"]["acc"], _8["ssm@1"]["acc"], _8["eventc@16"]["acc"]),
+                  "   **而且最快**（%.2f / %.2f ms，参数只有 %d）。"
+                  % (_4["ssm@1"]["ms"], _8["ssm@1"]["ms"], _4["ssm@1"]["params"]),
+                  "3. **在 SSM 上「块轮转稀疏」没有增益**——稠密 SSM 本身就够（对照 §4ar 的 ssm@16："
+                  "0.3423 / 0.2527，与这里 ssm@1 的 0.3398 / 0.2639 同量级）。", "",
+                  "**新颖性**：`logrnn` 的对数域实现在检索中没有找到直接先例，但结果本身是**否决**的"
+                  "（正状态限制表达力），不构成新方法；`ssm@1` 的强势是 S4D / LRU 对角 SSM 的已知性质。", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

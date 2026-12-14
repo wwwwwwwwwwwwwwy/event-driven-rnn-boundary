@@ -1365,7 +1365,39 @@ ARCHS = {
 }
 
 
+class LogDomainRNN(nn.Module):
+    """对数域 hidden 状态（§4bf）：h_t = lam*h_{t-1} + softplus(W_in x_t)，以 z = log h 存储。
+
+    与 Clockwork/Zoneout/Skip/Delta/suRNN 那族（都是「改哪些神经元被改写」）不同：
+    这里不改更新集合，改的是**状态本身的数值表示**——加法用 logaddexp，乘法变加法。
+    状态恒正，所以表达力受限；这是一次「换数值域能不能救稠密 RNN」的检验。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.9):
+        super().__init__()
+        self.H = H
+        self.W_in = nn.Linear(n_in, H)
+        self.register_buffer("loga", torch.tensor(math.log(float(lam))))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        z = torch.full((B, self.H), -30.0, device=x.device)   # log h0, h0 ≈ 0
+        out = []
+        for t in range(T):
+            u = F.softplus(self.W_in(x[:, t])) + 1e-8
+            z = torch.logaddexp(z + self.loga, torch.log(u))
+            out.append(torch.exp(z))
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 def build(name, n_in, H, **kw):
+    if name.startswith("logrnn"):
+        return LogDomainRNN(n_in, H, **kw), "rnn"
     if name.startswith("zone"):
         p = float(name.split("@")[1]) if "@" in name else 0.9375
         return ZoneoutRNN(n_in, H, p=p, **kw), "event"
