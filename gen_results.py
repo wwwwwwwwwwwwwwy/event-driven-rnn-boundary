@@ -3851,6 +3851,38 @@ def main():
                   "3. **参数同 ssm@1**（101376）。", "",
                   "**先例**：S4D（Gu et al. 2022，complex decay + rotation）、LRU（Orvieto et al. 2023）、",
                   "DSS 与复对角 SSM 的系列工作。**新颖性：零。**", ""]
+        _ig = load("results/icgate_test.json")
+        if _ig and _ig.get("rows"):
+            _g = {}
+            for _r in _ig["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4bx. 输入条件逐单元递归门 RNN（icgate）：精度接近 eventc，但更慢", "",
+                  "按指令试「输入条件转移/门控」：`h_t = tanh(W_in x_t + g_t ⊙ (h_{t-1} Wᵀ))`，",
+                  "`g_t = sigmoid(W_g x_t) ∈ (0,1)^H`——门由当前输入决定、逐单元调制循环通路（多一个 W_g）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | **icgate** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["icgate"]["acc"], _g[_t]["icgate"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **精度接近 eventc、远好于 dense**：mqar4 %.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["icgate"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["icgate"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **更慢**：%.1f / %.1f ms vs dense %.1f / %.1f ms、eventc %.1f / %.1f ms——"
+                  "多一个 W_g 线性与逐元素门。"
+                  % (_4["icgate"]["ms"], _8["icgate"]["ms"],
+                     _4["dense"]["ms"], _8["dense"]["ms"],
+                     _4["eventc@16"]["ms"], _8["eventc@16"]["ms"]),
+                  "3. **参数更多**：%d vs %d。" % (_4["icgate"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Mamba/S6 的输入依赖 Δ 门（Gu & Dao 2023）；Gated Feedback RNN（Chung et al. 2015）；",
+                  "Theory of Gating in RNNs（Krishnamurthy et al. 2022）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

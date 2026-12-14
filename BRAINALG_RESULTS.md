@@ -2949,6 +2949,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 **先例**：S4D（Gu et al. 2022，complex decay + rotation）、LRU（Orvieto et al. 2023）、
 DSS 与复对角 SSM 的系列工作。**新颖性：零。**
 
+### 4bx. 输入条件逐单元递归门 RNN（icgate）：精度接近 eventc，但更慢
+
+按指令试「输入条件转移/门控」：`h_t = tanh(W_in x_t + g_t ⊙ (h_{t-1} Wᵀ))`，
+`g_t = sigmoid(W_g x_t) ∈ (0,1)^H`——门由当前输入决定、逐单元调制循环通路（多一个 W_g）。
+mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **icgate** |
+|---|---|---|---|
+| mqar4 | 0.2957（50.6 ms） | 0.3411（42.6 ms） | **0.3372（59.0 ms）** |
+| mqar8 | 0.0785（79.4 ms） | 0.2605（64.8 ms） | **0.2352（93.5 ms）** |
+
+**三条读数**：
+
+1. **精度接近 eventc、远好于 dense**：mqar4 0.3372（dense 0.2957，eventc 0.3411）；mqar8 0.2352（dense 0.0785，eventc 0.2605）。
+2. **更慢**：59.0 / 93.5 ms vs dense 50.6 / 79.4 ms、eventc 42.6 / 64.8 ms——多一个 W_g 线性与逐元素门。
+3. **参数更多**：1249280 vs 1148928。
+
+**先例**：Mamba/S6 的输入依赖 Δ 门（Gu & Dao 2023）；Gated Feedback RNN（Chung et al. 2015）；
+Theory of Gating in RNNs（Krishnamurthy et al. 2022）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

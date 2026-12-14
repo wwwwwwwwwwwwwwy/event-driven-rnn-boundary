@@ -1859,6 +1859,37 @@ class RotSSM(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class ICGateRNN(nn.Module):
+    """输入条件逐单元递归门 RNN（§4bx）。
+
+    h_t = tanh(W_in x_t + g_t ⊙ (h_{t-1} Wᵀ))，g_t = sigmoid(W_g x_t) ∈ (0,1)^H。
+    门由当前输入决定、逐单元调制循环通路（对比 §4bk selssm：那里的门调制对角衰减）。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.8):
+        super().__init__()
+        self.H = H
+        self.W_in = nn.Linear(n_in, H)
+        self.W_g = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            g = torch.sigmoid(self.W_g(xt))
+            h = torch.tanh(self.W_in(xt) + g * (h @ self.W.t()))
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -1923,6 +1954,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("icgate"):
+        return ICGateRNN(n_in, H, **kw), "rnn"
     if name.startswith("rotssm"):
         return RotSSM(n_in, H, **kw), "ssm"
     if name.startswith("reservoir"):
