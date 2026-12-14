@@ -12,8 +12,9 @@ OK = torch.set_flush_denormal(True)
 print("set_flush_denormal ->", OK, flush=True)
 
 H = int(os.environ.get("H", "2048"))
-BATCH, STEPS, N_BLOCKS = 64, 100, 3
-FS = [0.0002, 0.0005, 0.001, 0.002, 0.005, 0.01]
+BATCH, STEPS, N_BLOCKS = 64, int(os.environ.get("STEPS", "100")), 3
+FS = [float(x) for x in os.environ.get("FS", "0.0002,0.0005,0.001,0.002,0.005,0.01").split(",")]
+SUFFIX = os.environ.get("SUFFIX", "")
 TASK = os.environ.get("TASK", "mqar4")
 task = tasks2.get(TASK)
 lossf = nn.CrossEntropyLoss()
@@ -85,7 +86,7 @@ for f in FS:
              100 * drift, "OK" if valid else "INVALID"), flush=True)
 
 valid_rows = [r for r in rows if r["valid"]]
-io.open("results/f_sweep_%s_h%d.json" % (TASK, H), "w", encoding="utf-8").write(json.dumps(
+io.open("results/f_sweep_%s_h%d%s.json" % (TASK, H, SUFFIX), "w", encoding="utf-8").write(json.dumps(
     {"H": H, "task": TASK, "batch": BATCH, "steps": STEPS, "blocks": N_BLOCKS, "ftz": bool(OK),
      "protocol": "dense sandwich around each f; drift>10% marked invalid",
      "valid_rows": len(valid_rows), "rows": rows},
