@@ -2773,6 +2773,38 @@ class SRUNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class MIRNN(nn.Module):
+    """乘性积分 RNN（§4dh，Multiplicative Integration，Wu et al. 2016）。
+
+    h_t = tanh((W_in x_t) ⊙ (h_{t-1} Wᵀ) + b)：输入项与循环项做 Hadamard 积而不是相加。
+    与 DenseRNN 同参数量 + H 个 bias。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None):
+        super().__init__()
+        self.H = H
+        self.W_in = nn.Linear(n_in, H, bias=False)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+        self.bias = nn.Parameter(torch.zeros(H))
+        self.br = nn.Parameter(torch.ones(H))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            a = self.W_in(x[:, t])
+            u = h @ self.W.t()
+            h = torch.tanh(a * (u + self.br) + self.bias)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -2837,6 +2869,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("mirnn"):
+        return MIRNN(n_in, H, **kw), "rnn"
     if name.startswith("sru"):
         return SRUNet(n_in, H, **kw), "rnn"
     if name.startswith("dense2"):

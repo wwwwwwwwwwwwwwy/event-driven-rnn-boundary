@@ -3662,6 +3662,26 @@ Minimal Gated Unit（Zhou et al. 2016）。**新颖性：零。**
 **先例**：DeltaNet（Yang et al. 2024，Parallelizing Linear Transformers with the Delta Rule over
 Sequence Length）；Gated Delta Networks（2412.06464）。**新颖性：零。**
 
+### 4dh. 乘性积分 RNN（mirnn，输入项 ⊙ 循环项）：两个任务都崩到随机水平（0.0628 / 0.0667）
+
+按指令试 Multiplicative Integration：`h_t = tanh((W_in x_t) ⊙ (h_{t-1} Wᵀ + br) + b)`
+（输入项与循环项做 Hadamard 积而不是相加；br 初值 1 用来打破 h₀=0 的零不动点；参数 1149952）。
+mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
+
+| 任务 | dense | eventc@16 | **mirnn** |
+|---|---|---|---|
+| mqar4 | 0.2957（75.9 ms） | 0.3411（61.3 ms） | **0.0628（82.4 ms）** |
+| mqar8 | 0.0785（126.1 ms） | 0.2605（107.1 ms） | **0.0667（136.9 ms）** |
+
+**三条读数**：
+
+1. **两个任务都在随机水平**：mqar4 0.0628（dense 0.2957，eventc 0.3411）；mqar8 0.0667（dense 0.0785，eventc 0.2605）。乘性积分把输入与状态的尺度耦合，学不出长程键值记忆。
+2. **更慢**：82.4 / 136.9 ms vs dense 75.9 / 126.1 ms——本轮宿主整体偏慢（dense 也 75.9 vs 正常 33~38），只看同轮相对。
+3. **参数 1149952**（dense 1148928 + 2H）。
+
+**先例**：On Multiplicative Integration with Recurrent Neural Networks（Wu et al., NeurIPS 2016）。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

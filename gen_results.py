@@ -4940,6 +4940,37 @@ def main():
                   % (_4["delta"]["params"], _4["dense"]["params"]), "",
                   "**先例**：DeltaNet（Yang et al. 2024，Parallelizing Linear Transformers with the Delta Rule over",
                   "Sequence Length）；Gated Delta Networks（2412.06464）。**新颖性：零。**", ""]
+        _mi = load("results/mirnn_test.json")
+        if _mi and _mi.get("rows"):
+            _g = {}
+            for _r in _mi["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4dh. 乘性积分 RNN（mirnn，输入项 ⊙ 循环项）：两个任务都崩到随机水平（0.0628 / 0.0667）", "",
+                  "按指令试 Multiplicative Integration：`h_t = tanh((W_in x_t) ⊙ (h_{t-1} Wᵀ + br) + b)`",
+                  "（输入项与循环项做 Hadamard 积而不是相加；br 初值 1 用来打破 h₀=0 的零不动点；参数 1149952）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：", "",
+                  "| 任务 | dense | eventc@16 | **mirnn** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["mirnn"]["acc"], _g[_t]["mirnn"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **两个任务都在随机水平**：mqar4 %.4f（dense %.4f，eventc %.4f）；mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  "乘性积分把输入与状态的尺度耦合，学不出长程键值记忆。"
+                  % (_4["mirnn"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["mirnn"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **更慢**：%.1f / %.1f ms vs dense %.1f / %.1f ms——本轮宿主整体偏慢（dense 也 75.9 vs 正常 33~38），"
+                  "只看同轮相对。"
+                  % (_4["mirnn"]["ms"], _8["mirnn"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d + 2H）。"
+                  % (_4["mirnn"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：On Multiplicative Integration with Recurrent Neural Networks（Wu et al., NeurIPS 2016）。",
+                  "**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
