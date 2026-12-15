@@ -4178,6 +4178,26 @@ Multi-Timescale LSTM（Liu et al. 2015）。**新颖性：零。**
 **先例**：Second-order RNN（高阶权重；Pineda 1987；Wikipedia Second order RNNs）；
 Higher Order Recurrent Neural Networks（1605.00064）。**新颖性：零。**
 
+### 4eg. LIF 脉冲 RNN（lifrnn，surrogate gradient）：两个任务都在随机水平（0.0622 / 0.0646）
+
+按指令试 LIF 脉冲网络：膜电位 `v_t = β v_{t-1} + W_in x_t + s_{t-1} Wᵀ`（β=0.8），
+`s_t = Θ(v_t − θ)`（前向硬阶跃，反向 surrogate sigmoid 斜率 20；θ 可学习初值 0.1），输出 `s_t`；
+参数 1148929（dense 1148928 + θ）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：
+
+| 任务 | dense | eventc@16 | **lifrnn** |
+|---|---|---|---|
+| mqar4 | 0.2957（101.3 ms） | 0.3411（83.8 ms） | **0.0622（114.6 ms）** |
+| mqar8 | 0.0785（158.5 ms） | 0.2605（135.9 ms） | **0.0646（179.1 ms）** |
+
+**三条读数**：
+
+1. **两个任务都在随机水平**：mqar4 0.0622（dense 0.2957，eventc 0.3411）；mqar8 0.0646（dense 0.0785，eventc 0.2605）——0/1 脉冲 + 硬阶跃的读出学不到键值绑定。
+2. **更慢**：114.6 / 179.1 ms vs dense 101.3 / 158.5 ms——本轮宿主偏慢，只看同轮相对。
+3. **参数 1148929**（dense 1148928 + θ）。
+
+**先例**：Surrogate Gradient Learning in Spiking Neural Networks（Neftci et al. 2019，1901.09948）；
+LIF 脉冲 RNN / LSNN（Bellec et al. 2018）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

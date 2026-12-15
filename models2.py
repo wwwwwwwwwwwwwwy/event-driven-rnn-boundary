@@ -3611,6 +3611,39 @@ class Quad2RNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class LIFRNN(nn.Module):
+    """LIF 脉冲 RNN（§4eg）：膜电位 v，脉冲 s = Θ(v − θ)（前向硬阶跃，反向 surrogate sigmoid 斜率 20）。
+
+    v_t = β·v_{t-1} + W_in x_t + s_{t-1} Wᵀ；s_t = STE 阶跃；输出 h_t = s_t（0/1）。
+    β=0.8，θ 可学习（初值 0.1）。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None):
+        super().__init__()
+        self.H, self.beta = H, 0.8
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+        self.theta = nn.Parameter(torch.tensor(0.1))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        v = torch.zeros(B, self.H, device=x.device)
+        s = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            v = self.beta * v + self.W_in(x[:, t]) + s @ self.W.t()
+            sg = torch.sigmoid(20.0 * (v - self.theta))
+            s_hard = (v > self.theta).float()
+            s = s_hard + (sg - sg.detach())
+            out.append(s)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -3675,6 +3708,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("lifrnn"):
+        return LIFRNN(n_in, H, **kw), "rnn"
     if name.startswith("quad2"):
         return Quad2RNN(n_in, H, **kw), "rnn"
     if name.startswith("msgrp"):

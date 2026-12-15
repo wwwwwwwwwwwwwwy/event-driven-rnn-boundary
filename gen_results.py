@@ -5719,6 +5719,36 @@ def main():
                   % (_4["quad2"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Second-order RNN（高阶权重；Pineda 1987；Wikipedia Second order RNNs）；",
                   "Higher Order Recurrent Neural Networks（1605.00064）。**新颖性：零。**", ""]
+        _lf = load("results/lifrnn_test.json")
+        if _lf and _lf.get("rows"):
+            _g = {}
+            for _r in _lf["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4eg. LIF 脉冲 RNN（lifrnn，surrogate gradient）：两个任务都在随机水平（0.0622 / 0.0646）", "",
+                  "按指令试 LIF 脉冲网络：膜电位 `v_t = β v_{t-1} + W_in x_t + s_{t-1} Wᵀ`（β=0.8），",
+                  "`s_t = Θ(v_t − θ)`（前向硬阶跃，反向 surrogate sigmoid 斜率 20；θ 可学习初值 0.1），输出 `s_t`；",
+                  "参数 1148929（dense 1148928 + θ）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：", "",
+                  "| 任务 | dense | eventc@16 | **lifrnn** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["lifrnn"]["acc"], _g[_t]["lifrnn"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **两个任务都在随机水平**：mqar4 %.4f（dense %.4f，eventc %.4f）；mqar8 %.4f（dense %.4f，eventc %.4f）——"
+                  "0/1 脉冲 + 硬阶跃的读出学不到键值绑定。"
+                  % (_4["lifrnn"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["lifrnn"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **更慢**：%.1f / %.1f ms vs dense %.1f / %.1f ms——本轮宿主偏慢，只看同轮相对。"
+                  % (_4["lifrnn"]["ms"], _8["lifrnn"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d + θ）。"
+                  % (_4["lifrnn"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Surrogate Gradient Learning in Spiking Neural Networks（Neftci et al. 2019，1901.09948）；",
+                  "LIF 脉冲 RNN / LSNN（Bellec et al. 2018）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
