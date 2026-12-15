@@ -5001,6 +5001,36 @@ def main():
                   % (_4["lstm"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Long Short-Term Memory（Hochreiter & Schmidhuber 1997）；Gers & Schmidhuber 2001。",
                   "**新颖性：零。**", ""]
+        _mg = load("results/mgu_test.json")
+        if _mg and _mg.get("rows"):
+            _g = {}
+            for _r in _mg["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4dj. 最小门控单元（mgu，Zhou et al. 2016，单门）：mqar4 与 eventc 打平（0.3411），mqar8 0.2492", "",
+                  "按指令试 MGU（GRU 去掉 reset 门的单门版本）：`f_t = sigmoid(W_f x_t + U_f h_{t-1})`，",
+                  "`h_t = (1−f_t)⊙h_{t-1} + f_t⊙tanh(W_h x_t + U_h(f_t⊙h_{t-1}) + b_h)`；参数 2297856（dense 1148928）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：", "",
+                  "| 任务 | dense | eventc@16 | **mgu** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["mgu"]["acc"], _g[_t]["mgu"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **mqar4 与 eventc 打平、mqar8 略低**：mqar4 %.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["mgu"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["mgu"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **更慢**：%.1f / %.1f ms vs dense %.1f / %.1f ms——本轮宿主偏慢（dense 74 ms vs 正常 33~38），只看同轮相对。"
+                  % (_4["mgu"]["ms"], _8["mgu"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d）。"
+                  % (_4["mgu"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Minimal Gated Unit for Recurrent Neural Networks（Zhou et al. 2016）；",
+                  "Simplified Minimal Gated Unit Variations（Heck & Salem 2017）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

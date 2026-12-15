@@ -2805,6 +2805,38 @@ class MIRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class MGUNet(nn.Module):
+    """最小门控单元（§4dj，MGU，Zhou et al. 2016）：只有一个门 f，遗忘 = 1−f。
+
+    f_t = sigmoid(W_f x_t + U_f h_{t-1})；
+    h_t = (1−f_t)⊙h_{t-1} + f_t⊙tanh(W_h x_t + U_h (f_t⊙h_{t-1}) + b_h)。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None):
+        super().__init__()
+        self.H = H
+        self.W_f = nn.Linear(n_in, H)
+        self.U_f = nn.Linear(H, H, bias=False)
+        self.W_h = nn.Linear(n_in, H)
+        self.U_h = nn.Linear(H, H, bias=False)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            f = torch.sigmoid(self.W_f(xt) + self.U_f(h))
+            h = (1.0 - f) * h + f * torch.tanh(self.W_h(xt) + self.U_h(f * h))
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -2869,6 +2901,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("mgu"):
+        return MGUNet(n_in, H, **kw), "rnn"
     if name.startswith("mirnn"):
         return MIRNN(n_in, H, **kw), "rnn"
     if name.startswith("sru"):

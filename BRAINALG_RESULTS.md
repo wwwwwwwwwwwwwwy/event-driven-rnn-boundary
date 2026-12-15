@@ -3701,6 +3701,26 @@ mqar4 与 mqar8，600 步，1 seed：
 **先例**：Long Short-Term Memory（Hochreiter & Schmidhuber 1997）；Gers & Schmidhuber 2001。
 **新颖性：零。**
 
+### 4dj. 最小门控单元（mgu，Zhou et al. 2016，单门）：mqar4 与 eventc 打平（0.3411），mqar8 0.2492
+
+按指令试 MGU（GRU 去掉 reset 门的单门版本）：`f_t = sigmoid(W_f x_t + U_f h_{t-1})`，
+`h_t = (1−f_t)⊙h_{t-1} + f_t⊙tanh(W_h x_t + U_h(f_t⊙h_{t-1}) + b_h)`；参数 2297856（dense 1148928）。
+mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：
+
+| 任务 | dense | eventc@16 | **mgu** |
+|---|---|---|---|
+| mqar4 | 0.2957（74.2 ms） | 0.3411（59.9 ms） | **0.3411（134.3 ms）** |
+| mqar8 | 0.0785（116.2 ms） | 0.2605（91.7 ms） | **0.2492（215.1 ms）** |
+
+**三条读数**：
+
+1. **mqar4 与 eventc 打平、mqar8 略低**：mqar4 0.3411（dense 0.2957，eventc 0.3411）；mqar8 0.2492（dense 0.0785，eventc 0.2605）。
+2. **更慢**：134.3 / 215.1 ms vs dense 74.2 / 116.2 ms——本轮宿主偏慢（dense 74 ms vs 正常 33~38），只看同轮相对。
+3. **参数 2297856**（dense 1148928）。
+
+**先例**：Minimal Gated Unit for Recurrent Neural Networks（Zhou et al. 2016）；
+Simplified Minimal Gated Unit Variations（Heck & Salem 2017）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
