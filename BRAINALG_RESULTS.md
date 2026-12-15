@@ -3584,6 +3584,24 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=5e-4）：
 **先例**：Multiplicative RNN（Sutskever et al. ICML 2011）；Multiplicative Integration（Wu et al. 2016）；
 mLSTM（Krause et al. 2017）。**新颖性：零。**
 
+### 4dd. 带投影的 weight tying（dense+tie，W_out = A·W_inᵀ）：约同 dense，mqar8 略高 0.1036，仍远低于 eventc
+
+按指令试 weight tying：这里 n_in=97 ≠ n_classes=16，直接绑定不可行，所以用投影 `W_out = A·W_inᵀ`
+（A: 16×97 可学习，读出偏置 b 可学习；A、b 加入优化器）。模型参数 1148928 同 dense，总参数 1160496 vs 未绑定 dense 的 1165328（省 4800 个读出参数）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
+
+| 任务 | dense | eventc@16 | **dense+tie** |
+|---|---|---|---|
+| mqar4 | 0.2957（38.5 ms） | 0.3411（28.2 ms） | **0.2966（46.1 ms）** |
+| mqar8 | 0.0785（65.1 ms） | 0.2605（45.7 ms） | **0.1036（77.6 ms）** |
+
+**三条读数**：
+
+1. **mqar4 与 dense 持平、mqar8 略高**：mqar4 0.2966 vs 0.2957（eventc 0.3411）；mqar8 0.1036 vs 0.0785（eventc 0.2605）。
+2. **稍慢**：46.1 / 77.6 ms vs dense 38.5 / 65.1 ms（每步现算 A·W_inᵀ）。
+3. **参数**：模型 1148928（dense 同）；总参数 1160496 vs 1165328。
+
+**先例**：Weight Tying（Press & Wolf, ACL 2017；Inan et al. 2017）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
