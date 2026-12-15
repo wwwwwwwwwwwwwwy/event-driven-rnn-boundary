@@ -3842,6 +3842,25 @@ Untangling tradeoffs between recurrence and self-attention（NeurIPS 2020）。*
 **先例**：LSTM: A Search Space Odyssey（Greff et al. 2017，1503.04069）的 CIFG 变体；
 coupling input/forget gate（GRU 式）文献。**新颖性：零。**
 
+### 4dq. 窥孔 LSTM（peep，Gers & Schmidhuber 2000）：mqar4 0.3297、mqar8 0.1852，均低于 eventc
+
+按指令试窥孔 LSTM：三个门都接 cell state 的对角窥孔（`i, f` 看 c_{t-1}，`o` 看 c_t）；
+参数 4602880（dense 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：
+
+| 任务 | dense | eventc@16 | **peep** |
+|---|---|---|---|
+| mqar4 | 0.2957（68.8 ms） | 0.3411（57.5 ms） | **0.3297（238.8 ms）** |
+| mqar8 | 0.0785（130.7 ms） | 0.2605（112.9 ms） | **0.1852（460.3 ms）** |
+
+**三条读数**：
+
+1. **均低于 eventc、高于 dense**：mqar4 0.3297（dense 0.2957，eventc 0.3411）；mqar8 0.1852（dense 0.0785，eventc 0.2605）。
+2. **更慢**：238.8 / 460.3 ms vs dense 68.8 / 130.7 ms——本轮宿主偏慢（dense 68.8 ms vs 正常 33~38），只看同轮相对。
+3. **参数 4602880**（dense 1148928）。
+
+**先例**：Recurrent Nets that Time and Count（Gers & Schmidhuber 2000）的 peephole connections；
+Learning Precise Timing with LSTM（Gers et al. 2002）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

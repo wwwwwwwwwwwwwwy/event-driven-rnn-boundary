@@ -5215,6 +5215,35 @@ def main():
                   % (_4["cifg"]["params"], _4["dense"]["params"]), "",
                   "**先例**：LSTM: A Search Space Odyssey（Greff et al. 2017，1503.04069）的 CIFG 变体；",
                   "coupling input/forget gate（GRU 式）文献。**新颖性：零。**", ""]
+        _pp = load("results/peep_test.json")
+        if _pp and _pp.get("rows"):
+            _g = {}
+            for _r in _pp["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4dq. 窥孔 LSTM（peep，Gers & Schmidhuber 2000）：mqar4 0.3297、mqar8 0.1852，均低于 eventc", "",
+                  "按指令试窥孔 LSTM：三个门都接 cell state 的对角窥孔（`i, f` 看 c_{t-1}，`o` 看 c_t）；",
+                  "参数 4602880（dense 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：", "",
+                  "| 任务 | dense | eventc@16 | **peep** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["peep"]["acc"], _g[_t]["peep"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **均低于 eventc、高于 dense**：mqar4 %.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["peep"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["peep"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **更慢**：%.1f / %.1f ms vs dense %.1f / %.1f ms——本轮宿主偏慢（dense 68.8 ms vs 正常 33~38），只看同轮相对。"
+                  % (_4["peep"]["ms"], _8["peep"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d）。"
+                  % (_4["peep"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Recurrent Nets that Time and Count（Gers & Schmidhuber 2000）的 peephole connections；",
+                  "Learning Precise Timing with LSTM（Gers et al. 2002）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

@@ -3053,6 +3053,46 @@ class CIFGNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class PeepholeLSTM(nn.Module):
+    """窥孔 LSTM（§4dq，Gers & Schmidhuber 2000）：三个门都接 cell state 的对角窥孔。
+
+    i = σ(W_i x + U_i h + p_i⊙c_{t-1})，f = σ(W_f x + U_f h + p_f⊙c_{t-1})，
+    g = tanh(W_g x + U_g h)，c_t = f⊙c_{t-1} + i⊙g，o = σ(W_o x + U_o h + p_o⊙c_t)，h_t = o⊙tanh(c_t)。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None):
+        super().__init__()
+        self.H = H
+        self.W_i, self.U_i = nn.Linear(n_in, H), nn.Linear(H, H)
+        self.W_f, self.U_f = nn.Linear(n_in, H), nn.Linear(H, H)
+        self.W_g, self.U_g = nn.Linear(n_in, H), nn.Linear(H, H)
+        self.W_o, self.U_o = nn.Linear(n_in, H), nn.Linear(H, H)
+        self.p_i = nn.Parameter(torch.zeros(H))
+        self.p_f = nn.Parameter(torch.zeros(H))
+        self.p_o = nn.Parameter(torch.zeros(H))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        c = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            i = torch.sigmoid(self.W_i(xt) + self.U_i(h) + self.p_i * c)
+            f = torch.sigmoid(self.W_f(xt) + self.U_f(h) + self.p_f * c)
+            g = torch.tanh(self.W_g(xt) + self.U_g(h))
+            c = f * c + i * g
+            o = torch.sigmoid(self.W_o(xt) + self.U_o(h) + self.p_o * c)
+            h = o * torch.tanh(c)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -3117,6 +3157,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("peep"):
+        return PeepholeLSTM(n_in, H, **kw), "rnn"
     if name.startswith("cifg"):
         return CIFGNet(n_in, H, **kw), "rnn"
     if name.startswith("mambalite"):
