@@ -3173,6 +3173,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 **先例**：How to Construct Deep Recurrent Neural Networks（Pascanu et al., ICLR 2014）的 deep transition；
 因子化/低秩转移的 RNN 文献。**新颖性：零。**
 
+### 4ci. 输入条件写门对角 SSM（selwssm）：精度同 ssm@1，更慢、参数翻倍
+
+按指令试「输入写门」：`h_t = A·h_{t-1} + g_t ⊙ (W_in x_t)`，`g_t = sigmoid(W_g x_t)`。
+与 ssm@1 同递推，只多一个写门；与 §4bk 的 selssm（门在衰减上）互补。
+mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | ssm@1 | **selwssm** |
+|---|---|---|---|---|
+| mqar4 | 0.2957（34.7 ms） | 0.3411（23.2 ms） | 0.3398（13.7 ms） | **0.3409（17.3 ms）** |
+| mqar8 | 0.0785（55.3 ms） | 0.2605（35.5 ms） | 0.2639（20.6 ms） | **0.2595（27.5 ms）** |
+
+**三条读数**：
+
+1. **精度同 ssm@1**：mqar4 0.3409 vs 0.3398（eventc 0.3411）；mqar8 0.2595 vs 0.2639（eventc 0.2605）。
+2. **更慢**：17.3 / 27.5 ms vs ssm@1 13.7 / 20.6 ms——多一个 W_g 线性与逐元素 sigmoid。
+3. **参数翻倍**：201728 vs 101376。
+
+**先例**：Mamba/S6 的选择性输入写门（Gu & Dao 2023）；门控 RNN 的输入门（LSTM/GRU）。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

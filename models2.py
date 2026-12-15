@@ -2209,6 +2209,37 @@ class FacRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class SelWriteSSM(nn.Module):
+    """输入条件写门对角 SSM（§4ci）：h_t = A·h_{t-1} + g_t ⊙ (W_in x_t)，g_t = sigmoid(W_g x_t)。
+
+    与 ssm@1 同递推，只多一个输入写门；与 §4bk 的 selssm（门在衰减上）互补：门在写入上。
+    """
+
+    fam = "ssm"
+
+    def __init__(self, n_in, H, decay=0.9):
+        super().__init__()
+        self.H = H
+        self.logA = nn.Parameter(torch.full((H,), math.log(float(decay))))
+        self.W_in = nn.Linear(n_in, H)
+        self.W_g = nn.Linear(n_in, H)
+
+    def forward(self, x):
+        Bn, T, _ = x.shape
+        A = torch.exp(self.logA)
+        h = torch.zeros(Bn, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            g = torch.sigmoid(self.W_g(xt))
+            h = A * h + g * self.W_in(xt)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -2273,6 +2304,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("selwssm"):
+        return SelWriteSSM(n_in, H, **kw), "ssm"
     if name.startswith("facrnn"):
         r = int(name.split("@")[1]) if "@" in name else 64
         return FacRNN(n_in, H, r=r, **kw), "rnn"

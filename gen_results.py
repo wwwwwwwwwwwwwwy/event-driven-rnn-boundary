@@ -4185,6 +4185,36 @@ def main():
                   "3. **参数 %d**（dense %d）。" % (_4["facrnn"]["params"], _4["dense"]["params"]), "",
                   "**先例**：How to Construct Deep Recurrent Neural Networks（Pascanu et al., ICLR 2014）的 deep transition；",
                   "因子化/低秩转移的 RNN 文献。**新颖性：零。**", ""]
+        _sw = load("results/selwssm_test.json")
+        if _sw and _sw.get("rows"):
+            _g = {}
+            for _r in _sw["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4ci. 输入条件写门对角 SSM（selwssm）：精度同 ssm@1，更慢、参数翻倍", "",
+                  "按指令试「输入写门」：`h_t = A·h_{t-1} + g_t ⊙ (W_in x_t)`，`g_t = sigmoid(W_g x_t)`。",
+                  "与 ssm@1 同递推，只多一个写门；与 §4bk 的 selssm（门在衰减上）互补。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | ssm@1 | **selwssm** |", "|---|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["ssm@1"]["acc"], _g[_t]["ssm@1"]["ms"],
+                                _g[_t]["selwssm"]["acc"], _g[_t]["selwssm"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **精度同 ssm@1**：mqar4 %.4f vs %.4f（eventc %.4f）；mqar8 %.4f vs %.4f（eventc %.4f）。"
+                  % (_4["selwssm"]["acc"], _4["ssm@1"]["acc"], _4["eventc@16"]["acc"],
+                     _8["selwssm"]["acc"], _8["ssm@1"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **更慢**：%.1f / %.1f ms vs ssm@1 %.1f / %.1f ms——多一个 W_g 线性与逐元素 sigmoid。"
+                  % (_4["selwssm"]["ms"], _8["selwssm"]["ms"], _4["ssm@1"]["ms"], _8["ssm@1"]["ms"]),
+                  "3. **参数翻倍**：%d vs %d。"
+                  % (_4["selwssm"]["params"], _4["ssm@1"]["params"]), "",
+                  "**先例**：Mamba/S6 的选择性输入写门（Gu & Dao 2023）；门控 RNN 的输入门（LSTM/GRU）。",
+                  "**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
