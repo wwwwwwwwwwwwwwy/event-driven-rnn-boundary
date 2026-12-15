@@ -4154,6 +4154,37 @@ def main():
                      _4["ilr"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Hypernetworks（Ha et al. 2017）、HyperRNN（NeurIPS 2024）、",
                   "输入条件 LoRA（2604.02051）；输入依赖转移矩阵（mRNN 2011）。**新颖性：零。**", ""]
+        _fc = load("results/facrnn_test.json")
+        if _fc and _fc.get("rows"):
+            _g = {}
+            for _r in _fc["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4ch. 因子化深度转移 RNN（facrnn）：最快，但 acc 低于 dense 与 eventc", "",
+                  "按指令试 deep-transition 的低秩形式：`h_t = tanh(W_in x_t + W_b tanh(W_a h_{t-1}))`，",
+                  "循环转移从 H→H 单层换成 H→64→H 两层（中间夹 tanh）。参数 232512（dense 1148928）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | **facrnn** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["facrnn"]["acc"], _g[_t]["facrnn"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **mqar4 低于 dense**：%.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 高于 dense 但远低于 eventc：%.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["facrnn"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["facrnn"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **同轮最快**：%.1f / %.1f ms（dense %.1f / %.1f ms，eventc %.1f / %.1f ms）——"
+                  "H→64→H 比 H×H 便宜。本轮宿主整体快于前几轮，毫秒只做同轮内比较。"
+                  % (_4["facrnn"]["ms"], _8["facrnn"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"],
+                     _4["eventc@16"]["ms"], _8["eventc@16"]["ms"]),
+                  "3. **参数 %d**（dense %d）。" % (_4["facrnn"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：How to Construct Deep Recurrent Neural Networks（Pascanu et al., ICLR 2014）的 deep transition；",
+                  "因子化/低秩转移的 RNN 文献。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

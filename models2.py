@@ -2180,6 +2180,35 @@ class ILRRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class FacRNN(nn.Module):
+    """因子化深度转移 RNN（§4ch）：h_t = tanh(W_in x_t + W_b tanh(W_a h_{t-1}))，秩 r=64。
+
+    循环转移从单层 tanh(H→H) 变成 H→r→H 两层（中间夹 tanh），W_a (H×r) + W_b (r×H)，
+    参数量远小于 H×H；是 deep transition RNN 的低秩形式。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, r=64, lam=None):
+        super().__init__()
+        self.H, self.r = H, int(r)
+        self.W_in = nn.Linear(n_in, H)
+        self.W_a = nn.Linear(H, self.r)
+        self.W_b = nn.Linear(self.r, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            h = torch.tanh(self.W_in(x[:, t]) + self.W_b(torch.tanh(self.W_a(h))))
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -2244,6 +2273,9 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("facrnn"):
+        r = int(name.split("@")[1]) if "@" in name else 64
+        return FacRNN(n_in, H, r=r, **kw), "rnn"
     if name.startswith("ilr"):
         return ILRRNN(n_in, H, **kw), "rnn"
     if name.startswith("quadssm"):

@@ -3153,6 +3153,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 **先例**：Hypernetworks（Ha et al. 2017）、HyperRNN（NeurIPS 2024）、
 输入条件 LoRA（2604.02051）；输入依赖转移矩阵（mRNN 2011）。**新颖性：零。**
 
+### 4ch. 因子化深度转移 RNN（facrnn）：最快，但 acc 低于 dense 与 eventc
+
+按指令试 deep-transition 的低秩形式：`h_t = tanh(W_in x_t + W_b tanh(W_a h_{t-1}))`，
+循环转移从 H→H 单层换成 H→64→H 两层（中间夹 tanh）。参数 232512（dense 1148928）。
+mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **facrnn** |
+|---|---|---|---|
+| mqar4 | 0.2957（33.3 ms） | 0.3411（27.7 ms） | **0.2618（18.1 ms）** |
+| mqar8 | 0.0785（56.0 ms） | 0.2605（35.8 ms） | **0.1227（28.7 ms）** |
+
+**三条读数**：
+
+1. **mqar4 低于 dense**：0.2618（dense 0.2957，eventc 0.3411）；mqar8 高于 dense 但远低于 eventc：0.1227（dense 0.0785，eventc 0.2605）。
+2. **同轮最快**：18.1 / 28.7 ms（dense 33.3 / 56.0 ms，eventc 27.7 / 35.8 ms）——H→64→H 比 H×H 便宜。本轮宿主整体快于前几轮，毫秒只做同轮内比较。
+3. **参数 232512**（dense 1148928）。
+
+**先例**：How to Construct Deep Recurrent Neural Networks（Pascanu et al., ICLR 2014）的 deep transition；
+因子化/低秩转移的 RNN 文献。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
