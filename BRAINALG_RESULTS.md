@@ -3881,6 +3881,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
 **先例**：Dilated Recurrent Neural Networks（Chang et al. 2017，NeurIPS，1710.02224）。
 **新颖性：零。**
 
+### 4ds. 因果扩张卷积网络（causalconv，无递归，WaveNet/TCN 式）：mqar4 0.2040、mqar8 0.0650，低于 dense
+
+按指令试无递归的因果卷积：`u = W_in x`，3 层 depthwise causal Conv1d(k=3, dilation=1,2,4) → tanh →
+pointwise Linear(H→H)，输出每个 t 的 H 维向量；参数 3261440（dense 1148928）。
+mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
+
+| 任务 | dense | eventc@16 | **causalconv** |
+|---|---|---|---|
+| mqar4 | 0.2957（76.9 ms） | 0.3411（65.1 ms） | **0.2040（246.4 ms）** |
+| mqar8 | 0.0785（120.5 ms） | 0.2605（101.0 ms） | **0.0650（337.1 ms）** |
+
+**三条读数**：
+
+1. **均低于 dense 与 eventc**：mqar4 0.2040（dense 0.2957，eventc 0.3411）；mqar8 0.0650（dense 0.0785，eventc 0.2605）。
+2. **更慢**：246.4 / 337.1 ms vs dense 76.9 / 120.5 ms——本轮宿主偏慢（dense 76.9 ms vs 正常 33~38），只看同轮相对。
+3. **参数 3261440**（dense 1148928）。
+
+**先例**：WaveNet（van den Oord et al. 2016）；PixelCNN/PixelRNN（van den Oord 2016）；
+Temporal Convolutional Networks / 因果扩张卷积（Bai et al. 2018，1803.01271）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

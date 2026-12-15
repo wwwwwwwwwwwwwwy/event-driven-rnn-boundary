@@ -3124,6 +3124,35 @@ class DilRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class CausalConvNet(nn.Module):
+    """因果扩张卷积网络（§4ds，无递归；WaveNet / PixelRNN 式）：3 层 depthwise 因果卷积 + 逐点线性。
+
+    u = W_in x（H 维），对时间轴做 3 层：depthwise causal Conv1d(k=3, dilation=d∈{1,2,4})
+    → tanh → pointwise Linear(H→H)，输出每个 t 的 H 维向量。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None):
+        super().__init__()
+        self.H = H
+        self.W_in = nn.Linear(n_in, H)
+        self.convs = nn.ModuleList([nn.Conv1d(H, H, 3, dilation=d, groups=H) for d in (1, 2, 4)])
+        self.pw = nn.ModuleList([nn.Linear(H, H) for _ in range(3)])
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        u = self.W_in(x).transpose(1, 2)                    # (B,H,T)
+        for d, conv, pw in zip((1, 2, 4), self.convs, self.pw):
+            up = torch.nn.functional.pad(u, (2 * d, 0))
+            c = conv(up)[:, :, :T]
+            u = pw(torch.tanh(c.transpose(1, 2))).transpose(1, 2)
+        return [u[:, :, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -3188,6 +3217,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("causalconv"):
+        return CausalConvNet(n_in, H, **kw), "conv"
     if name.startswith("dilrnn"):
         d = int(name.split("@")[1]) if "@" in name else 2
         return DilRNN(n_in, H, d=d, **kw), "rnn"
