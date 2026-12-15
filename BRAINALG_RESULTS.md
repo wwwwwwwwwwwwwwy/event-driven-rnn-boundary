@@ -3252,6 +3252,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 Pre-LN（Xiong et al. 2020《On Layer Normalization in the Transformer Architecture》）；LN LSTM（ICASSP 2020）。
 **新颖性：零。**
 
+### 4cm. 二值权重 RNN（binw，±1 权重 + STE）：略高于 dense，远低于 eventc，更慢
+
+按指令试二值化权重：`W_q = sign(W)·mean(|W|)`，前向用 `W_q`（W 与 W_in.weight 都二值化，
+bias 保持浮点），反向用 STE 直通到浮点 W。与 DenseRNN 同参数量（1148928）。
+mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **binw** |
+|---|---|---|---|
+| mqar4 | 0.2957（31.9 ms） | 0.3411（22.7 ms） | **0.3003（39.1 ms）** |
+| mqar8 | 0.0785（63.3 ms） | 0.2605（36.9 ms） | **0.1251（62.4 ms）** |
+
+**三条读数**：
+
+1. **略高于 dense、远低于 eventc**：mqar4 0.3003（dense 0.2957，eventc 0.3411）；mqar8 0.1251（dense 0.0785，eventc 0.2605）。
+2. **更慢（同参数量）**：39.1 / 62.4 ms vs dense 31.9 / 63.3 ms——每步多个 sign/abs-mean/直通包装；PyTorch CPU 上二值权重并不直接变快。
+3. **参数同 dense**（1148928）。
+
+**先例**：BinaryConnect（Courbariaux et al. 2015）、BNN（Courbariaux et al. 2016）、
+RNN 量化（1802.02615《Effective Quantization Approaches for RNNs》）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

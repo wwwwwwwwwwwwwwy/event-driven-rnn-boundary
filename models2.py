@@ -2337,6 +2337,43 @@ class PreNormRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class BinWRNN(nn.Module):
+    """二值权重 RNN（§4cm）：前向权重为 ±1（逐层乘 abs-mean 缩放），反向用 STE 直通。
+
+    W_q = sign(W)·mean(|W|)，前向用 W_q，梯度直通到 W；W_in 的权重同样二值化（bias 保持浮点）。
+    与 DenseRNN 同结构同参数量，只是前向权重被二值化。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.8):
+        super().__init__()
+        self.H, self.lam = H, float(lam)
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+
+    @staticmethod
+    def _bin(W):
+        s = W.abs().mean()
+        Q = W.sign() * s
+        return W + (Q - W).detach()
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        Wq = self._bin(self.W)
+        Wiq = self._bin(self.W_in.weight)
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            u = torch.nn.functional.linear(x[:, t], Wiq, self.W_in.bias)
+            h = torch.tanh(self.lam * h + u + h @ Wq.t())
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -2401,6 +2438,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("binw"):
+        return BinWRNN(n_in, H, **kw), "rnn"
     if name.startswith("prenorm"):
         return PreNormRNN(n_in, H, **kw), "rnn"
     if name.startswith("dualssm"):

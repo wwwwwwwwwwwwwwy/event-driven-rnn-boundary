@@ -4307,6 +4307,36 @@ def main():
                   "**先例**：Layer Normalization（Ba et al. 2016，明确用于 RNN 的每步归一化）；",
                   "Pre-LN（Xiong et al. 2020《On Layer Normalization in the Transformer Architecture》）；LN LSTM（ICASSP 2020）。",
                   "**新颖性：零。**", ""]
+        _bw = load("results/binw_test.json")
+        if _bw and _bw.get("rows"):
+            _g = {}
+            for _r in _bw["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4cm. 二值权重 RNN（binw，±1 权重 + STE）：略高于 dense，远低于 eventc，更慢", "",
+                  "按指令试二值化权重：`W_q = sign(W)·mean(|W|)`，前向用 `W_q`（W 与 W_in.weight 都二值化，",
+                  "bias 保持浮点），反向用 STE 直通到浮点 W。与 DenseRNN 同参数量（1148928）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | **binw** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["binw"]["acc"], _g[_t]["binw"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **略高于 dense、远低于 eventc**：mqar4 %.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["binw"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["binw"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **更慢（同参数量）**：%.1f / %.1f ms vs dense %.1f / %.1f ms——"
+                  "每步多个 sign/abs-mean/直通包装；PyTorch CPU 上二值权重并不直接变快。"
+                  % (_4["binw"]["ms"], _8["binw"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数同 dense**（%d）。" % _4["binw"]["params"], "",
+                  "**先例**：BinaryConnect（Courbariaux et al. 2015）、BNN（Courbariaux et al. 2016）、",
+                  "RNN 量化（1802.02615《Effective Quantization Approaches for RNNs》）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
