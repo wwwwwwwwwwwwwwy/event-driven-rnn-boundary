@@ -888,7 +888,8 @@ def main():
                "results/dense2_test.json", "results/deltaprobe_test.json",
                "results/sru_test.json", "results/delta_test.json",
                "results/mirnn_test.json", "results/lstm_test.json",
-               "results/mgu_test.json", "results/rglru_test.json"):
+               "results/mgu_test.json", "results/rglru_test.json",
+               "results/gla_test.json"):
         _dd = load(_p)
         if _dd:
             _walk_num(_dd)

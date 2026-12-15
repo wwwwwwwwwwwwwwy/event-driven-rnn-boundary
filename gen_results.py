@@ -5062,6 +5062,38 @@ def main():
                   % (_4["rglru"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Griffin: Mixing Gated Linear Recurrences with Local Attention（De et al. 2024，2402.19427）的 RG-LRU；",
                   "输入依赖衰减的 Mamba/GLA/Hawk 系列。**新颖性：零。**", ""]
+        _gl = load("results/gla_test.json")
+        if _gl and _gl.get("rows"):
+            _g = {}
+            for _r in _gl["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4dl. 门控线性注意力低秩记忆（gla@64，Yang et al. 2023）：mqar4 同 dense，mqar8 只到 0.1823", "",
+                  "按指令试 GLA：d=64 快权重 S，`α_t = sigmoid(W_a x_t)`（逐 key 通道衰减），",
+                  "`S_t = diag(α_t)·S_{t-1} + k_t v_tᵀ`，`o_t = S_tᵀ q_t`，`h_t = tanh(W_in x_t + W_o o_t)`；参数 192000（dense 1148928）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed（lr=5e-4）：", "",
+                  "| 任务 | dense | eventc@16 | **gla@64** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["gla@64"]["acc"], _g[_t]["gla@64"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **mqar4 同 dense、mqar8 只到 0.1823**：mqar4 %.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["gla@64"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["gla@64"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **速度介于 dense 与 eventc 之间**：%.1f / %.1f ms（dense %.1f / %.1f ms，eventc %.1f / %.1f ms）——"
+                  "本轮宿主偏慢（dense 72 ms vs 正常 33~38），只看同轮相对。"
+                  % (_4["gla@64"]["ms"], _8["gla@64"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"],
+                     _4["eventc@16"]["ms"], _8["eventc@16"]["ms"]),
+                  "3. **参数 %d**（dense %d）。"
+                  % (_4["gla@64"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Gated Linear Attention Transformers with Hardware-Efficient Training（Yang et al. 2023，2312.06635）；",
+                  "线性注意力 / 快权重记忆系列。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

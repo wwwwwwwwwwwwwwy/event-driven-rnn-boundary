@@ -2871,6 +2871,45 @@ class RGLRU(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class GLANet(nn.Module):
+    """门控线性注意力 / Gated Linear Attention 低秩记忆（§4dl，Yang et al. 2023）：d=64。
+
+    α_t = sigmoid(W_a x_t)（逐 key 通道衰减），q,k,v = 投影(x_t)；
+    S_t = diag(α_t)·S_{t-1} + k_t v_tᵀ；o_t = S_tᵀ q_t；h_t = tanh(W_in x_t + W_o o_t)。
+    """
+
+    fam = "mem"
+
+    def __init__(self, n_in, H, d=64, lam=None):
+        super().__init__()
+        self.H, self.d = H, int(d)
+        self.W_in = nn.Linear(n_in, H)
+        self.W_q = nn.Linear(n_in, self.d)
+        self.W_k = nn.Linear(n_in, self.d)
+        self.W_v = nn.Linear(n_in, self.d)
+        self.W_a = nn.Linear(n_in, self.d)
+        self.W_o = nn.Linear(self.d, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        S = torch.zeros(B, self.d, self.d, device=x.device)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            q = torch.tanh(self.W_q(xt))
+            k = torch.tanh(self.W_k(xt))
+            v = self.W_v(xt)
+            a = torch.sigmoid(self.W_a(xt))
+            S = a.unsqueeze(2) * S + k.unsqueeze(2) * v.unsqueeze(1)
+            o = torch.einsum("bik,bi->bk", S, q)
+            h = torch.tanh(self.W_in(xt) + self.W_o(o))
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -2935,6 +2974,9 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("gla"):
+        d = int(name.split("@")[1]) if "@" in name else 64
+        return GLANet(n_in, H, d=d, **kw), "mem"
     if name.startswith("rglru"):
         return RGLRU(n_in, H, **kw), "ssm"
     if name.startswith("mgu"):
