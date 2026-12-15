@@ -3352,6 +3352,27 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 **先例**：Positional Encoding（Vaswani et al. 2017）；《Positional Encoding Helps RNNs Handle a Large
 Vocabulary》（2402.00236）；时间嵌入的 time-aware RNN（TA-RNN）。**新颖性：零。**
 
+### 4cr. 多头/分组对角 SSM（mhssm@4，头内对角 + 头间混合 M）：acc 与 ssm@1 持平；计时被宿主污染待补
+
+按指令试多头/分组：H 分 G=4 头（d=256），`h_{g,j} ← decay_{g,j}·h_{g,j} + Σ_{g'} M[g,g']·h_{g',j} + (W_in x)_{g,j}`，
+转移 = diag(decay) + M⊗I_d（非对角但 O(H·G)）。参数 101392（ssm@1 101376，多 16 个 M 参数）。
+mqar4 与 mqar8，H=1024，600 步，1 seed。本轮 mqar8 段宿主被另一进程占满（同一轮 eventc mqar8 144.8 ms，
+同配置正常 30~40 ms），因此**只报 acc，ms 待宿主空闲后补测**：
+
+| 任务 | dense | eventc@16 | ssm@1 | **mhssm@4** |
+|---|---|---|---|---|
+| mqar4 | 0.2957 | 0.3411 | 0.3398 | **0.3400** |
+| mqar8 | 0.0785 | 0.2605 | 0.2639 | **0.2654** |
+
+**三条读数**：
+
+1. **与 ssm@1 持平**：mqar4 0.3400（ssm@1 0.3398，eventc 0.3411）；mqar8 0.2654（ssm@1 0.2639，eventc 0.2605）——头间混合 M 没有带来明显增益。
+2. **计时无效**：mqar8 段宿主被另一进程占满（eventc mqar8 144.8 ms，同配置正常 30~40 ms），不作比较。
+3. **参数 101392**（ssm@1 101376，多 16 个 M 参数）。
+
+**先例**：multi-head SSM（Mamba-2 的多头 SSM；MSSM, Fathullah et al.；Mamba-ND 2402.05892）。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

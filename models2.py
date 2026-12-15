@@ -2516,6 +2516,40 @@ class PosRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class MHSSM(nn.Module):
+    """多头/分组对角 SSM（§4cr）：H 分成 G 个头，头内对角衰减 + 头间可学习混合 M（G×G，逐通道共用）。
+
+    h_{g,j} ← decay_{g,j}·h_{g,j} + Σ_{g'} M[g,g']·h_{g',j} + (W_in x)_{g,j}；
+    即转移 = diag(decay) + M ⊗ I_d（Kronecker 结构，非对角但 O(H·G)）。
+    """
+
+    fam = "ssm"
+
+    def __init__(self, n_in, H, G=4, decay=0.9):
+        super().__init__()
+        assert H % G == 0
+        self.H, self.G, self.d = H, int(G), H // int(G)
+        self.logA = nn.Parameter(torch.full((H,), math.log(float(decay))))
+        self.M = nn.Parameter(torch.randn(self.G, self.G) * 0.1)
+        self.W_in = nn.Linear(n_in, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        dec = torch.exp(self.logA).view(1, self.G, self.d)
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            hv = h.view(B, self.G, self.d)
+            mix = torch.einsum("hg,bgd->bhd", self.M, hv)
+            hv = dec * hv + mix + self.W_in(x[:, t]).view(B, self.G, self.d)
+            h = hv.reshape(B, self.H)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -2580,6 +2614,9 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("mhssm"):
+        G = int(name.split("@")[1]) if "@" in name else 4
+        return MHSSM(n_in, H, G=G, **kw), "ssm"
     if name.startswith("posrnn"):
         return PosRNN(n_in, H, **kw), "rnn"
     if name.startswith("slotmem"):
