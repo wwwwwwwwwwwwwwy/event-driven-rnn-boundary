@@ -3901,6 +3901,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
 **先例**：WaveNet（van den Oord et al. 2016）；PixelCNN/PixelRNN（van den Oord 2016）；
 Temporal Convolutional Networks / 因果扩张卷积（Bai et al. 2018，1803.01271）。**新颖性：零。**
 
+### 4dt. 门控残差 / 高速 RNN（hwyrnn，Highway）：mqar4 0.3326、mqar8 0.2036，均低于 eventc
+
+按指令试门控残差：`g_t = sigmoid(W_g x_t)`，`c_t = tanh(W_in x_t + h_{t-1} Wᵀ)`，
+`h_t = g_t⊙c_t + (1−g_t)⊙h_{t-1}`；参数 1249280（dense 1148928）。
+mqar4 与 mqar8，H=1024，600 步，1 seed（lr=5e-4）：
+
+| 任务 | dense | eventc@16 | **hwyrnn** |
+|---|---|---|---|
+| mqar4 | 0.2957（76.7 ms） | 0.3411（64.2 ms） | **0.3326（110.7 ms）** |
+| mqar8 | 0.0785（122.8 ms） | 0.2605（99.4 ms） | **0.2036（148.1 ms）** |
+
+**三条读数**：
+
+1. **均低于 eventc、高于 dense**：mqar4 0.3326（dense 0.2957，eventc 0.3411）；mqar8 0.2036（dense 0.0785，eventc 0.2605）。
+2. **更慢**：110.7 / 148.1 ms vs dense 76.7 / 122.8 ms——本轮宿主偏慢（dense 76.7 ms vs 正常 33~38），只看同轮相对。
+3. **参数 1249280**（dense 1148928）。
+
+**先例**：Highway Networks（Srivastava et al. 2015）；Recurrent Highway Networks（Zilly et al. 2017）。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

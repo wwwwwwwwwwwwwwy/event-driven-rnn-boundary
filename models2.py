@@ -3153,6 +3153,37 @@ class CausalConvNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class HighwayRNN(nn.Module):
+    """门控残差 / 高速 RNN（§4dt）：h_t = g_t⊙c_t + (1−g_t)⊙h_{t-1}，g_t = sigmoid(W_g x_t)。
+
+    c_t = tanh(W_in x_t + h_{t-1} Wᵀ)；参数量 = dense + (n_in+1)·H。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None):
+        super().__init__()
+        self.H = H
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+        self.W_g = nn.Linear(n_in, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            g = torch.sigmoid(self.W_g(xt))
+            c = torch.tanh(self.W_in(xt) + h @ self.W.t())
+            h = g * c + (1.0 - g) * h
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -3217,6 +3248,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("hwyrnn"):
+        return HighwayRNN(n_in, H, **kw), "rnn"
     if name.startswith("causalconv"):
         return CausalConvNet(n_in, H, **kw), "conv"
     if name.startswith("dilrnn"):

@@ -5303,6 +5303,36 @@ def main():
                   % (_4["causalconv"]["params"], _4["dense"]["params"]), "",
                   "**先例**：WaveNet（van den Oord et al. 2016）；PixelCNN/PixelRNN（van den Oord 2016）；",
                   "Temporal Convolutional Networks / 因果扩张卷积（Bai et al. 2018，1803.01271）。**新颖性：零。**", ""]
+        _hw = load("results/hwyrnn_test.json")
+        if _hw and _hw.get("rows"):
+            _g = {}
+            for _r in _hw["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4dt. 门控残差 / 高速 RNN（hwyrnn，Highway）：mqar4 0.3326、mqar8 0.2036，均低于 eventc", "",
+                  "按指令试门控残差：`g_t = sigmoid(W_g x_t)`，`c_t = tanh(W_in x_t + h_{t-1} Wᵀ)`，",
+                  "`h_t = g_t⊙c_t + (1−g_t)⊙h_{t-1}`；参数 1249280（dense 1148928）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed（lr=5e-4）：", "",
+                  "| 任务 | dense | eventc@16 | **hwyrnn** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["hwyrnn"]["acc"], _g[_t]["hwyrnn"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **均低于 eventc、高于 dense**：mqar4 %.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["hwyrnn"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["hwyrnn"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **更慢**：%.1f / %.1f ms vs dense %.1f / %.1f ms——本轮宿主偏慢（dense 76.7 ms vs 正常 33~38），只看同轮相对。"
+                  % (_4["hwyrnn"]["ms"], _8["hwyrnn"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d）。"
+                  % (_4["hwyrnn"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Highway Networks（Srivastava et al. 2015）；Recurrent Highway Networks（Zilly et al. 2017）。",
+                  "**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
