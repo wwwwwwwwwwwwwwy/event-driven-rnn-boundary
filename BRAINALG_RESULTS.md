@@ -4001,6 +4001,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
 **先例**：卷积-循环混合（ConvRNN 模型；CNN+RNN 混合架构）；Mamba 的短卷积 + SSM（Gu & Dao 2023）；
 TCN vs RNN（Bai et al. 2018）。**新颖性：零。**
 
+### 4dy. 准循环网络（qrnn，卷积门 + 逐通道准循环池化）：崩到随机水平（0.0871 / 0.0746）
+
+按指令试 QRNN：`u = W_in x`，三路 causal depthwise Conv1d_k3 出 `z = tanh(·)`、`f = σ(·)`、`o = σ(·)`，
+`c_t = f_t⊙c_{t-1} + (1−f_t)⊙z_t`，`h_t = o_t⊙c_t`；参数 112640（dense 1148928）。
+mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
+
+| 任务 | dense | eventc@16 | **qrnn** |
+|---|---|---|---|
+| mqar4 | 0.2957（55.7 ms） | 0.3411（46.6 ms） | **0.0871（69.4 ms）** |
+| mqar8 | 0.0785（90.5 ms） | 0.2605（83.1 ms） | **0.0746（116.1 ms）** |
+
+**三条读数**：
+
+1. **崩到随机水平附近**：mqar4 0.0871（dense 0.2957，eventc 0.3411）；mqar8 0.0746（dense 0.0785，eventc 0.2605）。
+2. **更慢**：69.4 / 116.1 ms vs dense 55.7 / 90.5 ms（本轮宿主偏慢 dense 55.7 ms vs 正常 33~38，只看同轮相对）。
+3. **参数 112640**（dense 1148928）。
+
+**先例**：Quasi-Recurrent Neural Networks（Bradbury et al. 2017，ICLR，1611.01576）。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

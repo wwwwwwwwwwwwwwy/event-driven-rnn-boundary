@@ -3328,6 +3328,41 @@ class ConvRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class QRNN(nn.Module):
+    """准循环神经网络（§4dy，QRNN，Bradbury et al. 2017）：因果卷积门 + 逐通道准循环池化。
+
+    u = W_in x；z = tanh(causal depthwise Conv1d_k3(u))，f = σ(...)，o = σ(...)（各一个 k=3 卷积）；
+    c_t = f_t⊙c_{t-1} + (1−f_t)⊙z_t；h_t = o_t⊙c_t。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None, k=3):
+        super().__init__()
+        self.H, self.k = H, int(k)
+        self.W_in = nn.Linear(n_in, H)
+        self.cz = nn.Conv1d(H, H, self.k, groups=H)
+        self.cf = nn.Conv1d(H, H, self.k, groups=H)
+        self.co = nn.Conv1d(H, H, self.k, groups=H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        u = self.W_in(x).transpose(1, 2)
+        up = torch.nn.functional.pad(u, (self.k - 1, 0))
+        z = torch.tanh(self.cz(up)[:, :, :T]).transpose(1, 2)
+        f = torch.sigmoid(self.cf(up)[:, :, :T]).transpose(1, 2)
+        o = torch.sigmoid(self.co(up)[:, :, :T]).transpose(1, 2)
+        c = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            c = f[:, t] * c + (1.0 - f[:, t]) * z[:, t]
+            out.append(o[:, t] * c)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -3392,6 +3427,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("qrnn"):
+        return QRNN(n_in, H, **kw), "rnn"
     if name.startswith("convrnn"):
         return ConvRNN(n_in, H, **kw), "rnn"
     if name.startswith("gatedconv"):

@@ -5452,6 +5452,35 @@ def main():
                   % (_4["convrnn"]["params"], _4["dense"]["params"]), "",
                   "**先例**：卷积-循环混合（ConvRNN 模型；CNN+RNN 混合架构）；Mamba 的短卷积 + SSM（Gu & Dao 2023）；",
                   "TCN vs RNN（Bai et al. 2018）。**新颖性：零。**", ""]
+        _qr = load("results/qrnn_test.json")
+        if _qr and _qr.get("rows"):
+            _g = {}
+            for _r in _qr["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4dy. 准循环网络（qrnn，卷积门 + 逐通道准循环池化）：崩到随机水平（0.0871 / 0.0746）", "",
+                  "按指令试 QRNN：`u = W_in x`，三路 causal depthwise Conv1d_k3 出 `z = tanh(·)`、`f = σ(·)`、`o = σ(·)`，",
+                  "`c_t = f_t⊙c_{t-1} + (1−f_t)⊙z_t`，`h_t = o_t⊙c_t`；参数 112640（dense 1148928）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：", "",
+                  "| 任务 | dense | eventc@16 | **qrnn** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["qrnn"]["acc"], _g[_t]["qrnn"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **崩到随机水平附近**：mqar4 %.4f（dense %.4f，eventc %.4f）；mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["qrnn"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["qrnn"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **更慢**：%.1f / %.1f ms vs dense %.1f / %.1f ms（本轮宿主偏慢 dense 55.7 ms vs 正常 33~38，只看同轮相对）。"
+                  % (_4["qrnn"]["ms"], _8["qrnn"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d）。"
+                  % (_4["qrnn"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Quasi-Recurrent Neural Networks（Bradbury et al. 2017，ICLR，1611.01576）。",
+                  "**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
