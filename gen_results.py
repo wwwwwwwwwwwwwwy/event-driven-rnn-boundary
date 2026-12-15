@@ -4762,6 +4762,33 @@ def main():
                   % (_4["hopfield"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Hopfield Networks is All You Need（Ramsauer et al. 2020，2008.02217）；经典 Hopfield（1982）；",
                   "注意力 = Hopfield 检索。**新颖性：零。**", ""]
+        _hf = load("results/halfh_test.json")
+        if _hf and _hf.get("rows"):
+            _g = {}
+            for _r in _hf["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4db. 低精度 hidden 存储（halfh，仓库已有类，每步 fp16 截断再转回）：同 dense，不省时间", "",
+                  "按指令测仓库已有 `HalfHiddenRNN`：每步 `h = h.half().float()`（hidden 存成 fp16），",
+                  "其余与 DenseRNN 相同（参数 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：", "",
+                  "| 任务 | dense | eventc@16 | **halfh** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["halfh"]["acc"], _g[_t]["halfh"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **精度同 dense**：mqar4 %.4f vs %.4f（eventc %.4f）；mqar8 %.4f vs %.4f（eventc %.4f）。"
+                  % (_4["halfh"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["halfh"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **不省时间**：%.1f / %.1f ms vs dense %.1f / %.1f ms——CPU 上 fp16 转换反而多开销。"
+                  % (_4["halfh"]["ms"], _8["halfh"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数同 dense**（%d）。" % _4["halfh"]["params"], "",
+                  "**先例**：Mixed Precision Training（Micikevicius et al. 2017）；RNN 低精度（Ott et al. 2016）。",
+                  "**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

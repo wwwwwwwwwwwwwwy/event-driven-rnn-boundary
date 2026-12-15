@@ -3546,6 +3546,25 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=5e-4）：
 **先例**：Hopfield Networks is All You Need（Ramsauer et al. 2020，2008.02217）；经典 Hopfield（1982）；
 注意力 = Hopfield 检索。**新颖性：零。**
 
+### 4db. 低精度 hidden 存储（halfh，仓库已有类，每步 fp16 截断再转回）：同 dense，不省时间
+
+按指令测仓库已有 `HalfHiddenRNN`：每步 `h = h.half().float()`（hidden 存成 fp16），
+其余与 DenseRNN 相同（参数 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
+
+| 任务 | dense | eventc@16 | **halfh** |
+|---|---|---|---|
+| mqar4 | 0.2957（37.6 ms） | 0.3411（26.4 ms） | **0.2975（41.4 ms）** |
+| mqar8 | 0.0785（75.0 ms） | 0.2605（49.1 ms） | **0.0776（72.5 ms）** |
+
+**三条读数**：
+
+1. **精度同 dense**：mqar4 0.2975 vs 0.2957（eventc 0.3411）；mqar8 0.0776 vs 0.0785（eventc 0.2605）。
+2. **不省时间**：41.4 / 72.5 ms vs dense 37.6 / 75.0 ms——CPU 上 fp16 转换反而多开销。
+3. **参数同 dense**（1148928）。
+
+**先例**：Mixed Precision Training（Micikevicius et al. 2017）；RNN 低精度（Ott et al. 2016）。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
