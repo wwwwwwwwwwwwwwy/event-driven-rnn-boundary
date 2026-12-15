@@ -4337,6 +4337,38 @@ def main():
                   "3. **参数同 dense**（%d）。" % _4["binw"]["params"], "",
                   "**先例**：BinaryConnect（Courbariaux et al. 2015）、BNN（Courbariaux et al. 2016）、",
                   "RNN 量化（1802.02615《Effective Quantization Approaches for RNNs》）。**新颖性：零。**", ""]
+        _lt = load("results/ltc_test.json")
+        if _lt and _lt.get("rows"):
+            _g = {}
+            for _r in _lt["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4cn. 液体时间常数 / 连续时间 Euler 离散 RNN（ltc）：接近 eventc（mqar4 0.3367），略慢于 dense", "",
+                  "按指令试 LTC 式连续时间离散化：`h_t = h_{t-1} + (1/τ)·(−h_{t-1} + tanh(W_in x_t + h_{t-1} Wᵀ))`，",
+                  "`τ = softplus(tau_p)` 逐单元可学习（初值 2.0），dt 取 1。参数 1149952（dense + H 个 τ）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | **ltc** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["ltc"]["acc"], _g[_t]["ltc"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **接近 eventc、远好于 dense**：mqar4 %.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["ltc"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["ltc"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **比 dense 略慢、慢于 eventc**：%.1f / %.1f ms vs dense %.1f / %.1f ms（eventc %.1f / %.1f ms）——"
+                  "每步多一次逐单元 τ 的乘法与混合。"
+                  % (_4["ltc"]["ms"], _8["ltc"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"],
+                     _4["eventc@16"]["ms"], _8["eventc@16"]["ms"]),
+                  "3. **参数 %d**（dense %d）。"
+                  % (_4["ltc"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Liquid Time-Constant Networks（Hasani et al., AAAI 2021，arXiv 2006.04439）；",
+                  "连续时间 RNN（CTRNN）与 Neural ODE。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

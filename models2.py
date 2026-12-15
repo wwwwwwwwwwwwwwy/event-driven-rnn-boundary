@@ -2374,6 +2374,38 @@ class BinWRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class LTCNet(nn.Module):
+    """液体时间常数（LTC）/ 连续时间 Euler 离散 RNN（§4cn）。
+
+    h_t = h_{t-1} + (1/τ) · (−h_{t-1} + tanh(W_in x_t + h_{t-1} Wᵀ))，τ = softplus(tau_p) 逐单元可学习
+    （初值 2.0）；dt 取 1。与 DenseRNN 同参数量 + H 个 τ 参数。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None):
+        super().__init__()
+        self.H = H
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+        inv_sp2 = math.log(math.exp(2.0) - 1.0)
+        self.tau_p = nn.Parameter(torch.full((H,), inv_sp2))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        inv_tau = 1.0 / torch.nn.functional.softplus(self.tau_p)
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            cand = torch.tanh(self.W_in(x[:, t]) + h @ self.W.t())
+            h = h + inv_tau * (-h + cand)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -2438,6 +2470,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("ltc"):
+        return LTCNet(n_in, H, **kw), "rnn"
     if name.startswith("binw"):
         return BinWRNN(n_in, H, **kw), "rnn"
     if name.startswith("prenorm"):

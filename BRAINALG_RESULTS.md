@@ -3272,6 +3272,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 **先例**：BinaryConnect（Courbariaux et al. 2015）、BNN（Courbariaux et al. 2016）、
 RNN 量化（1802.02615《Effective Quantization Approaches for RNNs》）。**新颖性：零。**
 
+### 4cn. 液体时间常数 / 连续时间 Euler 离散 RNN（ltc）：接近 eventc（mqar4 0.3367），略慢于 dense
+
+按指令试 LTC 式连续时间离散化：`h_t = h_{t-1} + (1/τ)·(−h_{t-1} + tanh(W_in x_t + h_{t-1} Wᵀ))`，
+`τ = softplus(tau_p)` 逐单元可学习（初值 2.0），dt 取 1。参数 1149952（dense + H 个 τ）。
+mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **ltc** |
+|---|---|---|---|
+| mqar4 | 0.2957（36.5 ms） | 0.3411（30.9 ms） | **0.3367（39.8 ms）** |
+| mqar8 | 0.0785（57.9 ms） | 0.2605（36.3 ms） | **0.2320（71.3 ms）** |
+
+**三条读数**：
+
+1. **接近 eventc、远好于 dense**：mqar4 0.3367（dense 0.2957，eventc 0.3411）；mqar8 0.2320（dense 0.0785，eventc 0.2605）。
+2. **比 dense 略慢、慢于 eventc**：39.8 / 71.3 ms vs dense 36.5 / 57.9 ms（eventc 30.9 / 36.3 ms）——每步多一次逐单元 τ 的乘法与混合。
+3. **参数 1149952**（dense 1148928）。
+
+**先例**：Liquid Time-Constant Networks（Hasani et al., AAAI 2021，arXiv 2006.04439）；
+连续时间 RNN（CTRNN）与 Neural ODE。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
