@@ -3921,6 +3921,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=5e-4）：
 **先例**：Highway Networks（Srivastava et al. 2015）；Recurrent Highway Networks（Zilly et al. 2017）。
 **新颖性：零。**
 
+### 4du. 循环高速网络（rhn，Zilly et al. 2017，每步 2 层 highway）：mqar4 0.3318、mqar8 0.2434，均低于 eventc
+
+按指令试 RHN：每步 2 层 highway 转移（层 1 输入 x_t，层 2 输入 h1_t；每层 `g = σ(W_g·in + U_g·h_prev)`，
+`h = g⊙tanh(W·in + U·h_prev) + (1−g)⊙h_prev`），输出 h2_t；参数 6494208（dense 1148928）。
+mqar4 与 mqar8，H=1024，600 步，1 seed（lr=5e-4）：
+
+| 任务 | dense | eventc@16 | **rhn** |
+|---|---|---|---|
+| mqar4 | 0.2957（83.3 ms） | 0.3411（67.3 ms） | **0.3318（324.0 ms）** |
+| mqar8 | 0.0785（80.8 ms） | 0.2605（65.1 ms） | **0.2434（430.9 ms）** |
+
+**三条读数**：
+
+1. **均低于 eventc、高于 dense**：mqar4 0.3318（dense 0.2957，eventc 0.3411）；mqar8 0.2434（dense 0.0785，eventc 0.2605）。
+2. **更慢**：324.0 / 430.9 ms vs dense 83.3 / 80.8 ms——本轮宿主偏慢（dense 83.3 ms vs 正常 33~38），只看同轮相对。
+3. **参数 6494208**（dense 1148928）。
+
+**先例**：Recurrent Highway Networks（Zilly et al. 2017，ICML）；Highway Networks（Srivastava 2015）。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

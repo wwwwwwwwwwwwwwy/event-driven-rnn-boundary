@@ -3184,6 +3184,46 @@ class HighwayRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class RHNNet(nn.Module):
+    """循环高速网络（§4du，RHN，Zilly et al. 2017）：每步 2 层 highway 转移。
+
+    层 1：g1 = σ(W_g1 x_t + U_g1 h1_{t-1})，h1_t = g1⊙tanh(W_in x_t + U1 h1_{t-1}) + (1−g1)⊙h1_{t-1}；
+    层 2：g2 = σ(W_g2 h1_t + U_g2 h2_{t-1})，h2_t = g2⊙tanh(W_12 h1_t + U2 h2_{t-1}) + (1−g2)⊙h2_{t-1}；
+    输出 h2_t。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None):
+        super().__init__()
+        self.H = H
+        self.W1 = nn.Linear(n_in, H)
+        self.U1 = nn.Linear(H, H, bias=False)
+        self.Wg1 = nn.Linear(n_in, H)
+        self.Ug1 = nn.Linear(H, H, bias=False)
+        self.W2 = nn.Linear(H, H)
+        self.U2 = nn.Linear(H, H, bias=False)
+        self.Wg2 = nn.Linear(H, H)
+        self.Ug2 = nn.Linear(H, H, bias=False)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h1 = torch.zeros(B, self.H, device=x.device)
+        h2 = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            g1 = torch.sigmoid(self.Wg1(xt) + self.Ug1(h1))
+            h1 = g1 * torch.tanh(self.W1(xt) + self.U1(h1)) + (1.0 - g1) * h1
+            g2 = torch.sigmoid(self.Wg2(h1) + self.Ug2(h2))
+            h2 = g2 * torch.tanh(self.W2(h1) + self.U2(h2)) + (1.0 - g2) * h2
+            out.append(h2)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -3248,6 +3288,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("rhn"):
+        return RHNNet(n_in, H, **kw), "rnn"
     if name.startswith("hwyrnn"):
         return HighwayRNN(n_in, H, **kw), "rnn"
     if name.startswith("causalconv"):
