@@ -5363,6 +5363,35 @@ def main():
                   % (_4["rhn"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Recurrent Highway Networks（Zilly et al. 2017，ICML）；Highway Networks（Srivastava 2015）。",
                   "**新颖性：零。**", ""]
+        _od = load("results/oderk2_test.json")
+        if _od and _od.get("rows"):
+            _g = {}
+            for _r in _od["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4dv. Neural ODE 的 RK2(midpoint) 离散 RNN（oderk2）：mqar4 0.3406 约等 eventc，mqar8 0.2303", "",
+                  "按指令试 Neural ODE 的 RK2 离散：`f(h) = tanh(W_in x_t + h Wᵀ) − h`，",
+                  "`k1 = f(h)`，`k2 = f(h + 0.5·dt·k1)`，`h ← h + dt·k2`（dt=0.5，每步两次函数评估）；参数同 dense（1148928）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：", "",
+                  "| 任务 | dense | eventc@16 | **oderk2** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["oderk2"]["acc"], _g[_t]["oderk2"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **mqar4 约等 eventc、mqar8 高于 dense 低于 eventc**：mqar4 %.4f（eventc %.4f，dense %.4f）；"
+                  "mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["oderk2"]["acc"], _4["eventc@16"]["acc"], _4["dense"]["acc"],
+                     _8["oderk2"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **更慢（约 1.7 倍 dense）**：%.1f / %.1f ms vs dense %.1f / %.1f ms——每步两次函数评估。"
+                  % (_4["oderk2"]["ms"], _8["oderk2"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数同 dense**（%d）。" % _4["oderk2"]["params"], "",
+                  "**先例**：Neural Ordinary Differential Equations（Chen et al. 2018，NeurIPS）；",
+                  "ODE-RNN / Latent ODE（Rubanova et al. 2019）；Euler/RK 离散化文献。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

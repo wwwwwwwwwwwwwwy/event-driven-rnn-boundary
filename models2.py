@@ -3224,6 +3224,41 @@ class RHNNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class ODERK2(nn.Module):
+    """Neural ODE 的 RK2(midpoint) 离散 RNN（§4dv）：每步两个函数评估。
+
+    f(h) = tanh(W_in x_t + h Wᵀ) − h；k1 = f(h)，k2 = f(h + 0.5·dt·k1)，h ← h + dt·k2，dt = 0.5 固定。
+    与 DenseRNN 同参数量（1148928）。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None):
+        super().__init__()
+        self.H, self.dt = H, 0.5
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+
+            def f(hh):
+                return torch.tanh(self.W_in(xt) + hh @ self.W.t()) - hh
+
+            k1 = f(h)
+            k2 = f(h + 0.5 * self.dt * k1)
+            h = h + self.dt * k2
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -3288,6 +3323,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("oderk2"):
+        return ODERK2(n_in, H, **kw), "rnn"
     if name.startswith("rhn"):
         return RHNNet(n_in, H, **kw), "rnn"
     if name.startswith("hwyrnn"):

@@ -3941,6 +3941,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=5e-4）：
 **先例**：Recurrent Highway Networks（Zilly et al. 2017，ICML）；Highway Networks（Srivastava 2015）。
 **新颖性：零。**
 
+### 4dv. Neural ODE 的 RK2(midpoint) 离散 RNN（oderk2）：mqar4 0.3406 约等 eventc，mqar8 0.2303
+
+按指令试 Neural ODE 的 RK2 离散：`f(h) = tanh(W_in x_t + h Wᵀ) − h`，
+`k1 = f(h)`，`k2 = f(h + 0.5·dt·k1)`，`h ← h + dt·k2`（dt=0.5，每步两次函数评估）；参数同 dense（1148928）。
+mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
+
+| 任务 | dense | eventc@16 | **oderk2** |
+|---|---|---|---|
+| mqar4 | 0.2957（57.0 ms） | 0.3411（48.6 ms） | **0.3406（99.3 ms）** |
+| mqar8 | 0.0785（116.5 ms） | 0.2605（76.9 ms） | **0.2303（188.4 ms）** |
+
+**三条读数**：
+
+1. **mqar4 约等 eventc、mqar8 高于 dense 低于 eventc**：mqar4 0.3406（eventc 0.3411，dense 0.2957）；mqar8 0.2303（dense 0.0785，eventc 0.2605）。
+2. **更慢（约 1.7 倍 dense）**：99.3 / 188.4 ms vs dense 57.0 / 116.5 ms——每步两次函数评估。
+3. **参数同 dense**（1148928）。
+
+**先例**：Neural Ordinary Differential Equations（Chen et al. 2018，NeurIPS）；
+ODE-RNN / Latent ODE（Rubanova et al. 2019）；Euler/RK 离散化文献。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
