@@ -3296,6 +3296,38 @@ class GatedConvNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class ConvRNN(nn.Module):
+    """卷积-循环混合 RNN（§4dx）：输入先过因果 depthwise Conv1d(k=3)，再进 dense Elman 递推。
+
+    u = W_in x；uc = 因果 depthwise Conv1d(k=3)(u)；h_t = tanh(lam·h_{t-1} + uc_t + h_{t-1} Wᵀ)。
+    与 DenseRNN 同构，多一个 depthwise 卷积（3H+偏置个参数）。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.8):
+        super().__init__()
+        self.H, self.lam = H, float(lam)
+        self.W_in = nn.Linear(n_in, H)
+        self.conv = nn.Conv1d(H, H, 3, groups=H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        u = self.W_in(x).transpose(1, 2)
+        up = torch.nn.functional.pad(u, (2, 0))
+        uc = self.conv(up)[:, :, :T].transpose(1, 2)
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            h = torch.tanh(self.lam * h + uc[:, t] + h @ self.W.t())
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -3360,6 +3392,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("convrnn"):
+        return ConvRNN(n_in, H, **kw), "rnn"
     if name.startswith("gatedconv"):
         return GatedConvNet(n_in, H, **kw), "conv"
     if name.startswith("oderk2"):

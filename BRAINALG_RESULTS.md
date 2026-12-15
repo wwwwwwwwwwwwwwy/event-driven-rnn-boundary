@@ -3981,6 +3981,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
 **先例**：Language Modeling with Gated Convolutional Networks（Dauphin et al. 2017，ICML，1612.08083）的
 GLU/GTU 门控卷积；WaveNet/PixelCNN 门控卷积。**新颖性：零。**
 
+### 4dx. 卷积-循环混合 RNN（convrnn，输入先过因果深度卷积）：崩到随机水平（0.0853 / 0.0706）
+
+按指令试卷积-循环混合：`u = W_in x` 先过因果 depthwise Conv1d(k=3) 得 `uc`，
+再走 dense Elman 递推 `h_t = tanh(lam·h_{t-1} + uc_t + h_{t-1} Wᵀ)`；参数 1153024（dense 1148928）。
+mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
+
+| 任务 | dense | eventc@16 | **convrnn** |
+|---|---|---|---|
+| mqar4 | 0.2957（56.7 ms） | 0.3411（46.1 ms） | **0.0853（74.9 ms）** |
+| mqar8 | 0.0785（107.7 ms） | 0.2605（77.0 ms） | **0.0706（114.0 ms）** |
+
+**三条读数**：
+
+1. **崩到随机水平附近**：mqar4 0.0853（dense 0.2957，eventc 0.3411）；mqar8 0.0706（dense 0.0785，eventc 0.2605）——入口加 3-tap 因果卷积反而把 mqar4 学到的 dense 解打坏了。
+2. **更慢**：74.9 / 114.0 ms vs dense 56.7 / 107.7 ms——本轮宿主偏慢（dense 56.7 ms vs 正常 33~38），只看同轮相对。
+3. **参数 1153024**（dense 1148928）。
+
+**先例**：卷积-循环混合（ConvRNN 模型；CNN+RNN 混合架构）；Mamba 的短卷积 + SSM（Gu & Dao 2023）；
+TCN vs RNN（Bai et al. 2018）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

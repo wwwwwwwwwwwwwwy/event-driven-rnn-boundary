@@ -5422,6 +5422,36 @@ def main():
                   % (_4["gatedconv"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Language Modeling with Gated Convolutional Networks（Dauphin et al. 2017，ICML，1612.08083）的",
                   "GLU/GTU 门控卷积；WaveNet/PixelCNN 门控卷积。**新颖性：零。**", ""]
+        _cr = load("results/convrnn_test.json")
+        if _cr and _cr.get("rows"):
+            _g = {}
+            for _r in _cr["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4dx. 卷积-循环混合 RNN（convrnn，输入先过因果深度卷积）：崩到随机水平（0.0853 / 0.0706）", "",
+                  "按指令试卷积-循环混合：`u = W_in x` 先过因果 depthwise Conv1d(k=3) 得 `uc`，",
+                  "再走 dense Elman 递推 `h_t = tanh(lam·h_{t-1} + uc_t + h_{t-1} Wᵀ)`；参数 1153024（dense 1148928）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：", "",
+                  "| 任务 | dense | eventc@16 | **convrnn** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["convrnn"]["acc"], _g[_t]["convrnn"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **崩到随机水平附近**：mqar4 %.4f（dense %.4f，eventc %.4f）；mqar8 %.4f（dense %.4f，eventc %.4f）——"
+                  "入口加 3-tap 因果卷积反而把 mqar4 学到的 dense 解打坏了。"
+                  % (_4["convrnn"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["convrnn"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **更慢**：%.1f / %.1f ms vs dense %.1f / %.1f ms——本轮宿主偏慢（dense 56.7 ms vs 正常 33~38），只看同轮相对。"
+                  % (_4["convrnn"]["ms"], _8["convrnn"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d）。"
+                  % (_4["convrnn"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：卷积-循环混合（ConvRNN 模型；CNN+RNN 混合架构）；Mamba 的短卷积 + SSM（Gu & Dao 2023）；",
+                  "TCN vs RNN（Bai et al. 2018）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
