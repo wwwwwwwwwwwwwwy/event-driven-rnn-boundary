@@ -5094,6 +5094,37 @@ def main():
                   % (_4["gla@64"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Gated Linear Attention Transformers with Hardware-Efficient Training（Yang et al. 2023，2312.06635）；",
                   "线性注意力 / 快权重记忆系列。**新颖性：零。**", ""]
+        _l2 = load("results/ltc2_test.json")
+        if _l2 and _l2.get("rows"):
+            _g = {}
+            for _r in _l2["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4dm. 输入依赖时间常数的 LTC（ltc2）：mqar4 0.3326 接近 eventc，mqar8 只到 0.2005", "",
+                  "按指令试输入依赖 τ 的 LTC：`k_t = sigmoid(W_tau x_t)`（逐单元），",
+                  "`cand_t = tanh(W_in x_t + h_{t-1} Wᵀ)`，`h_t = h_{t-1} + k_t ⊙ (cand_t − h_{t-1})`；",
+                  "与 §4cn 的 ltc（静态可学习 τ）对照：这里 τ 随输入变。参数 1249280（dense 1148928）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed（lr=5e-4）：", "",
+                  "| 任务 | dense | eventc@16 | **ltc2** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["ltc2"]["acc"], _g[_t]["ltc2"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **mqar4 高于 dense、低于 eventc**：%.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["ltc2"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["ltc2"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **更慢**：%.1f / %.1f ms vs dense %.1f / %.1f ms——本轮宿主偏慢（dense 74 ms vs 正常 33~38），只看同轮相对。"
+                  % (_4["ltc2"]["ms"], _8["ltc2"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d）。"
+                  % (_4["ltc2"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Liquid Time-Constant Networks（Hasani et al. AAAI 2021，2006.04439，时间常数随输入变）；",
+                  "CTRNN / Neural ODE。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

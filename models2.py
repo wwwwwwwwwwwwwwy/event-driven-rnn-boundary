@@ -2910,6 +2910,38 @@ class GLANet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class LTC2Net(nn.Module):
+    """输入依赖时间常数的 LTC（§4dm）：inv_tau_t = sigmoid(W_tau x_t)（逐单元，输入决定）。
+
+    cand_t = tanh(W_in x_t + h_{t-1} Wᵀ)；h_t = h_{t-1} + k_t ⊙ (cand_t − h_{t-1})，k_t = sigmoid(W_tau x_t)。
+    与 §4cn 的 ltc（静态可学习 τ）对照：这里 τ 随输入变。参数 = dense + (n_in+1)·H。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None):
+        super().__init__()
+        self.H = H
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+        self.W_tau = nn.Linear(n_in, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            k = torch.sigmoid(self.W_tau(xt))
+            cand = torch.tanh(self.W_in(xt) + h @ self.W.t())
+            h = h + k * (cand - h)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -2974,6 +3006,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("ltc2"):
+        return LTC2Net(n_in, H, **kw), "rnn"
     if name.startswith("gla"):
         d = int(name.split("@")[1]) if "@" in name else 64
         return GLANet(n_in, H, d=d, **kw), "mem"

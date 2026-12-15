@@ -3761,6 +3761,27 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=5e-4）：
 **先例**：Gated Linear Attention Transformers with Hardware-Efficient Training（Yang et al. 2023，2312.06635）；
 线性注意力 / 快权重记忆系列。**新颖性：零。**
 
+### 4dm. 输入依赖时间常数的 LTC（ltc2）：mqar4 0.3326 接近 eventc，mqar8 只到 0.2005
+
+按指令试输入依赖 τ 的 LTC：`k_t = sigmoid(W_tau x_t)`（逐单元），
+`cand_t = tanh(W_in x_t + h_{t-1} Wᵀ)`，`h_t = h_{t-1} + k_t ⊙ (cand_t − h_{t-1})`；
+与 §4cn 的 ltc（静态可学习 τ）对照：这里 τ 随输入变。参数 1249280（dense 1148928）。
+mqar4 与 mqar8，H=1024，600 步，1 seed（lr=5e-4）：
+
+| 任务 | dense | eventc@16 | **ltc2** |
+|---|---|---|---|
+| mqar4 | 0.2957（74.2 ms） | 0.3411（65.4 ms） | **0.3326（97.8 ms）** |
+| mqar8 | 0.0785（119.0 ms） | 0.2605（95.9 ms） | **0.2005（152.0 ms）** |
+
+**三条读数**：
+
+1. **mqar4 高于 dense、低于 eventc**：0.3326（dense 0.2957，eventc 0.3411）；mqar8 0.2005（dense 0.0785，eventc 0.2605）。
+2. **更慢**：97.8 / 152.0 ms vs dense 74.2 / 119.0 ms——本轮宿主偏慢（dense 74 ms vs 正常 33~38），只看同轮相对。
+3. **参数 1249280**（dense 1148928）。
+
+**先例**：Liquid Time-Constant Networks（Hasani et al. AAAI 2021，2006.04439，时间常数随输入变）；
+CTRNN / Neural ODE。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
