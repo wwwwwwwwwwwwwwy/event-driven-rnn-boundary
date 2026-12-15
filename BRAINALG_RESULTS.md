@@ -4159,6 +4159,25 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：
 **先例**：Clockwork RNN（Koutnik et al. 2014）；Fast-Slow RNN（Mujika et al. 2017，1705.08639）；
 Multi-Timescale LSTM（Liu et al. 2015）。**新颖性：零。**
 
+### 4ef. 二次稠密 RNN（quad2，二阶 RNN，h⊙h 项）：约同 dense，更慢，mqar8 仍崩
+
+按指令试二阶/二次循环：`h_t = tanh(lam·h + W_in x_t + h W1ᵀ + (h⊙h) W2ᵀ)`；
+参数 2197504（dense 1148928，多一个 W2）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
+
+| 任务 | dense | eventc@16 | **quad2** |
+|---|---|---|---|
+| mqar4 | 0.2957（62.3 ms） | 0.3411（49.1 ms） | **0.2948（81.6 ms）** |
+| mqar8 | 0.0785（86.8 ms） | 0.2605（91.2 ms） | **0.0706（250.2 ms）** |
+
+**三条读数**：
+
+1. **约同 dense**：mqar4 0.2948 vs 0.2957（eventc 0.3411）；mqar8 0.0706 vs 0.0785（eventc 0.2605）。
+2. **更慢**：81.6 / 250.2 ms vs dense 62.3 / 86.8 ms——多一个 H×H 的平方项乘法；本轮宿主偏慢。
+3. **参数 2197504**（dense 1148928）。
+
+**先例**：Second-order RNN（高阶权重；Pineda 1987；Wikipedia Second order RNNs）；
+Higher Order Recurrent Neural Networks（1605.00064）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

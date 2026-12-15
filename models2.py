@@ -3582,6 +3582,35 @@ class MSGroupRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class Quad2RNN(nn.Module):
+    """二次稠密 RNN（§4ef，二阶 RNN）：h = tanh(lam·h + W_in x + h W1ᵀ + (h⊙h) W2ᵀ)。
+
+    与 DenseRNN 相比多一个 W2（H×H）作用在逐元素平方的 h 上；参数 2197504（dense 1148928）。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.8):
+        super().__init__()
+        self.H, self.lam = H, float(lam)
+        self.W_in = nn.Linear(n_in, H)
+        self.W1 = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+        self.W2 = nn.Parameter(torch.randn(H, H) * (0.5 / math.sqrt(H)))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            h2 = h * h
+            h = torch.tanh(self.lam * h + self.W_in(x[:, t]) + h @ self.W1.t() + h2 @ self.W2.t())
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -3646,6 +3675,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("quad2"):
+        return Quad2RNN(n_in, H, **kw), "rnn"
     if name.startswith("msgrp"):
         return MSGroupRNN(n_in, H, **kw), "rnn"
     if name.startswith("mlstm"):

@@ -5691,6 +5691,34 @@ def main():
                   % (_4["msgrp"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Clockwork RNN（Koutnik et al. 2014）；Fast-Slow RNN（Mujika et al. 2017，1705.08639）；",
                   "Multi-Timescale LSTM（Liu et al. 2015）。**新颖性：零。**", ""]
+        _q2 = load("results/quad2_test.json")
+        if _q2 and _q2.get("rows"):
+            _g = {}
+            for _r in _q2["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4ef. 二次稠密 RNN（quad2，二阶 RNN，h⊙h 项）：约同 dense，更慢，mqar8 仍崩", "",
+                  "按指令试二阶/二次循环：`h_t = tanh(lam·h + W_in x_t + h W1ᵀ + (h⊙h) W2ᵀ)`；",
+                  "参数 2197504（dense 1148928，多一个 W2）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：", "",
+                  "| 任务 | dense | eventc@16 | **quad2** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["quad2"]["acc"], _g[_t]["quad2"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **约同 dense**：mqar4 %.4f vs %.4f（eventc %.4f）；mqar8 %.4f vs %.4f（eventc %.4f）。"
+                  % (_4["quad2"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["quad2"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **更慢**：%.1f / %.1f ms vs dense %.1f / %.1f ms——多一个 H×H 的平方项乘法；本轮宿主偏慢。"
+                  % (_4["quad2"]["ms"], _8["quad2"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d）。"
+                  % (_4["quad2"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Second-order RNN（高阶权重；Pineda 1987；Wikipedia Second order RNNs）；",
+                  "Higher Order Recurrent Neural Networks（1605.00064）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
