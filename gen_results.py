@@ -5571,6 +5571,35 @@ def main():
                   % (_4["fastgrnn"]["params"], _4["dense"]["params"]), "",
                   "**先例**：FastGRNN: A Fast, Accurate, Stable and Tiny Kilobyte Sized Gated RNN（Kusupati et al. 2019，1901.02358）。",
                   "**新颖性：零。**", ""]
+        _ll = load("results/lnlstm_test.json")
+        if _ll and _ll.get("rows"):
+            _g = {}
+            for _r in _ll["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4eb. 层归一化 LSTM（lnlstm，Ba et al. 2016 §5.2）：mqar4 0.3353，mqar8 0.0927", "",
+                  "按指令试 LN-LSTM：四个门的线性之和 `W_x x_t + U_h h_{t-1}` 拆 4 份各自过 LayerNorm(H) 再进 LSTM cell；",
+                  "参数 4603904（dense 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：", "",
+                  "| 任务 | dense | eventc@16 | **lnlstm** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["lnlstm"]["acc"], _g[_t]["lnlstm"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **mqar4 高于 dense、低于 eventc；mqar8 接近 dense、远低于 eventc**：mqar4 %.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["lnlstm"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["lnlstm"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **更慢**：%.1f / %.1f ms vs dense %.1f / %.1f ms——本轮宿主偏慢（dense 55.9 ms vs 正常 33~38），只看同轮相对。"
+                  % (_4["lnlstm"]["ms"], _8["lnlstm"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d）。"
+                  % (_4["lnlstm"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Layer Normalization（Ba et al. 2016，1607.06450，§5.2 Layer-Normalized LSTM）；LN LSTM（ICASSP 2020）。",
+                  "**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

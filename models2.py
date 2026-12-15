@@ -3434,6 +3434,43 @@ class FastGRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class LNLSTM(nn.Module):
+    """层归一化 LSTM（§4eb，Ba et al. 2016 §5.2）：四个门的线性之和各自做 LayerNorm。
+
+    gates = W_x x_t + U_h h_{t-1}（4H 维），拆成 4 份各过 LayerNorm(H) 后分别 sigmoid/sigmoid/tanh/sigmoid，
+    标准 LSTM cell 更新。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None):
+        super().__init__()
+        self.H = H
+        self.Wx = nn.Linear(n_in, 4 * H)
+        self.Uh = nn.Linear(H, 4 * H, bias=False)
+        self.lns = nn.ModuleList([nn.LayerNorm(H) for _ in range(4)])
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        c = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            g = self.Wx(x[:, t]) + self.Uh(h)
+            gi, gf, gg, go = g.chunk(4, dim=1)
+            i = torch.sigmoid(self.lns[0](gi))
+            f = torch.sigmoid(self.lns[1](gf))
+            gg = torch.tanh(self.lns[2](gg))
+            o = torch.sigmoid(self.lns[3](go))
+            c = f * c + i * gg
+            h = o * torch.tanh(c)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -3498,6 +3535,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("lnlstm"):
+        return LNLSTM(n_in, H, **kw), "rnn"
     if name.startswith("fastgrnn"):
         return FastGRNN(n_in, H, **kw), "rnn"
     if name.startswith("ligru"):

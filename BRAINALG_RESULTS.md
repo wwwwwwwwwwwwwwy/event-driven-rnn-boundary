@@ -4081,6 +4081,25 @@ GRU 去 reset 门（Ravanelli 2017）。**新颖性：零。**
 **先例**：FastGRNN: A Fast, Accurate, Stable and Tiny Kilobyte Sized Gated RNN（Kusupati et al. 2019，1901.02358）。
 **新颖性：零。**
 
+### 4eb. 层归一化 LSTM（lnlstm，Ba et al. 2016 §5.2）：mqar4 0.3353，mqar8 0.0927
+
+按指令试 LN-LSTM：四个门的线性之和 `W_x x_t + U_h h_{t-1}` 拆 4 份各自过 LayerNorm(H) 再进 LSTM cell；
+参数 4603904（dense 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：
+
+| 任务 | dense | eventc@16 | **lnlstm** |
+|---|---|---|---|
+| mqar4 | 0.2957（55.9 ms） | 0.3411（43.2 ms） | **0.3353（194.2 ms）** |
+| mqar8 | 0.0785（114.9 ms） | 0.2605（73.9 ms） | **0.0927（341.9 ms）** |
+
+**三条读数**：
+
+1. **mqar4 高于 dense、低于 eventc；mqar8 接近 dense、远低于 eventc**：mqar4 0.3353（dense 0.2957，eventc 0.3411）；mqar8 0.0927（dense 0.0785，eventc 0.2605）。
+2. **更慢**：194.2 / 341.9 ms vs dense 55.9 / 114.9 ms——本轮宿主偏慢（dense 55.9 ms vs 正常 33~38），只看同轮相对。
+3. **参数 4603904**（dense 1148928）。
+
+**先例**：Layer Normalization（Ba et al. 2016，1607.06450，§5.2 Layer-Normalized LSTM）；LN LSTM（ICASSP 2020）。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
