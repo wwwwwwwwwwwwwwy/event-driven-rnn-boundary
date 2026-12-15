@@ -3312,6 +3312,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 **先例**：Gated Delta Networks（Yang et al. 2024/2025，arXiv 2412.06464）；DeltaNet（Yang 2024）；
 线性注意力 / 快权重记忆。**新颖性：零。**
 
+### 4cp. 槽记忆 RNN（slotmem，16×64 槽 + softmax 读写）：介于 dense 与 eventc 之间，速度与 eventc 相当
+
+按指令试外部槽记忆：K=16 个 d=64 显式槽（共 1024），`q = W_q x_t`，
+`w = softmax(S·q/√d)`，`S_k ← S_k + w_k·β·(tanh(W_v x_t) − S_k)`，`r = Σ w_k S_k`，
+`h_t = tanh(W_in x_t + W_o r)`。参数 179456（dense 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=5e-4）：
+
+| 任务 | dense | eventc@16 | **slotmem** |
+|---|---|---|---|
+| mqar4 | 0.2957（44.3 ms） | 0.3411（30.2 ms） | **0.3270（30.7 ms）** |
+| mqar8 | 0.0785（89.4 ms） | 0.2605（44.0 ms） | **0.2358（44.4 ms）** |
+
+**三条读数**：
+
+1. **介于 dense 与 eventc 之间**：mqar4 0.3270（dense 0.2957，eventc 0.3411）；mqar8 0.2358（dense 0.0785，eventc 0.2605）。
+2. **速度与 eventc 相当、快于 dense**：30.7 / 44.4 ms（eventc 30.2 / 44.0 ms，dense 44.3 / 89.4 ms）。
+3. **参数 179456**（dense 1148928）。
+
+**先例**：Neural Turing Machines（Graves et al. 2014）；Memory Networks（Weston 2014）；
+Slot Attention / gated slot attention。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

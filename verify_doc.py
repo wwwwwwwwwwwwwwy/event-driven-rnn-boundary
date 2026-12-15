@@ -877,7 +877,7 @@ def main():
                "results/selwssm_test.json", "results/dplrssm_test.json",
                "results/dualssm_test.json", "results/prenorm_test.json",
                "results/binw_test.json", "results/ltc_test.json",
-               "results/gdn_test.json"):
+               "results/gdn_test.json", "results/slotmem_test.json"):
         _dd = load(_p)
         if _dd:
             _walk_num(_dd)

@@ -2447,6 +2447,45 @@ class GatedDeltaNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class SlotMemRNN(nn.Module):
+    """槽记忆 RNN（§4cp）：K=16 个 d=64 的显式槽（共 1024），按输入 query 的 softmax 注意力读写。
+
+    q_t = W_q x_t，logits_k = S_k·q_t/√d，w = softmax(logits)；
+    S_k ← S_k + w_k·β·(tanh(W_v x_t) − S_k)；r_t = Σ_k w_k S_k；
+    h_t = tanh(W_in x_t + W_o r_t)（H 维读出）。
+    """
+
+    fam = "mem"
+
+    def __init__(self, n_in, H, K=16, d=64, beta=0.5):
+        super().__init__()
+        self.H, self.K, self.d, self.beta = H, int(K), int(d), float(beta)
+        self.W_in = nn.Linear(n_in, H)
+        self.W_q = nn.Linear(n_in, self.d)
+        self.W_v = nn.Linear(n_in, self.d)
+        self.W_o = nn.Linear(self.d, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        S = torch.zeros(B, self.K, self.d, device=x.device)
+        scale = 1.0 / math.sqrt(self.d)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            q = self.W_q(xt)
+            logits = torch.einsum("bkd,bd->bk", S, q) * scale
+            w = torch.softmax(logits, dim=-1)
+            v = torch.tanh(self.W_v(xt))
+            S = S + w.unsqueeze(-1) * self.beta * (v.unsqueeze(1) - S)
+            r = torch.einsum("bk,bkd->bd", w, S)
+            h = torch.tanh(self.W_in(xt) + self.W_o(r))
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -2511,6 +2550,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("slotmem"):
+        return SlotMemRNN(n_in, H, **kw), "mem"
     if name.startswith("gdn"):
         d = int(name.split("@")[1]) if "@" in name else 64
         return GatedDeltaNet(n_in, H, d=d, **kw), "mem"
