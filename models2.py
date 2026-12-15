@@ -2270,6 +2270,38 @@ class DPLRSSM(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class DualSSM(nn.Module):
+    """双时间尺度对角 SSM（§4ck）：前一半单元快衰减 0.5、后一半慢衰减 0.99。
+
+    h_t = A·h_{t-1} + W_in x_t；logA 可学习，初始化为两段（快/慢各 H/2）。
+    与 ssm@1 同参数量，只换初始时间尺度分布。
+    """
+
+    fam = "ssm"
+
+    def __init__(self, n_in, H, decay=0.9, lam=None):
+        super().__init__()
+        self.H = H
+        half = H // 2
+        init = torch.cat([torch.full((half,), math.log(0.5)),
+                          torch.full((H - half,), math.log(0.99))])
+        self.logA = nn.Parameter(init)
+        self.W_in = nn.Linear(n_in, H)
+
+    def forward(self, x):
+        Bn, T, _ = x.shape
+        A = torch.exp(self.logA)
+        h = torch.zeros(Bn, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            h = A * h + self.W_in(x[:, t])
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -2334,6 +2366,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("dualssm"):
+        return DualSSM(n_in, H, **kw), "ssm"
     if name.startswith("dplr"):
         r = int(name.split("@")[1]) if "@" in name else 8
         return DPLRSSM(n_in, H, r=r, **kw), "ssm"
