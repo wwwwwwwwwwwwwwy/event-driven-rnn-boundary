@@ -3292,6 +3292,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 **先例**：Liquid Time-Constant Networks（Hasani et al., AAAI 2021，arXiv 2006.04439）；
 连续时间 RNN（CTRNN）与 Neural ODE。**新颖性：零。**
 
+### 4co. 门控 Delta 规则低秩记忆（gdn@64）：mqar4 同 dense，mqar8 好于 dense、低于 eventc
+
+按指令试 gated delta rule：每样本一块 d×d（d=64）快权重 S，q,k,v,g 由 x_t 投影（g=sigmoid 门），
+`S_t = g⊙S_{t-1} + β·k_t(v_t − S_{t-1}ᵀk_t)ᵀ`，`o_t = S_tᵀq_t`，`h_t = tanh(W_in x_t + W_o o_t)`。
+参数 192000（dense 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed（gdn lr=5e-4）：
+
+| 任务 | dense | eventc@16 | **gdn@64** |
+|---|---|---|---|
+| mqar4 | 0.2957（37.7 ms） | 0.3411（21.3 ms） | **0.2957（31.0 ms）** |
+| mqar8 | 0.0785（63.2 ms） | 0.2605（34.5 ms） | **0.1814（38.4 ms）** |
+
+**三条读数**：
+
+1. **mqar4 与 dense 持平**：0.2957（dense 0.2957，eventc 0.3411）；mqar8 高于 dense 但低于 eventc：0.1814（dense 0.0785，eventc 0.2605）。
+2. **比 dense 快**：31.0 / 38.4 ms vs dense 37.7 / 63.2 ms（eventc 21.3 / 34.5 ms）。
+3. **参数 192000**（dense 1148928）。
+
+**先例**：Gated Delta Networks（Yang et al. 2024/2025，arXiv 2412.06464）；DeltaNet（Yang 2024）；
+线性注意力 / 快权重记忆。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

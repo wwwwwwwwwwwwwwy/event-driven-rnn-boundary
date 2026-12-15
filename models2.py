@@ -2406,6 +2406,47 @@ class LTCNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class GatedDeltaNet(nn.Module):
+    """门控 Delta 规则低秩记忆（§4co）：每样本一块 d×d（d=64）快权重 S。
+
+    q,k,v,g = 投影(x_t)（d 维），g = sigmoid(W_g x_t)；
+    recall = Sᵀ k_t；S_t = g ⊙ S_{t-1} + β·k_t (v_t − recall)ᵀ；o_t = S_tᵀ q_t；
+    h_t = tanh(W_in x_t + W_o o_t)（H 维读出）。Δ 规则 + 逐维衰减门。
+    """
+
+    fam = "mem"
+
+    def __init__(self, n_in, H, d=64, beta=0.5):
+        super().__init__()
+        self.H, self.d, self.beta = H, int(d), float(beta)
+        self.W_in = nn.Linear(n_in, H)
+        self.W_q = nn.Linear(n_in, self.d)
+        self.W_k = nn.Linear(n_in, self.d)
+        self.W_v = nn.Linear(n_in, self.d)
+        self.W_g = nn.Linear(n_in, self.d)
+        self.W_o = nn.Linear(self.d, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        S = torch.zeros(B, self.d, self.d, device=x.device)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            q = torch.tanh(self.W_q(xt))
+            k = torch.tanh(self.W_k(xt))
+            v = self.W_v(xt)
+            g = torch.sigmoid(self.W_g(xt))
+            recall = torch.einsum("bik,bi->bk", S, k)
+            S = g.unsqueeze(1) * S + self.beta * k.unsqueeze(2) * (v - recall).unsqueeze(1)
+            o = torch.einsum("bik,bi->bk", S, q)
+            h = torch.tanh(self.W_in(xt) + self.W_o(o))
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -2470,6 +2511,9 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("gdn"):
+        d = int(name.split("@")[1]) if "@" in name else 64
+        return GatedDeltaNet(n_in, H, d=d, **kw), "mem"
     if name.startswith("ltc"):
         return LTCNet(n_in, H, **kw), "rnn"
     if name.startswith("binw"):
