@@ -2837,6 +2837,40 @@ class MGUNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class RGLRU(nn.Module):
+    """Real-Gated Linear Recurrent Unit（§4dk，Griffin，De et al. 2024）：
+
+    a_t = sigmoid(W_a x_t)，i_t = sigmoid(W_i x_t)，c_t = W_in x_t；
+    h_t = a_t ⊙ h_{t-1} + sqrt(1 − a_t²) ⊙ (i_t ⊙ c_t)。
+    逐单元输入依赖衰减 + 输入门，无 W。参数量 3·(n_in+1)·H。
+    """
+
+    fam = "ssm"
+
+    def __init__(self, n_in, H, lam=None):
+        super().__init__()
+        self.H = H
+        self.W_in = nn.Linear(n_in, H)
+        self.W_a = nn.Linear(n_in, H)
+        self.W_i = nn.Linear(n_in, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            a = torch.sigmoid(self.W_a(xt))
+            i = torch.sigmoid(self.W_i(xt))
+            c = self.W_in(xt)
+            h = a * h + torch.sqrt(torch.clamp(1.0 - a * a, min=1e-6)) * (i * c)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -2901,6 +2935,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("rglru"):
+        return RGLRU(n_in, H, **kw), "ssm"
     if name.startswith("mgu"):
         return MGUNet(n_in, H, **kw), "rnn"
     if name.startswith("mirnn"):

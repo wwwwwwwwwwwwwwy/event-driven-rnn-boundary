@@ -5031,6 +5031,37 @@ def main():
                   % (_4["mgu"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Minimal Gated Unit for Recurrent Neural Networks（Zhou et al. 2016）；",
                   "Simplified Minimal Gated Unit Variations（Heck & Salem 2017）。**新颖性：零。**", ""]
+        _rg = load("results/rglru_test.json")
+        if _rg and _rg.get("rows"):
+            _g = {}
+            for _r in _rg["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4dk. RG-LRU（Griffin，De et al. 2024）：mqar4 同 dense，mqar8 只到 0.1733，远低于 eventc", "",
+                  "按指令试 RG-LRU：`a_t = sigmoid(W_a x_t)`，`i_t = sigmoid(W_i x_t)`，`c_t = W_in x_t`，",
+                  "`h_t = a_t ⊙ h_{t-1} + sqrt(1−a_t²) ⊙ (i_t ⊙ c_t)`（逐单元输入依赖衰减 + 输入门，无 W；参数 301056）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed（lr=5e-4）：", "",
+                  "| 任务 | dense | eventc@16 | **rglru** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["rglru"]["acc"], _g[_t]["rglru"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **mqar4 同 dense、mqar8 只到 0.1733**：mqar4 %.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["rglru"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["rglru"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **速度同 dense**：%.1f / %.1f ms vs dense %.1f / %.1f ms——本轮宿主偏慢（dense 73 ms vs 正常 33~38），"
+                  "只看同轮相对。"
+                  % (_4["rglru"]["ms"], _8["rglru"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d）。"
+                  % (_4["rglru"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Griffin: Mixing Gated Linear Recurrences with Local Attention（De et al. 2024，2402.19427）的 RG-LRU；",
+                  "输入依赖衰减的 Mamba/GLA/Hawk 系列。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

@@ -3721,6 +3721,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：
 **先例**：Minimal Gated Unit for Recurrent Neural Networks（Zhou et al. 2016）；
 Simplified Minimal Gated Unit Variations（Heck & Salem 2017）。**新颖性：零。**
 
+### 4dk. RG-LRU（Griffin，De et al. 2024）：mqar4 同 dense，mqar8 只到 0.1733，远低于 eventc
+
+按指令试 RG-LRU：`a_t = sigmoid(W_a x_t)`，`i_t = sigmoid(W_i x_t)`，`c_t = W_in x_t`，
+`h_t = a_t ⊙ h_{t-1} + sqrt(1−a_t²) ⊙ (i_t ⊙ c_t)`（逐单元输入依赖衰减 + 输入门，无 W；参数 301056）。
+mqar4 与 mqar8，H=1024，600 步，1 seed（lr=5e-4）：
+
+| 任务 | dense | eventc@16 | **rglru** |
+|---|---|---|---|
+| mqar4 | 0.2957（72.9 ms） | 0.3411（59.4 ms） | **0.2957（79.3 ms）** |
+| mqar8 | 0.0785（119.5 ms） | 0.2605（95.0 ms） | **0.1733（122.5 ms）** |
+
+**三条读数**：
+
+1. **mqar4 同 dense、mqar8 只到 0.1733**：mqar4 0.2957（dense 0.2957，eventc 0.3411）；mqar8 0.1733（dense 0.0785，eventc 0.2605）。
+2. **速度同 dense**：79.3 / 122.5 ms vs dense 72.9 / 119.5 ms——本轮宿主偏慢（dense 73 ms vs 正常 33~38），只看同轮相对。
+3. **参数 301056**（dense 1148928）。
+
+**先例**：Griffin: Mixing Gated Linear Recurrences with Local Attention（De et al. 2024，2402.19427）的 RG-LRU；
+输入依赖衰减的 Mamba/GLA/Hawk 系列。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
