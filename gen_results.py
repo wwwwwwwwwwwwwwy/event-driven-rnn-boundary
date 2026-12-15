@@ -4640,6 +4640,36 @@ def main():
                   % (_4["scalssm"]["params"], _4["ssm@1"]["params"]), "",
                   "**先例**：Mamba-2 / State Space Duality 的 scalar-times-identity 结构（Dao & Gu 2024，2405.21060）。",
                   "**新颖性：零。**", ""]
+        _at = load("results/attn_test.json")
+        if _at and _at.get("rows"):
+            _g = {}
+            for _r in _at["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4cx. 单层因果自注意力基线（attn，仓库已有类）：同预算下也未超 eventc，慢且参数多", "",
+                  "按指令测仓库里已有但没单独记录的 `AttnBlock`（1 层因果自注意力，4 头，embed→qkv→softmax→proj→LN，",
+                  "lr=1e-3）。mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | **attn** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["attn"]["acc"], _g[_t]["attn"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **精度低于 eventc、高于 dense**：mqar4 %.4f（eventc %.4f，dense %.4f）；"
+                  "mqar8 %.4f（eventc %.4f，dense %.4f）。"
+                  % (_4["attn"]["acc"], _4["eventc@16"]["acc"], _4["dense"]["acc"],
+                     _8["attn"]["acc"], _8["eventc@16"]["acc"], _8["dense"]["acc"]),
+                  "2. **更慢**：%.1f / %.1f ms vs eventc %.1f / %.1f ms、dense %.1f / %.1f ms。"
+                  % (_4["attn"]["ms"], _8["attn"]["ms"], _4["eventc@16"]["ms"], _8["eventc@16"]["ms"],
+                     _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（eventc/dense %d）。"
+                  % (_4["attn"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Transformer / 因果自注意力（Vaswani et al. 2017）；MQAR 任务（Zoology，Arora et al. 2023/2024）",
+                  "及注意力解 MQAR 的理论。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

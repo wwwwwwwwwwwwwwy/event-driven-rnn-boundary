@@ -3468,6 +3468,25 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 **先例**：Mamba-2 / State Space Duality 的 scalar-times-identity 结构（Dao & Gu 2024，2405.21060）。
 **新颖性：零。**
 
+### 4cx. 单层因果自注意力基线（attn，仓库已有类）：同预算下也未超 eventc，慢且参数多
+
+按指令测仓库里已有但没单独记录的 `AttnBlock`（1 层因果自注意力，4 头，embed→qkv→softmax→proj→LN，
+lr=1e-3）。mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **attn** |
+|---|---|---|---|
+| mqar4 | 0.2957（40.0 ms） | 0.3411（28.4 ms） | **0.3331（90.7 ms）** |
+| mqar8 | 0.0785（59.7 ms） | 0.2605（39.3 ms） | **0.2465（120.0 ms）** |
+
+**三条读数**：
+
+1. **精度低于 eventc、高于 dense**：mqar4 0.3331（eventc 0.3411，dense 0.2957）；mqar8 0.2465（eventc 0.2605，dense 0.0785）。
+2. **更慢**：90.7 / 120.0 ms vs eventc 28.4 / 39.3 ms、dense 40.0 / 59.7 ms。
+3. **参数 4300800**（eventc/dense 1148928）。
+
+**先例**：Transformer / 因果自注意力（Vaswani et al. 2017）；MQAR 任务（Zoology，Arora et al. 2023/2024）
+及注意力解 MQAR 的理论。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
