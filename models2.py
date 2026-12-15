@@ -2582,6 +2582,42 @@ class RecDropRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class WNRNN(nn.Module):
+    """权重归一化 RNN（§4ct）：W = g·v/||v||_F，W_in 同（Salimans & Kingma 2016）。
+
+    h_t = tanh(lam·h_{t-1} + W_in_norm x_t + h_{t-1} W_normᵀ)；
+    g 为标量（初值 = v 的 Frobenius 范数，使初始 W_norm = v）。参数量 = dense + 2 个标量。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.8):
+        super().__init__()
+        self.H, self.lam = H, float(lam)
+        v = torch.randn(H, H) * (1.2 / math.sqrt(H))
+        self.v = nn.Parameter(v)
+        self.g = nn.Parameter(v.norm().clone().reshape(1))
+        vin = torch.empty(H, n_in).uniform_(-1.0 / math.sqrt(n_in), 1.0 / math.sqrt(n_in))
+        self.v_in = nn.Parameter(vin)
+        self.g_in = nn.Parameter(vin.norm().clone().reshape(1))
+        self.bias = nn.Parameter(torch.zeros(H))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        W = self.v * (self.g / (self.v.norm() + 1e-6))
+        Wi = self.v_in * (self.g_in / (self.v_in.norm() + 1e-6))
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            u = torch.nn.functional.linear(x[:, t], Wi, self.bias)
+            h = torch.tanh(self.lam * h + u + h @ W.t())
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -2646,6 +2682,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("wnrnn"):
+        return WNRNN(n_in, H, **kw), "rnn"
     if name.startswith("recdrop"):
         p = float(name.split("@")[1]) if "@" in name else 0.1
         return RecDropRNN(n_in, H, p=p, **kw), "rnn"

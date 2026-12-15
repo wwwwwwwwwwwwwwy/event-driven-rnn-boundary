@@ -4525,6 +4525,35 @@ def main():
                   % _4["recdrop@0.1"]["params"], "",
                   "**先例**：Variational Dropout for RNN（Gal & Ghahramani, NeurIPS 2016，同一 mask 贯穿所有时间步）；",
                   "recurrent dropout；Zoneout（2017，§7 表）。**新颖性：零。**", ""]
+        _wn = load("results/wnrnn_test.json")
+        if _wn and _wn.get("rows"):
+            _g = {}
+            for _r in _wn["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4ct. 权重归一化 RNN（wnrnn，W=g·v/‖v‖）：约同 dense，mqar8 仍远低于 eventc", "",
+                  "按指令试训练侧重参数化：`W = g·v/‖v‖_F`、`W_in` 同（Salimans & Kingma 2016）；",
+                  "g 为标量、初值 = v 的 Frobenius 范数（使初始 W_norm = v）。参数 1148930（dense + 2 个标量）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：", "",
+                  "| 任务 | dense | eventc@16 | **wnrnn** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["wnrnn"]["acc"], _g[_t]["wnrnn"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **mqar4 与 dense 持平**：%.4f vs %.4f（eventc %.4f）；"
+                  "mqar8 比 dense 略高、仍远低于 eventc：%.4f vs %.4f（eventc %.4f）。"
+                  % (_4["wnrnn"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["wnrnn"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **速度同 dense**：%.1f / %.1f ms vs dense %.1f / %.1f ms。"
+                  % (_4["wnrnn"]["ms"], _8["wnrnn"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d + 2 个标量）。第一次同配置跑 mqar8 出 108.7 ms，复跑 57.2 ms，前一次弃用。"
+                  % (_4["wnrnn"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Weight Normalization（Salimans & Kingma, NeurIPS 2016）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

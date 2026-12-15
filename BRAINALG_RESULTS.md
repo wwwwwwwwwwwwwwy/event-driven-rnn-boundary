@@ -3391,6 +3391,25 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
 **先例**：Variational Dropout for RNN（Gal & Ghahramani, NeurIPS 2016，同一 mask 贯穿所有时间步）；
 recurrent dropout；Zoneout（2017，§7 表）。**新颖性：零。**
 
+### 4ct. 权重归一化 RNN（wnrnn，W=g·v/‖v‖）：约同 dense，mqar8 仍远低于 eventc
+
+按指令试训练侧重参数化：`W = g·v/‖v‖_F`、`W_in` 同（Salimans & Kingma 2016）；
+g 为标量、初值 = v 的 Frobenius 范数（使初始 W_norm = v）。参数 1148930（dense + 2 个标量）。
+mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
+
+| 任务 | dense | eventc@16 | **wnrnn** |
+|---|---|---|---|
+| mqar4 | 0.2957（32.8 ms） | 0.3411（27.5 ms） | **0.2969（37.0 ms）** |
+| mqar8 | 0.0785（55.3 ms） | 0.2605（35.8 ms） | **0.1204（57.2 ms）** |
+
+**三条读数**：
+
+1. **mqar4 与 dense 持平**：0.2969 vs 0.2957（eventc 0.3411）；mqar8 比 dense 略高、仍远低于 eventc：0.1204 vs 0.0785（eventc 0.2605）。
+2. **速度同 dense**：37.0 / 57.2 ms vs dense 32.8 / 55.3 ms。
+3. **参数 1148930**（dense 1148928 + 2 个标量）。第一次同配置跑 mqar8 出 108.7 ms，复跑 57.2 ms，前一次弃用。
+
+**先例**：Weight Normalization（Salimans & Kingma, NeurIPS 2016）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
