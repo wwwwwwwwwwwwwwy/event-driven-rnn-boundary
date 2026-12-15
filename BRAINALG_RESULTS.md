@@ -4217,6 +4217,24 @@ LIF 脉冲 RNN / LSNN（Bellec et al. 2018）。**新颖性：零。**
 **先例**：Noisy Recurrent Neural Networks（Lim et al. NeurIPS 2021）；Noise-based regularizers for RNNs（Dieng 2018）。
 **新颖性：零。**
 
+### 4ei. FastRNN（α、β 两个可学习标量的加权残差）：mqar4 0.3272、mqar8 0.1161，低于 eventc
+
+按指令试 FastRNN：`h_t = α·h_{t-1} + β·tanh(W_in x_t + h_{t-1} Wᵀ)`，α = σ(a)、β = σ(b) 两个可学习标量（初值 0.5）；
+参数 1148930（dense + 2）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：
+
+| 任务 | dense | eventc@16 | **fastrnn** |
+|---|---|---|---|
+| mqar4 | 0.2957（50.7 ms） | 0.3411（41.6 ms） | **0.3272（54.7 ms）** |
+| mqar8 | 0.0785（78.6 ms） | 0.2605（64.5 ms） | **0.1161（84.1 ms）** |
+
+**三条读数**：
+
+1. **均低于 eventc、高于 dense**：mqar4 0.3272（dense 0.2957，eventc 0.3411）；mqar8 0.1161（dense 0.0785，eventc 0.2605）。
+2. **速度同 dense**：54.7 / 84.1 ms vs dense 50.7 / 78.6 ms——本轮宿主偏慢（dense 50.7 ms vs 正常 33~38），只看同轮相对。
+3. **参数 1148930**（dense 1148928）。
+
+**先例**：FastRNN / FastGRNN（Kusupati et al. 2019，1901.02358，NeurIPS 2018）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

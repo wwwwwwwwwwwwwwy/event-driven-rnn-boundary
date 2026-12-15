@@ -3674,6 +3674,37 @@ class NoisyRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class FastRNN(nn.Module):
+    """FastRNN（§4ei，Kusupati et al. 2019）：h_t = α·h_{t-1} + β·tanh(W_in x_t + h_{t-1} Wᵀ)。
+
+    α = sigmoid(a_logit)、β = sigmoid(b_logit) 为两个可学习标量（初值 0.5）；参数 = dense + 2。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None):
+        super().__init__()
+        self.H = H
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+        self.a_logit = nn.Parameter(torch.tensor(0.0))
+        self.b_logit = nn.Parameter(torch.tensor(0.0))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        al = torch.sigmoid(self.a_logit)
+        be = torch.sigmoid(self.b_logit)
+        out = []
+        for t in range(T):
+            h = al * h + be * torch.tanh(self.W_in(x[:, t]) + h @ self.W.t())
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -3738,6 +3769,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("fastrnn"):
+        return FastRNN(n_in, H, **kw), "rnn"
     if name.startswith("noisyrnn"):
         return NoisyRNN(n_in, H, **kw), "rnn"
     if name.startswith("lifrnn"):

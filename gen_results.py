@@ -5776,6 +5776,34 @@ def main():
                   "3. **参数同 dense**（%d）。" % _4["noisyrnn"]["params"], "",
                   "**先例**：Noisy Recurrent Neural Networks（Lim et al. NeurIPS 2021）；Noise-based regularizers for RNNs（Dieng 2018）。",
                   "**新颖性：零。**", ""]
+        _fr = load("results/fastrnn_test.json")
+        if _fr and _fr.get("rows"):
+            _g = {}
+            for _r in _fr["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4ei. FastRNN（α、β 两个可学习标量的加权残差）：mqar4 0.3272、mqar8 0.1161，低于 eventc", "",
+                  "按指令试 FastRNN：`h_t = α·h_{t-1} + β·tanh(W_in x_t + h_{t-1} Wᵀ)`，α = σ(a)、β = σ(b) 两个可学习标量（初值 0.5）；",
+                  "参数 1148930（dense + 2）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：", "",
+                  "| 任务 | dense | eventc@16 | **fastrnn** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["fastrnn"]["acc"], _g[_t]["fastrnn"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **均低于 eventc、高于 dense**：mqar4 %.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["fastrnn"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["fastrnn"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **速度同 dense**：%.1f / %.1f ms vs dense %.1f / %.1f ms——本轮宿主偏慢（dense 50.7 ms vs 正常 33~38），只看同轮相对。"
+                  % (_4["fastrnn"]["ms"], _8["fastrnn"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d）。"
+                  % (_4["fastrnn"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：FastRNN / FastGRNN（Kusupati et al. 2019，1901.02358，NeurIPS 2018）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
