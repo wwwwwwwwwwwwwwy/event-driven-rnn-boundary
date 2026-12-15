@@ -4908,6 +4908,38 @@ def main():
                   % (_4["sru"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Simple Recurrent Units for Highly Parallelizable Recurrence（Lei & Zhang, ACL 2018 / 1709.02755）；",
                   "Minimal Gated Unit（Zhou et al. 2016）。**新颖性：零。**", ""]
+        _dt = load("results/delta_test.json")
+        if _dt and _dt.get("rows"):
+            _g = {}
+            for _r in _dt["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4dg. 全 H×H DeltaNet（delta，600 步跑满）：精度介于 dense 与 eventc 之间，慢 30~50 倍", "",
+                  "按指令把仓库已有 `DeltaNet`（全 H×H 快权重记忆 S，Δ 规则 `S ← S + η·k(v − Sᵀk)ᵀ`）在 H=1024 跑满 600 步",
+                  "（2 步探针 2542.60 ms/step，见 §4de 末尾）。参数 2197504（dense 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：", "",
+                  "| 任务 | dense | eventc@16 | **delta** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["delta"]["acc"], _g[_t]["delta"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **精度介于 dense 与 eventc 之间**：mqar4 %.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["delta"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["delta"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **同轮慢 30~50 倍**：%.1f / %.1f ms vs 同轮 dense %.1f / %.1f ms、eventc %.1f / %.1f ms。"
+                  "本轮宿主整体偏慢（20 步 ssm@1 诊断 53.0 ms/step，正常 14~23；dense 也 160 ms vs 正常 33~38），"
+                  "绝对 ms 不可与前几节横比。"
+                  % (_4["delta"]["ms"], _8["delta"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"],
+                     _4["eventc@16"]["ms"], _8["eventc@16"]["ms"]),
+                  "3. **参数 %d**（dense %d）；记忆矩阵 S 是 B×H×H，CPU 上每步 O(B·H²) 外积与读。"
+                  % (_4["delta"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：DeltaNet（Yang et al. 2024，Parallelizing Linear Transformers with the Delta Rule over",
+                  "Sequence Length）；Gated Delta Networks（2412.06464）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

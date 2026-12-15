@@ -3643,6 +3643,25 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=5e-4）：
 **先例**：Simple Recurrent Units for Highly Parallelizable Recurrence（Lei & Zhang, ACL 2018 / 1709.02755）；
 Minimal Gated Unit（Zhou et al. 2016）。**新颖性：零。**
 
+### 4dg. 全 H×H DeltaNet（delta，600 步跑满）：精度介于 dense 与 eventc 之间，慢 30~50 倍
+
+按指令把仓库已有 `DeltaNet`（全 H×H 快权重记忆 S，Δ 规则 `S ← S + η·k(v − Sᵀk)ᵀ`）在 H=1024 跑满 600 步
+（2 步探针 2542.60 ms/step，见 §4de 末尾）。参数 2197504（dense 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
+
+| 任务 | dense | eventc@16 | **delta** |
+|---|---|---|---|
+| mqar4 | 0.2957（160.1 ms） | 0.3411（169.8 ms） | **0.3221（3546.3 ms）** |
+| mqar8 | 0.0785（118.2 ms） | 0.2605（100.8 ms） | **0.2158（4981.4 ms）** |
+
+**三条读数**：
+
+1. **精度介于 dense 与 eventc 之间**：mqar4 0.3221（dense 0.2957，eventc 0.3411）；mqar8 0.2158（dense 0.0785，eventc 0.2605）。
+2. **同轮慢 30~50 倍**：3546.3 / 4981.4 ms vs 同轮 dense 160.1 / 118.2 ms、eventc 169.8 / 100.8 ms。本轮宿主整体偏慢（20 步 ssm@1 诊断 53.0 ms/step，正常 14~23；dense 也 160 ms vs 正常 33~38），绝对 ms 不可与前几节横比。
+3. **参数 2197504**（dense 1148928）；记忆矩阵 S 是 B×H×H，CPU 上每步 O(B·H²) 外积与读。
+
+**先例**：DeltaNet（Yang et al. 2024，Parallelizing Linear Transformers with the Delta Rule over
+Sequence Length）；Gated Delta Networks（2412.06464）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
