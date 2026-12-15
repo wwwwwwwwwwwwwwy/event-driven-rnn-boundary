@@ -3623,6 +3623,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
 另：全 H×H 的 DeltaNet 在 H=1024 探测为 2542.60 ms/step（results/deltaprobe_test.json，2 步探针），
 600 步约 25 分钟/任务，本轮未跑满 600 步（先例：DeltaNet，Yang et al. 2024）。
 
+### 4df. 简单循环单元（sru，Lei et al. 2017）：mqar4 同 dense，mqar8 只到 0.1714，快于 eventc
+
+按指令试 SRU：`f_t = sigmoid(W_f x_t + b_f)`，`c_t = tanh(W_in x_t)`，
+`h_t = f_t ⊙ h_{t-1} + (1−f_t) ⊙ c_t`（无 H×H 的 W；参数 200704，dense 1148928）。
+mqar4 与 mqar8，H=1024，600 步，1 seed（lr=5e-4）：
+
+| 任务 | dense | eventc@16 | **sru** |
+|---|---|---|---|
+| mqar4 | 0.2957（36.5 ms） | 0.3411（25.0 ms） | **0.2957（20.1 ms）** |
+| mqar8 | 0.0785（61.1 ms） | 0.2605（44.8 ms） | **0.1714（34.3 ms）** |
+
+**三条读数**：
+
+1. **mqar4 与 dense 持平、mqar8 只到 0.1714**：mqar4 0.2957（dense 0.2957，eventc 0.3411）；mqar8 0.1714（dense 0.0785，eventc 0.2605）。
+2. **比 eventc 快、比 dense 快**：20.1 / 34.3 ms（eventc 25.0 / 44.8 ms，dense 36.5 / 61.1 ms）。
+3. **参数 200704**（dense 1148928）。
+
+**先例**：Simple Recurrent Units for Highly Parallelizable Recurrence（Lei & Zhang, ACL 2018 / 1709.02755）；
+Minimal Gated Unit（Zhou et al. 2016）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

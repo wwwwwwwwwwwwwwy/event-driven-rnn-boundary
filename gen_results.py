@@ -4877,6 +4877,37 @@ def main():
                   % (_4["dense2"]["params"], _4["dense"]["params"]), "",
                   "另：全 H×H 的 DeltaNet 在 H=1024 探测为 2542.60 ms/step（results/deltaprobe_test.json，2 步探针），",
                   "600 步约 25 分钟/任务，本轮未跑满 600 步（先例：DeltaNet，Yang et al. 2024）。", ""]
+        _sr = load("results/sru_test.json")
+        if _sr and _sr.get("rows"):
+            _g = {}
+            for _r in _sr["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4df. 简单循环单元（sru，Lei et al. 2017）：mqar4 同 dense，mqar8 只到 0.1714，快于 eventc", "",
+                  "按指令试 SRU：`f_t = sigmoid(W_f x_t + b_f)`，`c_t = tanh(W_in x_t)`，",
+                  "`h_t = f_t ⊙ h_{t-1} + (1−f_t) ⊙ c_t`（无 H×H 的 W；参数 200704，dense 1148928）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed（lr=5e-4）：", "",
+                  "| 任务 | dense | eventc@16 | **sru** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["sru"]["acc"], _g[_t]["sru"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **mqar4 与 dense 持平、mqar8 只到 0.1714**：mqar4 %.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["sru"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["sru"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **比 eventc 快、比 dense 快**：%.1f / %.1f ms（eventc %.1f / %.1f ms，dense %.1f / %.1f ms）。"
+                  % (_4["sru"]["ms"], _8["sru"]["ms"], _4["eventc@16"]["ms"], _8["eventc@16"]["ms"],
+                     _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d）。"
+                  % (_4["sru"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Simple Recurrent Units for Highly Parallelizable Recurrence（Lei & Zhang, ACL 2018 / 1709.02755）；",
+                  "Minimal Gated Unit（Zhou et al. 2016）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

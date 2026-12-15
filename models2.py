@@ -2742,6 +2742,37 @@ class Dense2RNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class SRUNet(nn.Module):
+    """简单循环单元（§4df，SRU，Lei et al. 2017）：输入决定的遗忘门，无 recurrent gate。
+
+    f_t = sigmoid(W_f x_t + b_f)；c_t = tanh(W_in x_t)；h_t = f_t ⊙ h_{t-1} + (1−f_t) ⊙ c_t。
+    没有 H×H 的 W；参数量 2·(n_in+1)·H。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None):
+        super().__init__()
+        self.H = H
+        self.W_in = nn.Linear(n_in, H)
+        self.W_f = nn.Linear(n_in, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            f = torch.sigmoid(self.W_f(xt))
+            c = torch.tanh(self.W_in(xt))
+            h = f * h + (1.0 - f) * c
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -2806,6 +2837,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("sru"):
+        return SRUNet(n_in, H, **kw), "rnn"
     if name.startswith("dense2"):
         return Dense2RNN(n_in, H, **kw), "rnn"
     if name.startswith("imrn"):
