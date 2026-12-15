@@ -2302,6 +2302,41 @@ class DualSSM(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class PreNormRNN(nn.Module):
+    """预激活 LayerNorm RNN（§4cl）：先把循环+输入的和做 LayerNorm，再进 tanh。
+
+    a_t = lam·h_{t-1} + W_in x_t + h_{t-1} Wᵀ；a_hat = LayerNorm(a_t；逐样本对 H 求均值方差)；
+    h_t = tanh(a_hat)（gamma=1、beta=0 初始化，可学习）。与 §4bq 的后置 RMSNorm 对照。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.8):
+        super().__init__()
+        self.H, self.lam = H, float(lam)
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+        self.gain = nn.Parameter(torch.ones(H))
+        self.bias = nn.Parameter(torch.zeros(H))
+        self.eps = 1e-5
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            a = self.lam * h + self.W_in(x[:, t]) + h @ self.W.t()
+            mu = a.mean(dim=-1, keepdim=True)
+            var = ((a - mu) ** 2).mean(dim=-1, keepdim=True)
+            a = (a - mu) / torch.sqrt(var + self.eps) * self.gain + self.bias
+            h = torch.tanh(a)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -2366,6 +2401,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("prenorm"):
+        return PreNormRNN(n_in, H, **kw), "rnn"
     if name.startswith("dualssm"):
         return DualSSM(n_in, H, **kw), "ssm"
     if name.startswith("dplr"):

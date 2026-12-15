@@ -3231,6 +3231,27 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 **先例**：多时间尺度对角初始化（S4D，Gu et al. 2022）；Multi-Timescale LSTM（2015）；多尺度 SSM 文献。
 **新颖性：零。**
 
+### 4cl. 预激活 LayerNorm RNN（prenorm）：崩到随机/低水平且更慢（与 §4bq 后置 RMSNorm 同归）
+
+按指令试预激活归一化：`a_t = 0.8·h_{t-1} + W_in x_t + h_{t-1} Wᵀ`，
+对 a_t 逐样本做 LayerNorm（γ=1、β=0 可学习），`h_t = tanh(a_hat)`；与 §4bq 的后置 RMSNorm 对照。
+参数 1150976（dense 1148928，多 γ/β 2048）。mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **prenorm** |
+|---|---|---|---|
+| mqar4 | 0.2957（38.3 ms） | 0.3411（38.8 ms） | **0.1341（60.4 ms）** |
+| mqar8 | 0.0785（60.0 ms） | 0.2605（39.9 ms） | **0.0684（71.3 ms）** |
+
+**三条读数**：
+
+1. **崩**：mqar4 0.1341 明显低于 dense 0.2957 与 eventc 0.3411；mqar8 0.0684 在随机水平附近。
+2. **更慢**：60.4 / 71.3 ms vs dense 38.3 / 60.0 ms——每步多 mean/var/rsqrt/affine；本轮计时整体比 §4ck 偏高（dense 32.5 → 38.3 ms），只看同轮相对。
+3. **参数 1150976**（dense 1148928）。
+
+**先例**：Layer Normalization（Ba et al. 2016，明确用于 RNN 的每步归一化）；
+Pre-LN（Xiong et al. 2020《On Layer Normalization in the Transformer Architecture》）；LN LSTM（ICASSP 2020）。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

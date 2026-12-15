@@ -4278,6 +4278,35 @@ def main():
                   % (_4["dualssm"]["params"], _4["dualssm"]["acc"], _8["dualssm"]["acc"]), "",
                   "**先例**：多时间尺度对角初始化（S4D，Gu et al. 2022）；Multi-Timescale LSTM（2015）；多尺度 SSM 文献。",
                   "**新颖性：零。**", ""]
+        _pn = load("results/prenorm_test.json")
+        if _pn and _pn.get("rows"):
+            _g = {}
+            for _r in _pn["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4cl. 预激活 LayerNorm RNN（prenorm）：崩到随机/低水平且更慢（与 §4bq 后置 RMSNorm 同归）", "",
+                  "按指令试预激活归一化：`a_t = 0.8·h_{t-1} + W_in x_t + h_{t-1} Wᵀ`，",
+                  "对 a_t 逐样本做 LayerNorm（γ=1、β=0 可学习），`h_t = tanh(a_hat)`；与 §4bq 的后置 RMSNorm 对照。",
+                  "参数 1150976（dense 1148928，多 γ/β 2048）。mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | **prenorm** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["prenorm"]["acc"], _g[_t]["prenorm"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **崩**：mqar4 %.4f 明显低于 dense %.4f 与 eventc %.4f；mqar8 %.4f 在随机水平附近。"
+                  % (_4["prenorm"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"], _8["prenorm"]["acc"]),
+                  "2. **更慢**：%.1f / %.1f ms vs dense %.1f / %.1f ms——每步多 mean/var/rsqrt/affine；"
+                  "本轮计时整体比 §4ck 偏高（dense 32.5 → 38.3 ms），只看同轮相对。"
+                  % (_4["prenorm"]["ms"], _8["prenorm"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d）。" % (_4["prenorm"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Layer Normalization（Ba et al. 2016，明确用于 RNN 的每步归一化）；",
+                  "Pre-LN（Xiong et al. 2020《On Layer Normalization in the Transformer Architecture》）；LN LSTM（ICASSP 2020）。",
+                  "**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
