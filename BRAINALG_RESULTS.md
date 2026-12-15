@@ -3682,6 +3682,25 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
 **先例**：On Multiplicative Integration with Recurrent Neural Networks（Wu et al., NeurIPS 2016）。
 **新颖性：零。**
 
+### 4di. LSTM 基线（lstm，仓库已有类，之前没在 mqar 上测）：mqar4 0.3349 接近 eventc，mqar8 只到 0.1656
+
+按指令补齐 LSTM 基线（`nn.LSTM`，H=1024，lr=1e-3；参数 4599808，dense 1148928）。
+mqar4 与 mqar8，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **lstm** |
+|---|---|---|---|
+| mqar4 | 0.2957（74.5 ms） | 0.3411（59.8 ms） | **0.3349（161.0 ms）** |
+| mqar8 | 0.0785（116.5 ms） | 0.2605（97.1 ms） | **0.1656（262.4 ms）** |
+
+**三条读数**：
+
+1. **mqar4 高于 dense、低于 eventc**：0.3349（dense 0.2957，eventc 0.3411）；mqar8 高于 dense 但低于 eventc：0.1656（dense 0.0785，eventc 0.2605）。
+2. **更慢**：161.0 / 262.4 ms vs dense 74.5 / 116.5 ms——本轮宿主偏慢（dense 75 ms vs 正常 33~38），只看同轮相对。
+3. **参数 4599808**（dense 1148928）。
+
+**先例**：Long Short-Term Memory（Hochreiter & Schmidhuber 1997）；Gers & Schmidhuber 2001。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

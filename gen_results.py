@@ -4971,6 +4971,36 @@ def main():
                   % (_4["mirnn"]["params"], _4["dense"]["params"]), "",
                   "**先例**：On Multiplicative Integration with Recurrent Neural Networks（Wu et al., NeurIPS 2016）。",
                   "**新颖性：零。**", ""]
+        _ls = load("results/lstm_test.json")
+        if _ls and _ls.get("rows"):
+            _g = {}
+            for _r in _ls["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4di. LSTM 基线（lstm，仓库已有类，之前没在 mqar 上测）：mqar4 0.3349 接近 eventc，mqar8 只到 0.1656", "",
+                  "按指令补齐 LSTM 基线（`nn.LSTM`，H=1024，lr=1e-3；参数 4599808，dense 1148928）。",
+                  "mqar4 与 mqar8，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | **lstm** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["lstm"]["acc"], _g[_t]["lstm"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **mqar4 高于 dense、低于 eventc**：%.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 高于 dense 但低于 eventc：%.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["lstm"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["lstm"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **更慢**：%.1f / %.1f ms vs dense %.1f / %.1f ms——本轮宿主偏慢（dense 75 ms vs 正常 33~38），"
+                  "只看同轮相对。"
+                  % (_4["lstm"]["ms"], _8["lstm"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d）。"
+                  % (_4["lstm"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Long Short-Term Memory（Hochreiter & Schmidhuber 1997）；Gers & Schmidhuber 2001。",
+                  "**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
