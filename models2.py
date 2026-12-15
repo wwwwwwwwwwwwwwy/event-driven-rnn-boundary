@@ -3014,6 +3014,45 @@ class MambaLite(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class CIFGNet(nn.Module):
+    """耦合输入-遗忘门 LSTM（§4dp，CIFG，Greff et al. 2017）：输入门 = 1 − 遗忘门。
+
+    f = sigmoid(W_f x + U_f h)；i = 1 − f；g = tanh(W_g x + U_g h)；o = sigmoid(W_o x + U_o h)；
+    c_t = f⊙c_{t-1} + i⊙g；h_t = o⊙tanh(c_t)。三个门（普通 LSTM 是四个）。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None):
+        super().__init__()
+        self.H = H
+        self.W_f = nn.Linear(n_in, H)
+        self.U_f = nn.Linear(H, H)
+        self.W_g = nn.Linear(n_in, H)
+        self.U_g = nn.Linear(H, H)
+        self.W_o = nn.Linear(n_in, H)
+        self.U_o = nn.Linear(H, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        c = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            f = torch.sigmoid(self.W_f(xt) + self.U_f(h))
+            i = 1.0 - f
+            g = torch.tanh(self.W_g(xt) + self.U_g(h))
+            o = torch.sigmoid(self.W_o(xt) + self.U_o(h))
+            c = f * c + i * g
+            h = o * torch.tanh(c)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -3078,6 +3117,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("cifg"):
+        return CIFGNet(n_in, H, **kw), "rnn"
     if name.startswith("mambalite"):
         return MambaLite(n_in, H, **kw), "ssm"
     if name.startswith("sarnn"):

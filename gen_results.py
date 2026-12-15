@@ -5185,6 +5185,36 @@ def main():
                   % (_4["mambalite"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Mamba: Linear-Time Sequence Modeling with Selective State Spaces（Gu & Dao 2023，2312.00752）",
                   "——选择性 SSM + 短卷积 + 门控。**新颖性：零。**", ""]
+        _cf = load("results/cifg_test.json")
+        if _cf and _cf.get("rows"):
+            _g = {}
+            for _r in _cf["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4dp. 耦合输入-遗忘门 LSTM（cifg，输入门 = 1 − 遗忘门）：mqar4 0.3353、mqar8 0.2322，均低于 eventc", "",
+                  "按指令试 CIFG（LSTM 三门的单门耦合版）：`f = sigmoid(W_f x + U_f h)`，`i = 1 − f`，",
+                  "`g = tanh(W_g x + U_g h)`，`o = sigmoid(W_o x + U_o h)`，`c = f⊙c + i⊙g`，`h = o⊙tanh(c)`；",
+                  "参数 3449856（dense 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：", "",
+                  "| 任务 | dense | eventc@16 | **cifg** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["cifg"]["acc"], _g[_t]["cifg"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **均低于 eventc、高于 dense**：mqar4 %.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["cifg"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["cifg"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **更慢**：%.1f / %.1f ms vs dense %.1f / %.1f ms——本轮宿主偏慢（dense 84.3 ms vs 正常 33~38），只看同轮相对。"
+                  % (_4["cifg"]["ms"], _8["cifg"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d）。"
+                  % (_4["cifg"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：LSTM: A Search Space Odyssey（Greff et al. 2017，1503.04069）的 CIFG 变体；",
+                  "coupling input/forget gate（GRU 式）文献。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

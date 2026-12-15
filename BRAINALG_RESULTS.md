@@ -3822,6 +3822,26 @@ Untangling tradeoffs between recurrence and self-attention（NeurIPS 2020）。*
 **先例**：Mamba: Linear-Time Sequence Modeling with Selective State Spaces（Gu & Dao 2023，2312.00752）
 ——选择性 SSM + 短卷积 + 门控。**新颖性：零。**
 
+### 4dp. 耦合输入-遗忘门 LSTM（cifg，输入门 = 1 − 遗忘门）：mqar4 0.3353、mqar8 0.2322，均低于 eventc
+
+按指令试 CIFG（LSTM 三门的单门耦合版）：`f = sigmoid(W_f x + U_f h)`，`i = 1 − f`，
+`g = tanh(W_g x + U_g h)`，`o = sigmoid(W_o x + U_o h)`，`c = f⊙c + i⊙g`，`h = o⊙tanh(c)`；
+参数 3449856（dense 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：
+
+| 任务 | dense | eventc@16 | **cifg** |
+|---|---|---|---|
+| mqar4 | 0.2957（84.3 ms） | 0.3411（64.8 ms） | **0.3353（199.8 ms）** |
+| mqar8 | 0.0785（106.2 ms） | 0.2605（89.2 ms） | **0.2322（290.5 ms）** |
+
+**三条读数**：
+
+1. **均低于 eventc、高于 dense**：mqar4 0.3353（dense 0.2957，eventc 0.3411）；mqar8 0.2322（dense 0.0785，eventc 0.2605）。
+2. **更慢**：199.8 / 290.5 ms vs dense 84.3 / 106.2 ms——本轮宿主偏慢（dense 84.3 ms vs 正常 33~38），只看同轮相对。
+3. **参数 3449856**（dense 1148928）。
+
+**先例**：LSTM: A Search Space Odyssey（Greff et al. 2017，1503.04069）的 CIFG 变体；
+coupling input/forget gate（GRU 式）文献。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
