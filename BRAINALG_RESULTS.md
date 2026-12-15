@@ -3861,6 +3861,26 @@ coupling input/forget gate（GRU 式）文献。**新颖性：零。**
 **先例**：Recurrent Nets that Time and Count（Gers & Schmidhuber 2000）的 peephole connections；
 Learning Precise Timing with LSTM（Gers et al. 2002）。**新颖性：零。**
 
+### 4dr. 扩张循环 RNN（dilrnn@2，步长 d=2）：mqar4 0.3158、mqar8 0.1622，均低于 eventc
+
+按指令试扩张循环：`h_t = tanh(lam·h_{t-1} + W_in x_t + h_{t-d} Wᵀ)`（d=2，t<d 时后项为 0）；
+与 DenseRNN 同参数量（1148928），只把完整循环矩阵作用在 2 步前的状态上。
+mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
+
+| 任务 | dense | eventc@16 | **dilrnn@2** |
+|---|---|---|---|
+| mqar4 | 0.2957（74.0 ms） | 0.3411（66.0 ms） | **0.3158（72.8 ms）** |
+| mqar8 | 0.0785（111.6 ms） | 0.2605（95.1 ms） | **0.1622（113.2 ms）** |
+
+**三条读数**：
+
+1. **mqar4 高于 dense、低于 eventc**：0.3158（dense 0.2957，eventc 0.3411）；mqar8 0.1622（dense 0.0785，eventc 0.2605）。
+2. **速度同 dense**：72.8 / 113.2 ms vs dense 74.0 / 111.6 ms——本轮宿主偏慢（dense 74 ms vs 正常 33~38），只看同轮相对。
+3. **参数同 dense**（1148928）。
+
+**先例**：Dilated Recurrent Neural Networks（Chang et al. 2017，NeurIPS，1710.02224）。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

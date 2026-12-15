@@ -5244,6 +5244,35 @@ def main():
                   % (_4["peep"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Recurrent Nets that Time and Count（Gers & Schmidhuber 2000）的 peephole connections；",
                   "Learning Precise Timing with LSTM（Gers et al. 2002）。**新颖性：零。**", ""]
+        _dl = load("results/dilrnn_test.json")
+        if _dl and _dl.get("rows"):
+            _g = {}
+            for _r in _dl["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4dr. 扩张循环 RNN（dilrnn@2，步长 d=2）：mqar4 0.3158、mqar8 0.1622，均低于 eventc", "",
+                  "按指令试扩张循环：`h_t = tanh(lam·h_{t-1} + W_in x_t + h_{t-d} Wᵀ)`（d=2，t<d 时后项为 0）；",
+                  "与 DenseRNN 同参数量（1148928），只把完整循环矩阵作用在 2 步前的状态上。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：", "",
+                  "| 任务 | dense | eventc@16 | **dilrnn@2** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["dilrnn@2"]["acc"], _g[_t]["dilrnn@2"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **mqar4 高于 dense、低于 eventc**：%.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["dilrnn@2"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["dilrnn@2"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **速度同 dense**：%.1f / %.1f ms vs dense %.1f / %.1f ms——本轮宿主偏慢（dense 74 ms vs 正常 33~38），只看同轮相对。"
+                  % (_4["dilrnn@2"]["ms"], _8["dilrnn@2"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数同 dense**（%d）。" % _4["dilrnn@2"]["params"], "",
+                  "**先例**：Dilated Recurrent Neural Networks（Chang et al. 2017，NeurIPS，1710.02224）。",
+                  "**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

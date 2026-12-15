@@ -3093,6 +3093,37 @@ class PeepholeLSTM(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class DilRNN(nn.Module):
+    """扩张循环 RNN（§4dr，dilated recurrence，d=2）：完整循环矩阵作用在 d 步前的状态上。
+
+    h_t = tanh(lam·h_{t-1} + W_in x_t + h_{t-d} Wᵀ)（t<d 时 h_{t-d}=0）。
+    与 DenseRNN 同参数量（1148928），只是步长从 1 改成 d=2。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, d=2, lam=0.8):
+        super().__init__()
+        self.H, self.lam, self.d = H, float(lam), int(d)
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        hist = []
+        out = []
+        for t in range(T):
+            rec = hist[t - self.d] @ self.W.t() if t >= self.d else 0.0
+            h = torch.tanh(self.lam * h + self.W_in(x[:, t]) + rec)
+            hist.append(h)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -3157,6 +3188,9 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("dilrnn"):
+        d = int(name.split("@")[1]) if "@" in name else 2
+        return DilRNN(n_in, H, d=d, **kw), "rnn"
     if name.startswith("peep"):
         return PeepholeLSTM(n_in, H, **kw), "rnn"
     if name.startswith("cifg"):
