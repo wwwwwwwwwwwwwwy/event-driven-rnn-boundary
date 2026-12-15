@@ -4701,6 +4701,36 @@ def main():
                   % (_4["blockdiag"]["params"], _4["dense"]["params"]), "",
                   "**先例**：块对角 RNN（Block-Diagonal RNN 文献；Van Keirsbilck et al. 2019《Rethinking Full Connectivity in RNNs》；",
                   "BD-LRU 2026）。**新颖性：零。**", ""]
+        _dg = load("results/diagssm_test.json")
+        if _dg and _dg.get("rows"):
+            _g = {}
+            for _r in _dg["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4cz. 对角泄漏积分 SSM（diagssm，仓库已有类）：mqar4 同 dense，mqar8 只到 0.1484，远低于 eventc", "",
+                  "按指令测仓库已有但没单独记录的 `DiagSSM`：`a = sigmoid(log_a)`（log_a 从 −1 到 0.5 线性初始化），",
+                  "`h_t = a·h_{t-1} + (1−a)·tanh(W_in x_t)`（参数 102400，另有没用的 W_out_state）。",
+                  "与 §4bf 的 ssm@1（exp(logA) 初始 0.9、无输入 tanh、无 1−a 因子）不同。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=5e-4）：", "",
+                  "| 任务 | dense | eventc@16 | **diagssm** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["diagssm"]["acc"], _g[_t]["diagssm"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **mqar4 同 dense、mqar8 好于 dense 但远低于 eventc**：mqar4 %.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 %.4f（dense %.4f，eventc %.4f）。同族的 ssm@1 是 0.3398 / 0.2639（§4bf）。"
+                  % (_4["diagssm"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["diagssm"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **快**：%.1f / %.1f ms（eventc %.1f / %.1f ms，dense %.1f / %.1f ms）。"
+                  % (_4["diagssm"]["ms"], _8["diagssm"]["ms"], _4["eventc@16"]["ms"], _8["eventc@16"]["ms"],
+                     _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d）。"
+                  % (_4["diagssm"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：对角 SSM（S4D，Gu et al. 2022）；泄漏积分/对角线性递推文献。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

@@ -3507,6 +3507,25 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
 **先例**：块对角 RNN（Block-Diagonal RNN 文献；Van Keirsbilck et al. 2019《Rethinking Full Connectivity in RNNs》；
 BD-LRU 2026）。**新颖性：零。**
 
+### 4cz. 对角泄漏积分 SSM（diagssm，仓库已有类）：mqar4 同 dense，mqar8 只到 0.1484，远低于 eventc
+
+按指令测仓库已有但没单独记录的 `DiagSSM`：`a = sigmoid(log_a)`（log_a 从 −1 到 0.5 线性初始化），
+`h_t = a·h_{t-1} + (1−a)·tanh(W_in x_t)`（参数 102400，另有没用的 W_out_state）。
+与 §4bf 的 ssm@1（exp(logA) 初始 0.9、无输入 tanh、无 1−a 因子）不同。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=5e-4）：
+
+| 任务 | dense | eventc@16 | **diagssm** |
+|---|---|---|---|
+| mqar4 | 0.2957（33.6 ms） | 0.3411（25.6 ms） | **0.2957（14.6 ms）** |
+| mqar8 | 0.0785（55.1 ms） | 0.2605（43.3 ms） | **0.1484（24.9 ms）** |
+
+**三条读数**：
+
+1. **mqar4 同 dense、mqar8 好于 dense 但远低于 eventc**：mqar4 0.2957（dense 0.2957，eventc 0.3411）；mqar8 0.1484（dense 0.0785，eventc 0.2605）。同族的 ssm@1 是 0.3398 / 0.2639（§4bf）。
+2. **快**：14.6 / 24.9 ms（eventc 25.6 / 43.3 ms，dense 33.6 / 55.1 ms）。
+3. **参数 102400**（dense 1148928）。
+
+**先例**：对角 SSM（S4D，Gu et al. 2022）；泄漏积分/对角线性递推文献。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
