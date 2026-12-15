@@ -3363,6 +3363,39 @@ class QRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class LiGRUNet(nn.Module):
+    """轻量 GRU（§4dz，LiGRU，Ravanelli et al. 2018）：单更新门 + ReLU 候选。
+
+    z = sigmoid(W_z x_t + U_z h_{t-1})，c = relu(W_h x_t + U_h h_{t-1})，
+    h_t = z⊙h_{t-1} + (1−z)⊙c（无 reset 门、无 tanh 饱和）。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None):
+        super().__init__()
+        self.H = H
+        self.Wz = nn.Linear(n_in, H)
+        self.Uz = nn.Linear(H, H, bias=False)
+        self.Wh = nn.Linear(n_in, H)
+        self.Uh = nn.Linear(H, H, bias=False)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            z = torch.sigmoid(self.Wz(xt) + self.Uz(h))
+            c = torch.relu(self.Wh(xt) + self.Uh(h))
+            h = z * h + (1.0 - z) * c
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -3427,6 +3460,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("ligru"):
+        return LiGRUNet(n_in, H, **kw), "rnn"
     if name.startswith("qrnn"):
         return QRNN(n_in, H, **kw), "rnn"
     if name.startswith("convrnn"):

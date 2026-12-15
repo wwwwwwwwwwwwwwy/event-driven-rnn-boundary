@@ -4021,6 +4021,46 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
 **先例**：Quasi-Recurrent Neural Networks（Bradbury et al. 2017，ICLR，1611.01576）。
 **新颖性：零。**
 
+### 4dz. 轻量 GRU（ligru，单更新门 + ReLU 候选）：mqar4 0.3311、mqar8 0.2266，均低于 eventc
+
+按指令试 LiGRU：`z = sigmoid(W_z x_t + U_z h_{t-1})`，`c = relu(W_h x_t + U_h h_{t-1})`，
+`h_t = z⊙h_{t-1} + (1−z)⊙c`（无 reset 门、无 tanh 饱和）；参数 2297856（dense 1148928）。
+mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：
+
+| 任务 | dense | eventc@16 | **ligru** |
+|---|---|---|---|
+| mqar4 | 0.2957（57.3 ms） | 0.3411（47.9 ms） | **0.3311（109.9 ms）** |
+| mqar8 | 0.0785（110.6 ms） | 0.2605（72.4 ms） | **0.2266（191.9 ms）** |
+
+**三条读数**：
+
+1. **均低于 eventc、高于 dense**：mqar4 0.3311（dense 0.2957，eventc 0.3411）；mqar8 0.2266（dense 0.0785，eventc 0.2605）。
+2. **更慢**：109.9 / 191.9 ms vs dense 57.3 / 110.6 ms——本轮宿主偏慢（dense 57.3 ms vs 正常 33~38），只看同轮相对。
+3. **参数 2297856**（dense 1148928）。
+
+**先例**：Light Gated Recurrent Units for Speech Recognition（Ravanelli et al. 2018，1803.10225）；
+GRU 去 reset 门（Ravanelli 2017）。**新颖性：零。**
+
+### 4dz. 轻量 GRU（ligru，单更新门 + ReLU 候选）：mqar4 0.3311、mqar8 0.2266，均低于 eventc
+
+按指令试 LiGRU：`z = sigmoid(W_z x_t + U_z h_{t-1})`，`c = relu(W_h x_t + U_h h_{t-1})`，
+`h_t = z⊙h_{t-1} + (1−z)⊙c`（无 reset 门、无 tanh 饱和）；参数 2297856（dense 1148928）。
+mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：
+
+| 任务 | dense | eventc@16 | **ligru** |
+|---|---|---|---|
+| mqar4 | 0.2957（57.3 ms） | 0.3411（47.9 ms） | **0.3311（109.9 ms）** |
+| mqar8 | 0.0785（110.6 ms） | 0.2605（72.4 ms） | **0.2266（191.9 ms）** |
+
+**三条读数**：
+
+1. **均低于 eventc、高于 dense**：mqar4 0.3311（dense 0.2957，eventc 0.3411）；mqar8 0.2266（dense 0.0785，eventc 0.2605）。
+2. **更慢**：109.9 / 191.9 ms vs dense 57.3 / 110.6 ms——本轮宿主偏慢（dense 57.3 ms vs 正常 33~38），只看同轮相对。
+3. **参数 2297856**（dense 1148928）。
+
+**先例**：Light Gated Recurrent Units for Speech Recognition（Ravanelli et al. 2018，1803.10225）；
+GRU 去 reset 门（Ravanelli 2017）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

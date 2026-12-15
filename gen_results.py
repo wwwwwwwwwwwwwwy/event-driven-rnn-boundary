@@ -5481,6 +5481,66 @@ def main():
                   % (_4["qrnn"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Quasi-Recurrent Neural Networks（Bradbury et al. 2017，ICLR，1611.01576）。",
                   "**新颖性：零。**", ""]
+        _lg = load("results/ligru_test.json")
+        if _lg and _lg.get("rows"):
+            _g = {}
+            for _r in _lg["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4dz. 轻量 GRU（ligru，单更新门 + ReLU 候选）：mqar4 0.3311、mqar8 0.2266，均低于 eventc", "",
+                  "按指令试 LiGRU：`z = sigmoid(W_z x_t + U_z h_{t-1})`，`c = relu(W_h x_t + U_h h_{t-1})`，",
+                  "`h_t = z⊙h_{t-1} + (1−z)⊙c`（无 reset 门、无 tanh 饱和）；参数 2297856（dense 1148928）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：", "",
+                  "| 任务 | dense | eventc@16 | **ligru** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["ligru"]["acc"], _g[_t]["ligru"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **均低于 eventc、高于 dense**：mqar4 %.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["ligru"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["ligru"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **更慢**：%.1f / %.1f ms vs dense %.1f / %.1f ms——本轮宿主偏慢（dense 57.3 ms vs 正常 33~38），只看同轮相对。"
+                  % (_4["ligru"]["ms"], _8["ligru"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d）。"
+                  % (_4["ligru"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Light Gated Recurrent Units for Speech Recognition（Ravanelli et al. 2018，1803.10225）；",
+                  "GRU 去 reset 门（Ravanelli 2017）。**新颖性：零。**", ""]
+        _lg = load("results/ligru_test.json")
+        if _lg and _lg.get("rows"):
+            _g = {}
+            for _r in _lg["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4dz. 轻量 GRU（ligru，单更新门 + ReLU 候选）：mqar4 0.3311、mqar8 0.2266，均低于 eventc", "",
+                  "按指令试 LiGRU：`z = sigmoid(W_z x_t + U_z h_{t-1})`，`c = relu(W_h x_t + U_h h_{t-1})`，",
+                  "`h_t = z⊙h_{t-1} + (1−z)⊙c`（无 reset 门、无 tanh 饱和）；参数 2297856（dense 1148928）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：", "",
+                  "| 任务 | dense | eventc@16 | **ligru** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["ligru"]["acc"], _g[_t]["ligru"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **均低于 eventc、高于 dense**：mqar4 %.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["ligru"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["ligru"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **更慢**：%.1f / %.1f ms vs dense %.1f / %.1f ms——本轮宿主偏慢（dense 57.3 ms vs 正常 33~38），只看同轮相对。"
+                  % (_4["ligru"]["ms"], _8["ligru"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d）。"
+                  % (_4["ligru"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Light Gated Recurrent Units for Speech Recognition（Ravanelli et al. 2018，1803.10225）；",
+                  "GRU 去 reset 门（Ravanelli 2017）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
