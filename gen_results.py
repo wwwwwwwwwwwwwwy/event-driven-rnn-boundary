@@ -4554,6 +4554,34 @@ def main():
                   "3. **参数 %d**（dense %d + 2 个标量）。第一次同配置跑 mqar8 出 108.7 ms，复跑 57.2 ms，前一次弃用。"
                   % (_4["wnrnn"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Weight Normalization（Salimans & Kingma, NeurIPS 2016）。**新颖性：零。**", ""]
+        _or = load("results/orthrnn_test.json")
+        if _or and _or.get("rows"):
+            _g = {}
+            for _r in _or["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4cu. 正交初始化 RNN（orthrnn，W 用 QR 随机正交矩阵初始化）：约同 dense，mqar8 仍崩", "",
+                  "按指令试正交初始化：`W` 以随机正交矩阵（QR 分解，模型里 `‖WᵀW−I‖∞ = 9.54e-07`）初始化，训练中不约束；",
+                  "其余与 DenseRNN 相同（参数量 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：", "",
+                  "| 任务 | dense | eventc@16 | **orthrnn** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["orthrnn"]["acc"], _g[_t]["orthrnn"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **mqar4 略高于 dense**：%.4f vs %.4f（eventc %.4f）；"
+                  "mqar8 仍崩：%.4f vs %.4f（eventc %.4f）。"
+                  % (_4["orthrnn"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["orthrnn"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **速度同 dense**：%.1f / %.1f ms vs dense %.1f / %.1f ms。"
+                  % (_4["orthrnn"]["ms"], _8["orthrnn"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数同 dense**（%d）。" % _4["orthrnn"]["params"], "",
+                  "**先例**：正交初始化（Saxe et al. 2013；Smerity 2016；Provable Benefit of Orthogonal Initialization，Hu et al.）；",
+                  "正交/酉 RNN（Arjovsky 2016）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

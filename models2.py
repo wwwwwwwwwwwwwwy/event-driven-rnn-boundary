@@ -2618,6 +2618,39 @@ class WNRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class OrthoRNN(nn.Module):
+    """正交初始化 RNN（§4cu）：W 用随机正交矩阵（QR 分解）初始化，训练中不受约束。
+
+    h_t = tanh(lam·h_{t-1} + W_in x_t + h_{t-1} Wᵀ)；与 DenseRNN 同参数量，只换 W 的初始化。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.8):
+        super().__init__()
+        self.H, self.lam = H, float(lam)
+        self.W_in = nn.Linear(n_in, H)
+        g = torch.Generator().manual_seed(20261215)
+        A = torch.randn(H, H, generator=g)
+        Q, R = torch.linalg.qr(A)
+        d = torch.sign(torch.diagonal(R))
+        d[d == 0] = 1.0
+        Q = Q * d.unsqueeze(0)
+        self.W = nn.Parameter(Q)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            h = torch.tanh(self.lam * h + self.W_in(x[:, t]) + h @ self.W.t())
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -2682,6 +2715,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("orthrnn"):
+        return OrthoRNN(n_in, H, **kw), "rnn"
     if name.startswith("wnrnn"):
         return WNRNN(n_in, H, **kw), "rnn"
     if name.startswith("recdrop"):

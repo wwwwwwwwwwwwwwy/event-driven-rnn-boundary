@@ -3410,6 +3410,25 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
 
 **先例**：Weight Normalization（Salimans & Kingma, NeurIPS 2016）。**新颖性：零。**
 
+### 4cu. 正交初始化 RNN（orthrnn，W 用 QR 随机正交矩阵初始化）：约同 dense，mqar8 仍崩
+
+按指令试正交初始化：`W` 以随机正交矩阵（QR 分解，模型里 `‖WᵀW−I‖∞ = 9.54e-07`）初始化，训练中不约束；
+其余与 DenseRNN 相同（参数量 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
+
+| 任务 | dense | eventc@16 | **orthrnn** |
+|---|---|---|---|
+| mqar4 | 0.2957（40.3 ms） | 0.3411（22.9 ms） | **0.3010（34.0 ms）** |
+| mqar8 | 0.0785（54.5 ms） | 0.2605（35.7 ms） | **0.0725（57.2 ms）** |
+
+**三条读数**：
+
+1. **mqar4 略高于 dense**：0.3010 vs 0.2957（eventc 0.3411）；mqar8 仍崩：0.0725 vs 0.0785（eventc 0.2605）。
+2. **速度同 dense**：34.0 / 57.2 ms vs dense 40.3 / 54.5 ms。
+3. **参数同 dense**（1148928）。
+
+**先例**：正交初始化（Saxe et al. 2013；Smerity 2016；Provable Benefit of Orthogonal Initialization，Hu et al.）；
+正交/酉 RNN（Arjovsky 2016）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
