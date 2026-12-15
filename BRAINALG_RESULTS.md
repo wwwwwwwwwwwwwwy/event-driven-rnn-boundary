@@ -4139,6 +4139,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：
 **先例**：Multiplicative LSTM for sequence modelling（Krause et al. 2017，1609.07959）。
 **新颖性：零。**
 
+### 4ee. 快慢两组递归 RNN（msgrp，快组每步 / 慢组每 2 步）：mqar4 0.3323、mqar8 0.1918，均低于 eventc，同轮最快
+
+按指令试多尺度分组：H 分两半，快组每步更新 `h_f = tanh(0.8 h_f + W_in_f x_t + h_f W_fᵀ)`，
+慢组每 2 步（t%2==1）更新一次 `h_s = tanh(0.8 h_s + W_in_s x_t + h_s W_sᵀ)`，输出 concat[h_f, h_s]；
+参数 624640（dense 1148928，W 只有 dense 一半）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
+
+| 任务 | dense | eventc@16 | **msgrp** |
+|---|---|---|---|
+| mqar4 | 0.2957（96.3 ms） | 0.3411（77.7 ms） | **0.3323（73.5 ms）** |
+| mqar8 | 0.0785（146.3 ms） | 0.2605（120.1 ms） | **0.1918（115.2 ms）** |
+
+**三条读数**：
+
+1. **均低于 eventc、高于 dense**：mqar4 0.3323（dense 0.2957，eventc 0.3411）；mqar8 0.1918（dense 0.0785，eventc 0.2605）。
+2. **同轮最快**：73.5 / 115.2 ms（dense 96.3 / 146.3 ms，eventc 77.7 / 120.1 ms）——W 只有 dense 一半、慢组隔步算。本轮宿主偏慢（dense 96.3 ms vs 正常 33~38）。
+3. **参数 624640**（dense 1148928）。
+
+**先例**：Clockwork RNN（Koutnik et al. 2014）；Fast-Slow RNN（Mujika et al. 2017，1705.08639）；
+Multi-Timescale LSTM（Liu et al. 2015）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

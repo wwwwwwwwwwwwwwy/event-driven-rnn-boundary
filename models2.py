@@ -3548,6 +3548,40 @@ class MLSTMNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class MSGroupRNN(nn.Module):
+    """快慢两组递归 RNN（§4ee）：H 分两半，快组每步更新、慢组每 2 步更新一次。
+
+    快组：h_f = tanh(0.8·h_f + W_in_f x_t + h_f W_fᵀ)（每步）；
+    慢组：t%2==1 时 h_s = tanh(0.8·h_s + W_in_s x_t + h_s W_sᵀ)，其余步保持；
+    输出 concat[h_f, h_s]（H 维）。每组内部稠密、组间无连接（W 参数为 dense 的一半）。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.8):
+        super().__init__()
+        self.H, self.half, self.lam = H, H // 2, float(lam)
+        self.W_in_f = nn.Linear(n_in, self.half)
+        self.W_in_s = nn.Linear(n_in, self.half)
+        self.Wf = nn.Parameter(torch.randn(self.half, self.half) * (1.2 / math.sqrt(self.half)))
+        self.Ws = nn.Parameter(torch.randn(self.half, self.half) * (1.2 / math.sqrt(self.half)))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hf = torch.zeros(B, self.half, device=x.device)
+        hs = torch.zeros(B, self.half, device=x.device)
+        out = []
+        for t in range(T):
+            hf = torch.tanh(self.lam * hf + self.W_in_f(x[:, t]) + hf @ self.Wf.t())
+            if t % 2 == 1:
+                hs = torch.tanh(self.lam * hs + self.W_in_s(x[:, t]) + hs @ self.Ws.t())
+            out.append(torch.cat([hf, hs], dim=1))
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -3612,6 +3646,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("msgrp"):
+        return MSGroupRNN(n_in, H, **kw), "rnn"
     if name.startswith("mlstm"):
         return MLSTMNet(n_in, H, **kw), "rnn"
     if name.startswith("bnlstm"):

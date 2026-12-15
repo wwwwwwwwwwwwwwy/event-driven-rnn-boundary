@@ -5659,6 +5659,38 @@ def main():
                   % (_4["mlstm"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Multiplicative LSTM for sequence modelling（Krause et al. 2017，1609.07959）。",
                   "**新颖性：零。**", ""]
+        _mg = load("results/msgrp_test.json")
+        if _mg and _mg.get("rows"):
+            _g = {}
+            for _r in _mg["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4ee. 快慢两组递归 RNN（msgrp，快组每步 / 慢组每 2 步）：mqar4 0.3323、mqar8 0.1918，均低于 eventc，同轮最快", "",
+                  "按指令试多尺度分组：H 分两半，快组每步更新 `h_f = tanh(0.8 h_f + W_in_f x_t + h_f W_fᵀ)`，",
+                  "慢组每 2 步（t%2==1）更新一次 `h_s = tanh(0.8 h_s + W_in_s x_t + h_s W_sᵀ)`，输出 concat[h_f, h_s]；",
+                  "参数 624640（dense 1148928，W 只有 dense 一半）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：", "",
+                  "| 任务 | dense | eventc@16 | **msgrp** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["msgrp"]["acc"], _g[_t]["msgrp"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **均低于 eventc、高于 dense**：mqar4 %.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["msgrp"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["msgrp"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **同轮最快**：%.1f / %.1f ms（dense %.1f / %.1f ms，eventc %.1f / %.1f ms）——W 只有 dense 一半、慢组隔步算。"
+                  "本轮宿主偏慢（dense 96.3 ms vs 正常 33~38）。"
+                  % (_4["msgrp"]["ms"], _8["msgrp"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"],
+                     _4["eventc@16"]["ms"], _8["eventc@16"]["ms"]),
+                  "3. **参数 %d**（dense %d）。"
+                  % (_4["msgrp"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Clockwork RNN（Koutnik et al. 2014）；Fast-Slow RNN（Mujika et al. 2017，1705.08639）；",
+                  "Multi-Timescale LSTM（Liu et al. 2015）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
