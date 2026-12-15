@@ -4789,6 +4789,35 @@ def main():
                   "3. **参数同 dense**（%d）。" % _4["halfh"]["params"], "",
                   "**先例**：Mixed Precision Training（Micikevicius et al. 2017）；RNN 低精度（Ott et al. 2016）。",
                   "**新颖性：零。**", ""]
+        _im = load("results/imrn_test.json")
+        if _im and _im.get("rows"):
+            _g = {}
+            for _r in _im["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4dc. 输入门控乘性 RNN（imrn，mRNN 的输入依赖对角转移）：两个任务都崩到随机水平（0.0642 / 0.0650）", "",
+                  "按指令试输入依赖对角转移：`h_t = tanh(W_in x_t + h_{t-1} ⊙ (W_g x_t))`，无 H×H 的 W，",
+                  "参数量 200704（dense 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=5e-4）：", "",
+                  "| 任务 | dense | eventc@16 | **imrn** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["imrn"]["acc"], _g[_t]["imrn"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **两个任务都在随机水平**：mqar4 %.4f（dense %.4f，eventc %.4f）；mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["imrn"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["imrn"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **快**：%.1f / %.1f ms（eventc %.1f / %.1f ms，dense %.1f / %.1f ms）。"
+                  % (_4["imrn"]["ms"], _8["imrn"]["ms"], _4["eventc@16"]["ms"], _8["eventc@16"]["ms"],
+                     _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d）。逐单元乘性门没有长程键值记忆，mqar 的联想回忆做不了。"
+                  % (_4["imrn"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Multiplicative RNN（Sutskever et al. ICML 2011）；Multiplicative Integration（Wu et al. 2016）；",
+                  "mLSTM（Krause et al. 2017）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

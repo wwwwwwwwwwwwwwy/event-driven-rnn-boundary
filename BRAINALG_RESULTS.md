@@ -3565,6 +3565,25 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=5e-4）：
 **先例**：Mixed Precision Training（Micikevicius et al. 2017）；RNN 低精度（Ott et al. 2016）。
 **新颖性：零。**
 
+### 4dc. 输入门控乘性 RNN（imrn，mRNN 的输入依赖对角转移）：两个任务都崩到随机水平（0.0642 / 0.0650）
+
+按指令试输入依赖对角转移：`h_t = tanh(W_in x_t + h_{t-1} ⊙ (W_g x_t))`，无 H×H 的 W，
+参数量 200704（dense 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=5e-4）：
+
+| 任务 | dense | eventc@16 | **imrn** |
+|---|---|---|---|
+| mqar4 | 0.2957（38.4 ms） | 0.3411（27.3 ms） | **0.0642（17.6 ms）** |
+| mqar8 | 0.0785（71.8 ms） | 0.2605（39.2 ms） | **0.0650（26.6 ms）** |
+
+**三条读数**：
+
+1. **两个任务都在随机水平**：mqar4 0.0642（dense 0.2957，eventc 0.3411）；mqar8 0.0650（dense 0.0785，eventc 0.2605）。
+2. **快**：17.6 / 26.6 ms（eventc 27.3 / 39.2 ms，dense 38.4 / 71.8 ms）。
+3. **参数 200704**（dense 1148928）。逐单元乘性门没有长程键值记忆，mqar 的联想回忆做不了。
+
+**先例**：Multiplicative RNN（Sutskever et al. ICML 2011）；Multiplicative Integration（Wu et al. 2016）；
+mLSTM（Krause et al. 2017）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

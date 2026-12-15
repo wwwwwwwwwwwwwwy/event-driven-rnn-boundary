@@ -2681,6 +2681,35 @@ class ScalSSM(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class IMRNN(nn.Module):
+    """输入门控乘性 RNN（§4dc，mRNN 的输入依赖对角转移形式）。
+
+    h_t = tanh(W_in x_t + h_{t-1} ⊙ (W_g x_t))：循环转移是输入决定的逐单元门（无 H×H 的 W）。
+    参数量 = 2·(n_in+1)·H（dense 的 ~1/6）。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.8):
+        super().__init__()
+        self.H = H
+        self.W_in = nn.Linear(n_in, H)
+        self.W_g = nn.Linear(n_in, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            h = torch.tanh(self.W_in(xt) + h * self.W_g(xt))
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -2745,6 +2774,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("imrn"):
+        return IMRNN(n_in, H, **kw), "rnn"
     if name.startswith("scalssm"):
         return ScalSSM(n_in, H, **kw), "ssm"
     if name.startswith("orthrnn"):
