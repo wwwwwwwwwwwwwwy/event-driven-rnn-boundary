@@ -3644,6 +3644,36 @@ class LIFRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class NoisyRNN(nn.Module):
+    """加噪 RNN（§4eh）：训练时每步对 hidden 加高斯噪声（σ=0.05），eval 关闭。
+
+    h_t = tanh(lam·h_{t-1} + W_in x_t + h_{t-1} Wᵀ)；训练时 h_t ← h_t + 0.05·ε_t。
+    与 DenseRNN 同参数量（1148928）。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.8, sigma=0.05):
+        super().__init__()
+        self.H, self.lam, self.sigma = H, float(lam), float(sigma)
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            h = torch.tanh(self.lam * h + self.W_in(x[:, t]) + h @ self.W.t())
+            if self.training and self.sigma > 0:
+                h = h + self.sigma * torch.randn_like(h)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -3708,6 +3738,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("noisyrnn"):
+        return NoisyRNN(n_in, H, **kw), "rnn"
     if name.startswith("lifrnn"):
         return LIFRNN(n_in, H, **kw), "rnn"
     if name.startswith("quad2"):

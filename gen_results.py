@@ -5749,6 +5749,33 @@ def main():
                   % (_4["lifrnn"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Surrogate Gradient Learning in Spiking Neural Networks（Neftci et al. 2019，1901.09948）；",
                   "LIF 脉冲 RNN / LSNN（Bellec et al. 2018）。**新颖性：零。**", ""]
+        _ns = load("results/noisyrnn_test.json")
+        if _ns and _ns.get("rows"):
+            _g = {}
+            for _r in _ns["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4eh. 加噪 RNN（noisyrnn，训练时 hidden 加高斯噪声 σ=0.05）：约同 dense，更慢", "",
+                  "按指令试噪声注入：训练时每步 `h_t ← h_t + 0.05·ε_t`（ε ~ N(0,1)），eval 关闭；",
+                  "与 DenseRNN 同参数量（1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：", "",
+                  "| 任务 | dense | eventc@16 | **noisyrnn** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["noisyrnn"]["acc"], _g[_t]["noisyrnn"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **约同 dense**：mqar4 %.4f vs %.4f（eventc %.4f）；mqar8 %.4f vs %.4f（eventc %.4f）。"
+                  % (_4["noisyrnn"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["noisyrnn"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **更慢**：%.1f / %.1f ms vs dense %.1f / %.1f ms——每步 randn 开销；本轮宿主偏慢。"
+                  % (_4["noisyrnn"]["ms"], _8["noisyrnn"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数同 dense**（%d）。" % _4["noisyrnn"]["params"], "",
+                  "**先例**：Noisy Recurrent Neural Networks（Lim et al. NeurIPS 2021）；Noise-based regularizers for RNNs（Dieng 2018）。",
+                  "**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

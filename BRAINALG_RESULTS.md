@@ -4198,6 +4198,25 @@ Higher Order Recurrent Neural Networks（1605.00064）。**新颖性：零。**
 **先例**：Surrogate Gradient Learning in Spiking Neural Networks（Neftci et al. 2019，1901.09948）；
 LIF 脉冲 RNN / LSNN（Bellec et al. 2018）。**新颖性：零。**
 
+### 4eh. 加噪 RNN（noisyrnn，训练时 hidden 加高斯噪声 σ=0.05）：约同 dense，更慢
+
+按指令试噪声注入：训练时每步 `h_t ← h_t + 0.05·ε_t`（ε ~ N(0,1)），eval 关闭；
+与 DenseRNN 同参数量（1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
+
+| 任务 | dense | eventc@16 | **noisyrnn** |
+|---|---|---|---|
+| mqar4 | 0.2957（96.8 ms） | 0.3411（83.7 ms） | **0.2969（112.7 ms）** |
+| mqar8 | 0.0785（162.1 ms） | 0.2605（121.8 ms） | **0.0734（191.1 ms）** |
+
+**三条读数**：
+
+1. **约同 dense**：mqar4 0.2969 vs 0.2957（eventc 0.3411）；mqar8 0.0734 vs 0.0785（eventc 0.2605）。
+2. **更慢**：112.7 / 191.1 ms vs dense 96.8 / 162.1 ms——每步 randn 开销；本轮宿主偏慢。
+3. **参数同 dense**（1148928）。
+
+**先例**：Noisy Recurrent Neural Networks（Lim et al. NeurIPS 2021）；Noise-based regularizers for RNNs（Dieng 2018）。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
