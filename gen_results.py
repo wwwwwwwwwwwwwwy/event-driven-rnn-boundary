@@ -4466,17 +4466,18 @@ def main():
             _g = {}
             for _r in _mh["rows"]:
                 _g.setdefault(_r["task"], {})[_r["arm"]] = _r
-            L += ["### 4cr. 多头/分组对角 SSM（mhssm@4，头内对角 + 头间混合 M）：acc 与 ssm@1 持平；计时被宿主污染待补", "",
+            L += ["### 4cr. 多头/分组对角 SSM（mhssm@4，头内对角 + 头间混合 M）：acc 与 ssm@1 持平，比 ssm@1 慢", "",
                   "按指令试多头/分组：H 分 G=4 头（d=256），`h_{g,j} ← decay_{g,j}·h_{g,j} + Σ_{g'} M[g,g']·h_{g',j} + (W_in x)_{g,j}`，",
                   "转移 = diag(decay) + M⊗I_d（非对角但 O(H·G)）。参数 101392（ssm@1 101376，多 16 个 M 参数）。",
-                  "mqar4 与 mqar8，H=1024，600 步，1 seed。本轮 mqar8 段宿主被另一进程占满（同一轮 eventc mqar8 144.8 ms，",
-                  "同配置正常 30~40 ms），因此**只报 acc，ms 待宿主空闲后补测**：", "",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
                   "| 任务 | dense | eventc@16 | ssm@1 | **mhssm@4** |", "|---|---|---|---|---|"]
             for _t in ("mqar4", "mqar8"):
                 if _t in _g:
-                    L.append("| %s | %.4f | %.4f | %.4f | **%.4f** |"
-                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["eventc@16"]["acc"],
-                                _g[_t]["ssm@1"]["acc"], _g[_t]["mhssm@4"]["acc"]))
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["ssm@1"]["acc"], _g[_t]["ssm@1"]["ms"],
+                                _g[_t]["mhssm@4"]["acc"], _g[_t]["mhssm@4"]["ms"]))
             _4 = _g["mqar4"]
             _8 = _g["mqar8"]
             L += ["",
@@ -4485,11 +4486,45 @@ def main():
                   "头间混合 M 没有带来明显增益。"
                   % (_4["mhssm@4"]["acc"], _4["ssm@1"]["acc"], _4["eventc@16"]["acc"],
                      _8["mhssm@4"]["acc"], _8["ssm@1"]["acc"], _8["eventc@16"]["acc"]),
-                  "2. **计时无效**：mqar8 段宿主被另一进程占满（eventc mqar8 144.8 ms，同配置正常 30~40 ms），不作比较。",
-                  "3. **参数 %d**（ssm@1 %d，多 16 个 M 参数）。"
-                  % (_4["mhssm@4"]["params"], _4["ssm@1"]["params"]), "",
+                  "2. **比 ssm@1 慢、仍快于 dense 与 eventc**：%.1f / %.1f ms（ssm@1 %.1f / %.1f ms，eventc %.1f / %.1f ms，"
+                  "dense %.1f / %.1f ms）——每步多一次 einsum 混合。"
+                  % (_4["mhssm@4"]["ms"], _8["mhssm@4"]["ms"], _4["ssm@1"]["ms"], _8["ssm@1"]["ms"],
+                     _4["eventc@16"]["ms"], _8["eventc@16"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（ssm@1 %d，多 16 个 M 参数）。先前宿主被占满那轮的 ms 已弃用并重测，"
+                  "两次 acc 一致（%.4f / %.4f）。"
+                  % (_4["mhssm@4"]["params"], _4["ssm@1"]["params"], _4["mhssm@4"]["acc"], _8["mhssm@4"]["acc"]), "",
                   "**先例**：multi-head SSM（Mamba-2 的多头 SSM；MSSM, Fathullah et al.；Mamba-ND 2402.05892）。",
                   "**新颖性：零。**", ""]
+        _rd = load("results/recdrop_test.json")
+        if _rd and _rd.get("rows"):
+            _g = {}
+            for _r in _rd["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4cs. 循环 dropout RNN（recdrop@0.1，跨时间共享掩码）：与 dense 持平，mqar8 仍崩", "",
+                  "按指令试训练侧技巧：训练时对 hidden 施加跨时间共享的 dropout mask（p=0.1，每条样本一个 mask、"
+                  "全 T 共享，eval 关闭）；与 DenseRNN 同参数量（1148928）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：", "",
+                  "| 任务 | dense | eventc@16 | **recdrop@0.1** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["recdrop@0.1"]["acc"], _g[_t]["recdrop@0.1"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **mqar4 与 dense 持平**：%.4f vs %.4f（eventc %.4f）；"
+                  "mqar8 低于 dense：%.4f vs %.4f（eventc %.4f）。"
+                  % (_4["recdrop@0.1"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["recdrop@0.1"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **速度同 dense**：%.1f / %.1f ms vs dense %.1f / %.1f ms。"
+                  % (_4["recdrop@0.1"]["ms"], _8["recdrop@0.1"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数同 dense**（%d）；dropout 没救回 mqar8。"
+                  % _4["recdrop@0.1"]["params"], "",
+                  "**先例**：Variational Dropout for RNN（Gal & Ghahramani, NeurIPS 2016，同一 mask 贯穿所有时间步）；",
+                  "recurrent dropout；Zoneout（2017，§7 表）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

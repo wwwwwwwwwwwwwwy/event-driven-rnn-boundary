@@ -3352,26 +3352,44 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 **先例**：Positional Encoding（Vaswani et al. 2017）；《Positional Encoding Helps RNNs Handle a Large
 Vocabulary》（2402.00236）；时间嵌入的 time-aware RNN（TA-RNN）。**新颖性：零。**
 
-### 4cr. 多头/分组对角 SSM（mhssm@4，头内对角 + 头间混合 M）：acc 与 ssm@1 持平；计时被宿主污染待补
+### 4cr. 多头/分组对角 SSM（mhssm@4，头内对角 + 头间混合 M）：acc 与 ssm@1 持平，比 ssm@1 慢
 
 按指令试多头/分组：H 分 G=4 头（d=256），`h_{g,j} ← decay_{g,j}·h_{g,j} + Σ_{g'} M[g,g']·h_{g',j} + (W_in x)_{g,j}`，
 转移 = diag(decay) + M⊗I_d（非对角但 O(H·G)）。参数 101392（ssm@1 101376，多 16 个 M 参数）。
-mqar4 与 mqar8，H=1024，600 步，1 seed。本轮 mqar8 段宿主被另一进程占满（同一轮 eventc mqar8 144.8 ms，
-同配置正常 30~40 ms），因此**只报 acc，ms 待宿主空闲后补测**：
+mqar4 与 mqar8，H=1024，600 步，1 seed：
 
 | 任务 | dense | eventc@16 | ssm@1 | **mhssm@4** |
 |---|---|---|---|---|
-| mqar4 | 0.2957 | 0.3411 | 0.3398 | **0.3400** |
-| mqar8 | 0.0785 | 0.2605 | 0.2639 | **0.2654** |
+| mqar4 | 0.2957（33.2 ms） | 0.3411（25.1 ms） | 0.3398（14.2 ms） | **0.3400（16.9 ms）** |
+| mqar8 | 0.0785（55.9 ms） | 0.2605（37.9 ms） | 0.2639（21.6 ms） | **0.2654（29.0 ms）** |
 
 **三条读数**：
 
 1. **与 ssm@1 持平**：mqar4 0.3400（ssm@1 0.3398，eventc 0.3411）；mqar8 0.2654（ssm@1 0.2639，eventc 0.2605）——头间混合 M 没有带来明显增益。
-2. **计时无效**：mqar8 段宿主被另一进程占满（eventc mqar8 144.8 ms，同配置正常 30~40 ms），不作比较。
-3. **参数 101392**（ssm@1 101376，多 16 个 M 参数）。
+2. **比 ssm@1 慢、仍快于 dense 与 eventc**：16.9 / 29.0 ms（ssm@1 14.2 / 21.6 ms，eventc 25.1 / 37.9 ms，dense 33.2 / 55.9 ms）——每步多一次 einsum 混合。
+3. **参数 101392**（ssm@1 101376，多 16 个 M 参数）。先前宿主被占满那轮的 ms 已弃用并重测，两次 acc 一致（0.3400 / 0.2654）。
 
 **先例**：multi-head SSM（Mamba-2 的多头 SSM；MSSM, Fathullah et al.；Mamba-ND 2402.05892）。
 **新颖性：零。**
+
+### 4cs. 循环 dropout RNN（recdrop@0.1，跨时间共享掩码）：与 dense 持平，mqar8 仍崩
+
+按指令试训练侧技巧：训练时对 hidden 施加跨时间共享的 dropout mask（p=0.1，每条样本一个 mask、全 T 共享，eval 关闭）；与 DenseRNN 同参数量（1148928）。
+mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
+
+| 任务 | dense | eventc@16 | **recdrop@0.1** |
+|---|---|---|---|
+| mqar4 | 0.2957（31.9 ms） | 0.3411（22.1 ms） | **0.2974（33.6 ms）** |
+| mqar8 | 0.0785（54.9 ms） | 0.2605（37.3 ms） | **0.0685（55.6 ms）** |
+
+**三条读数**：
+
+1. **mqar4 与 dense 持平**：0.2974 vs 0.2957（eventc 0.3411）；mqar8 低于 dense：0.0685 vs 0.0785（eventc 0.2605）。
+2. **速度同 dense**：33.6 / 55.6 ms vs dense 31.9 / 54.9 ms。
+3. **参数同 dense**（1148928）；dropout 没救回 mqar8。
+
+**先例**：Variational Dropout for RNN（Gal & Ghahramani, NeurIPS 2016，同一 mask 贯穿所有时间步）；
+recurrent dropout；Zoneout（2017，§7 表）。**新颖性：零。**
 
 ### 5a. 同一训练脚本下的四格对照
 

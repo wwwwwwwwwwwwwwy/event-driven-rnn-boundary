@@ -2550,6 +2550,38 @@ class MHSSM(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class RecDropRNN(nn.Module):
+    """循环 dropout RNN（§4cs）：训练时对 hidden 施加跨时间共享掩码的 dropout（p=0.1），eval 关闭。
+
+    h_t = tanh(lam·h_{t-1} + W_in x_t + (h_{t-1} ⊙ mask) Wᵀ)，mask = Bernoulli(1−p)/(1−p)，每条样本一个掩码、全 T 共享。
+    与 DenseRNN 同参数量（1148928）。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, p=0.1, lam=0.8):
+        super().__init__()
+        self.H, self.lam, self.p = H, float(lam), float(p)
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        mask = None
+        if self.training and self.p > 0:
+            mask = (torch.rand(B, self.H, device=x.device) >= self.p).float() / (1.0 - self.p)
+        out = []
+        for t in range(T):
+            hp = h if mask is None else h * mask
+            h = torch.tanh(self.lam * h + self.W_in(x[:, t]) + hp @ self.W.t())
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -2614,6 +2646,9 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("recdrop"):
+        p = float(name.split("@")[1]) if "@" in name else 0.1
+        return RecDropRNN(n_in, H, p=p, **kw), "rnn"
     if name.startswith("mhssm"):
         G = int(name.split("@")[1]) if "@" in name else 4
         return MHSSM(n_in, H, G=G, **kw), "ssm"
