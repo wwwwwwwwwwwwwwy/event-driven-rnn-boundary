@@ -3396,6 +3396,44 @@ class LiGRUNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class FastGRNN(nn.Module):
+    """FastGRNN（§4ea，Kusupati et al. 2018）：单门 + 两个可学习标量 α、β。
+
+    z_t = sigmoid(W_z x_t + U_z h_{t-1})；
+    h_t = (α(1−z_t) + β z_t)⊙h_{t-1} + z_t⊙tanh(W x_t + U h_{t-1})；
+    α = sigmoid(a_logit)，β = sigmoid(b_logit)（标量，初值 0.5）。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None):
+        super().__init__()
+        self.H = H
+        self.Wz = nn.Linear(n_in, H)
+        self.Uz = nn.Linear(H, H, bias=False)
+        self.W = nn.Linear(n_in, H)
+        self.U = nn.Linear(H, H, bias=False)
+        self.a_logit = nn.Parameter(torch.tensor(0.0))
+        self.b_logit = nn.Parameter(torch.tensor(0.0))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        al = torch.sigmoid(self.a_logit)
+        be = torch.sigmoid(self.b_logit)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            z = torch.sigmoid(self.Wz(xt) + self.Uz(h))
+            cand = torch.tanh(self.W(xt) + self.U(h))
+            h = (al * (1.0 - z) + be * z) * h + z * cand
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -3460,6 +3498,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("fastgrnn"):
+        return FastGRNN(n_in, H, **kw), "rnn"
     if name.startswith("ligru"):
         return LiGRUNet(n_in, H, **kw), "rnn"
     if name.startswith("qrnn"):

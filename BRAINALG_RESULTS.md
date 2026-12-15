@@ -4061,6 +4061,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：
 **先例**：Light Gated Recurrent Units for Speech Recognition（Ravanelli et al. 2018，1803.10225）；
 GRU 去 reset 门（Ravanelli 2017）。**新颖性：零。**
 
+### 4ea. FastGRNN（单门 + 两个可学习标量 α、β）：mqar4 0.3340、mqar8 0.1629，低于 eventc
+
+按指令试 FastGRNN：`z_t = sigmoid(W_z x_t + U_z h_{t-1})`，
+`h_t = (α(1−z_t) + β z_t)⊙h_{t-1} + z_t⊙tanh(W x_t + U h_{t-1})`，α = σ(a)、β = σ(b) 标量（初值 0.5）；
+参数 2297858（dense 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：
+
+| 任务 | dense | eventc@16 | **fastgrnn** |
+|---|---|---|---|
+| mqar4 | 0.2957（56.3 ms） | 0.3411（47.5 ms） | **0.3340（116.4 ms）** |
+| mqar8 | 0.0785（115.5 ms） | 0.2605（73.9 ms） | **0.1629（193.6 ms）** |
+
+**三条读数**：
+
+1. **均低于 eventc、高于 dense**：mqar4 0.3340（dense 0.2957，eventc 0.3411）；mqar8 0.1629（dense 0.0785，eventc 0.2605）。
+2. **更慢**：116.4 / 193.6 ms vs dense 56.3 / 115.5 ms——本轮宿主偏慢（dense 56.3 ms vs 正常 33~38），只看同轮相对。
+3. **参数 2297858**（dense 1148928）。
+
+**先例**：FastGRNN: A Fast, Accurate, Stable and Tiny Kilobyte Sized Gated RNN（Kusupati et al. 2019，1901.02358）。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
