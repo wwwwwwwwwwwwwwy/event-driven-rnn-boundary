@@ -3259,6 +3259,43 @@ class ODERK2(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class GatedConvNet(nn.Module):
+    """门控因果卷积网络（§4dw，Gated Conv / GTU，Dauphin et al. 2017）：无递归，2 层门控卷积。
+
+    u = W_in x；每层（dilation d∈{1,2}）：
+      a = depthwise causal Conv1d(k=3, d)(u)，b = depthwise causal Conv1d(k=3, d)(u)；
+      u = tanh(pw_a(a)) ⊙ sigmoid(pw_b(b))（逐点 H→H 线性 + GTU 门）。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None):
+        super().__init__()
+        self.H = H
+        self.W_in = nn.Linear(n_in, H)
+        ds = (1, 2)
+        self.ca = nn.ModuleList([nn.Conv1d(H, H, 3, dilation=d, groups=H) for d in ds])
+        self.cb = nn.ModuleList([nn.Conv1d(H, H, 3, dilation=d, groups=H) for d in ds])
+        self.pa = nn.ModuleList([nn.Linear(H, H) for _ in ds])
+        self.pb = nn.ModuleList([nn.Linear(H, H) for _ in ds])
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        u = self.W_in(x).transpose(1, 2)
+        for d in (1, 2):
+            i = 0 if d == 1 else 1
+            up = torch.nn.functional.pad(u, (2 * d, 0))
+            a = self.ca[i](up)[:, :, :T]
+            b = self.cb[i](up)[:, :, :T]
+            at = torch.tanh(self.pa[i](a.transpose(1, 2)))
+            bt = torch.sigmoid(self.pb[i](b.transpose(1, 2)))
+            u = (at * bt).transpose(1, 2)
+        return [u[:, :, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -3323,6 +3360,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("gatedconv"):
+        return GatedConvNet(n_in, H, **kw), "conv"
     if name.startswith("oderk2"):
         return ODERK2(n_in, H, **kw), "rnn"
     if name.startswith("rhn"):

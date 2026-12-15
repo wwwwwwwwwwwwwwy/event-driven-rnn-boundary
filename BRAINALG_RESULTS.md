@@ -3961,6 +3961,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
 **先例**：Neural Ordinary Differential Equations（Chen et al. 2018，NeurIPS）；
 ODE-RNN / Latent ODE（Rubanova et al. 2019）；Euler/RK 离散化文献。**新颖性：零。**
 
+### 4dw. 门控因果卷积网络（gatedconv，无递归，GTU 门）：mqar4 0.1659、mqar8 0.0667，低于 dense
+
+按指令试门控卷积：`u = W_in x`，2 层（dilation 1,2）depthwise 因果 Conv1d(k=3) 出两支 `a, b`，
+`u = tanh(pw_a(a)) ⊙ sigmoid(pw_b(b))`（GTU 门）；参数 4315136（dense 1148928）。
+mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
+
+| 任务 | dense | eventc@16 | **gatedconv** |
+|---|---|---|---|
+| mqar4 | 0.2957（55.6 ms） | 0.3411（46.3 ms） | **0.1659（283.9 ms）** |
+| mqar8 | 0.0785（88.9 ms） | 0.2605（87.4 ms） | **0.0667（366.8 ms）** |
+
+**三条读数**：
+
+1. **均低于 dense 与 eventc**：mqar4 0.1659（dense 0.2957，eventc 0.3411）；mqar8 0.0667（dense 0.0785，eventc 0.2605）。
+2. **更慢**：283.9 / 366.8 ms vs dense 55.6 / 88.9 ms——本轮宿主偏慢（dense 55.6 ms vs 正常 33~38），只看同轮相对。
+3. **参数 4315136**（dense 1148928）。
+
+**先例**：Language Modeling with Gated Convolutional Networks（Dauphin et al. 2017，ICML，1612.08083）的
+GLU/GTU 门控卷积；WaveNet/PixelCNN 门控卷积。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

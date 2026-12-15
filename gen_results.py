@@ -5392,6 +5392,36 @@ def main():
                   "3. **参数同 dense**（%d）。" % _4["oderk2"]["params"], "",
                   "**先例**：Neural Ordinary Differential Equations（Chen et al. 2018，NeurIPS）；",
                   "ODE-RNN / Latent ODE（Rubanova et al. 2019）；Euler/RK 离散化文献。**新颖性：零。**", ""]
+        _gc = load("results/gatedconv_test.json")
+        if _gc and _gc.get("rows"):
+            _g = {}
+            for _r in _gc["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4dw. 门控因果卷积网络（gatedconv，无递归，GTU 门）：mqar4 0.1659、mqar8 0.0667，低于 dense", "",
+                  "按指令试门控卷积：`u = W_in x`，2 层（dilation 1,2）depthwise 因果 Conv1d(k=3) 出两支 `a, b`，",
+                  "`u = tanh(pw_a(a)) ⊙ sigmoid(pw_b(b))`（GTU 门）；参数 4315136（dense 1148928）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：", "",
+                  "| 任务 | dense | eventc@16 | **gatedconv** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["gatedconv"]["acc"], _g[_t]["gatedconv"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **均低于 dense 与 eventc**：mqar4 %.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["gatedconv"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["gatedconv"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **更慢**：%.1f / %.1f ms vs dense %.1f / %.1f ms——本轮宿主偏慢（dense 55.6 ms vs 正常 33~38），只看同轮相对。"
+                  % (_4["gatedconv"]["ms"], _8["gatedconv"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d）。"
+                  % (_4["gatedconv"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Language Modeling with Gated Convolutional Networks（Dauphin et al. 2017，ICML，1612.08083）的",
+                  "GLU/GTU 门控卷积；WaveNet/PixelCNN 门控卷积。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
