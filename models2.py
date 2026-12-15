@@ -3471,6 +3471,42 @@ class LNLSTM(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class BNLSTM(nn.Module):
+    """批归一化 LSTM（§4ec，BN-LSTM，Cooijmans et al. 2017）：四个门各自对 W_x x + U_h h 做 BatchNorm1d(H)。
+
+    train 模式用 batch 统计、eval 模式用 running stats（PyTorch BatchNorm1d 默认行为）；标准 LSTM cell 更新。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None):
+        super().__init__()
+        self.H = H
+        self.Wx = nn.Linear(n_in, 4 * H)
+        self.Uh = nn.Linear(H, 4 * H, bias=False)
+        self.bns = nn.ModuleList([nn.BatchNorm1d(H) for _ in range(4)])
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        c = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            g = self.Wx(x[:, t]) + self.Uh(h)
+            gi, gf, gg, go = g.chunk(4, dim=1)
+            i = torch.sigmoid(self.bns[0](gi))
+            f = torch.sigmoid(self.bns[1](gf))
+            gg = torch.tanh(self.bns[2](gg))
+            o = torch.sigmoid(self.bns[3](go))
+            c = f * c + i * gg
+            h = o * torch.tanh(c)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -3535,6 +3571,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("bnlstm"):
+        return BNLSTM(n_in, H, **kw), "rnn"
     if name.startswith("lnlstm"):
         return LNLSTM(n_in, H, **kw), "rnn"
     if name.startswith("fastgrnn"):

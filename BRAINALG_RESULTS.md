@@ -4100,6 +4100,25 @@ GRU 去 reset 门（Ravanelli 2017）。**新颖性：零。**
 **先例**：Layer Normalization（Ba et al. 2016，1607.06450，§5.2 Layer-Normalized LSTM）；LN LSTM（ICASSP 2020）。
 **新颖性：零。**
 
+### 4ec. 批归一化 LSTM（bnlstm，Cooijmans et al. 2017）：mqar4 0.3072，mqar8 0.0634（随机）
+
+按指令试 BN-LSTM：四个门各自对 `W_x x_t + U_h h_{t-1}` 的一份做 BatchNorm1d(H)（train 用 batch 统计、
+eval 用 running stats）；参数 4603904（dense 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：
+
+| 任务 | dense | eventc@16 | **bnlstm** |
+|---|---|---|---|
+| mqar4 | 0.2957（56.3 ms） | 0.3411（44.5 ms） | **0.3072（197.9 ms）** |
+| mqar8 | 0.0785（91.4 ms） | 0.2605（72.7 ms） | **0.0634（337.1 ms）** |
+
+**三条读数**：
+
+1. **mqar4 略高于 dense、低于 eventc；mqar8 低于 dense 在随机附近**：mqar4 0.3072（dense 0.2957，eventc 0.3411）；mqar8 0.0634（dense 0.0785，eventc 0.2605）。
+2. **更慢**：197.9 / 337.1 ms vs dense 56.3 / 91.4 ms——本轮宿主偏慢（dense 56.3 ms vs 正常 33~38），只看同轮相对。
+3. **参数 4603904**（dense 1148928）。
+
+**先例**：Recurrent Batch Normalization（Cooijmans et al. 2017，ICLR，1603.09025）的 BN-LSTM。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

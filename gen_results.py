@@ -5600,6 +5600,35 @@ def main():
                   % (_4["lnlstm"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Layer Normalization（Ba et al. 2016，1607.06450，§5.2 Layer-Normalized LSTM）；LN LSTM（ICASSP 2020）。",
                   "**新颖性：零。**", ""]
+        _bn = load("results/bnlstm_test.json")
+        if _bn and _bn.get("rows"):
+            _g = {}
+            for _r in _bn["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4ec. 批归一化 LSTM（bnlstm，Cooijmans et al. 2017）：mqar4 0.3072，mqar8 0.0634（随机）", "",
+                  "按指令试 BN-LSTM：四个门各自对 `W_x x_t + U_h h_{t-1}` 的一份做 BatchNorm1d(H)（train 用 batch 统计、",
+                  "eval 用 running stats）；参数 4603904（dense 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：", "",
+                  "| 任务 | dense | eventc@16 | **bnlstm** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["bnlstm"]["acc"], _g[_t]["bnlstm"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **mqar4 略高于 dense、低于 eventc；mqar8 低于 dense 在随机附近**：mqar4 %.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["bnlstm"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["bnlstm"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **更慢**：%.1f / %.1f ms vs dense %.1f / %.1f ms——本轮宿主偏慢（dense 56.3 ms vs 正常 33~38），只看同轮相对。"
+                  % (_4["bnlstm"]["ms"], _8["bnlstm"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d）。"
+                  % (_4["bnlstm"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Recurrent Batch Normalization（Cooijmans et al. 2017，ICLR，1603.09025）的 BN-LSTM。",
+                  "**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
