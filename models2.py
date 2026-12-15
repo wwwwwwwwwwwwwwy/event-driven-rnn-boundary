@@ -3507,6 +3507,47 @@ class BNLSTM(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class MLSTMNet(nn.Module):
+    """乘性 LSTM（§4ed，mLSTM，Krause et al. 2017）。
+
+    m_t = tanh(W_m x_t) ⊙ tanh(U_m h_{t-1})；
+    gates = W_x x_t + W_m2 m_t + U h_{t-1}（4H），拆 4 份进标准 LSTM cell 得 h_t, c_t。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None):
+        super().__init__()
+        self.H = H
+        self.Wx = nn.Linear(n_in, 4 * H)
+        self.Wm2 = nn.Linear(H, 4 * H, bias=False)
+        self.U = nn.Linear(H, 4 * H, bias=False)
+        self.Wm = nn.Linear(n_in, H)
+        self.Um = nn.Linear(H, H, bias=False)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        c = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            m = torch.tanh(self.Wm(xt)) * torch.tanh(self.Um(h))
+            g = self.Wx(xt) + self.Wm2(m) + self.U(h)
+            gi, gf, gg, go = g.chunk(4, dim=1)
+            i = torch.sigmoid(gi)
+            f = torch.sigmoid(gf)
+            gg = torch.tanh(gg)
+            o = torch.sigmoid(go)
+            c = f * c + i * gg
+            h = o * torch.tanh(c)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -3571,6 +3612,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("mlstm"):
+        return MLSTMNet(n_in, H, **kw), "rnn"
     if name.startswith("bnlstm"):
         return BNLSTM(n_in, H, **kw), "rnn"
     if name.startswith("lnlstm"):

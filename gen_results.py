@@ -5629,6 +5629,36 @@ def main():
                   % (_4["bnlstm"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Recurrent Batch Normalization（Cooijmans et al. 2017，ICLR，1603.09025）的 BN-LSTM。",
                   "**新颖性：零。**", ""]
+        _ml = load("results/mlstm_test.json")
+        if _ml and _ml.get("rows"):
+            _g = {}
+            for _r in _ml["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4ed. 乘性 LSTM（mlstm，Krause et al. 2017）：mqar4 0.3164、mqar8 0.2010，均低于 eventc，极慢", "",
+                  "按指令试 mLSTM：`m_t = tanh(W_m x_t) ⊙ tanh(U_m h_{t-1})`，",
+                  "`gates = W_x x_t + W_m2 m_t + U h_{t-1}`（4H）进标准 LSTM cell；参数 9938944（dense 1148928）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：", "",
+                  "| 任务 | dense | eventc@16 | **mlstm** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["mlstm"]["acc"], _g[_t]["mlstm"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **均低于 eventc、高于 dense**：mqar4 %.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["mlstm"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["mlstm"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **极慢**：%.1f / %.1f ms vs dense %.1f / %.1f ms——本轮宿主偏慢（dense 56.8 ms vs 正常 33~38），只看同轮相对。"
+                  % (_4["mlstm"]["ms"], _8["mlstm"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d）。"
+                  % (_4["mlstm"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Multiplicative LSTM for sequence modelling（Krause et al. 2017，1609.07959）。",
+                  "**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

@@ -4119,6 +4119,26 @@ eval 用 running stats）；参数 4603904（dense 1148928）。mqar4 与 mqar8�
 **先例**：Recurrent Batch Normalization（Cooijmans et al. 2017，ICLR，1603.09025）的 BN-LSTM。
 **新颖性：零。**
 
+### 4ed. 乘性 LSTM（mlstm，Krause et al. 2017）：mqar4 0.3164、mqar8 0.2010，均低于 eventc，极慢
+
+按指令试 mLSTM：`m_t = tanh(W_m x_t) ⊙ tanh(U_m h_{t-1})`，
+`gates = W_x x_t + W_m2 m_t + U h_{t-1}`（4H）进标准 LSTM cell；参数 9938944（dense 1148928）。
+mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：
+
+| 任务 | dense | eventc@16 | **mlstm** |
+|---|---|---|---|
+| mqar4 | 0.2957（56.8 ms） | 0.3411（48.9 ms） | **0.3164（553.3 ms）** |
+| mqar8 | 0.0785（155.1 ms） | 0.2605（125.6 ms） | **0.2010（921.5 ms）** |
+
+**三条读数**：
+
+1. **均低于 eventc、高于 dense**：mqar4 0.3164（dense 0.2957，eventc 0.3411）；mqar8 0.2010（dense 0.0785，eventc 0.2605）。
+2. **极慢**：553.3 / 921.5 ms vs dense 56.8 / 155.1 ms——本轮宿主偏慢（dense 56.8 ms vs 正常 33~38），只看同轮相对。
+3. **参数 9938944**（dense 1148928）。
+
+**先例**：Multiplicative LSTM for sequence modelling（Krause et al. 2017，1609.07959）。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
