@@ -3429,6 +3429,25 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
 **先例**：正交初始化（Saxe et al. 2013；Smerity 2016；Provable Benefit of Orthogonal Initialization，Hu et al.）；
 正交/酉 RNN（Arjovsky 2016）。**新颖性：零。**
 
+### 4cv. 标签平滑训练（dense + ls0.1）：几乎不动（0.2979 / 0.0835），远低于 eventc
+
+按指令试训练侧技巧：同一个 DenseRNN，`CrossEntropyLoss(label_smoothing=0.1)`。
+mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
+
+| 任务 | dense | eventc@16 | **dense+ls0.1** |
+|---|---|---|---|
+| mqar4 | 0.2957（33.6 ms） | 0.3411（24.9 ms） | **0.2979（32.4 ms）** |
+| mqar8 | 0.0785（52.7 ms） | 0.2605（36.1 ms） | **0.0835（53.0 ms）** |
+
+**三条读数**：
+
+1. **几乎不动**：mqar4 0.2979 vs 0.2957（eventc 0.3411）；mqar8 0.0835 vs 0.0785（eventc 0.2605）。
+2. **速度同 dense**：32.4 / 53.0 ms vs dense 33.6 / 52.7 ms。
+3. **参数同 dense**（1148928）。
+
+**先例**：Label Smoothing（Szegedy et al. 2016）；When Does Label Smoothing Help?（Müller et al. 2019）。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

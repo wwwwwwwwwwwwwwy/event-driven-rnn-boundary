@@ -4582,6 +4582,33 @@ def main():
                   "3. **参数同 dense**（%d）。" % _4["orthrnn"]["params"], "",
                   "**先例**：正交初始化（Saxe et al. 2013；Smerity 2016；Provable Benefit of Orthogonal Initialization，Hu et al.）；",
                   "正交/酉 RNN（Arjovsky 2016）。**新颖性：零。**", ""]
+        _ls = load("results/lsloss_test.json")
+        if _ls and _ls.get("rows"):
+            _g = {}
+            for _r in _ls["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4cv. 标签平滑训练（dense + ls0.1）：几乎不动（0.2979 / 0.0835），远低于 eventc", "",
+                  "按指令试训练侧技巧：同一个 DenseRNN，`CrossEntropyLoss(label_smoothing=0.1)`。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：", "",
+                  "| 任务 | dense | eventc@16 | **dense+ls0.1** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["dense+ls0.1"]["acc"], _g[_t]["dense+ls0.1"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **几乎不动**：mqar4 %.4f vs %.4f（eventc %.4f）；mqar8 %.4f vs %.4f（eventc %.4f）。"
+                  % (_4["dense+ls0.1"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["dense+ls0.1"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **速度同 dense**：%.1f / %.1f ms vs dense %.1f / %.1f ms。"
+                  % (_4["dense+ls0.1"]["ms"], _8["dense+ls0.1"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数同 dense**（%d）。" % _4["dense+ls0.1"]["params"], "",
+                  "**先例**：Label Smoothing（Szegedy et al. 2016）；When Does Label Smoothing Help?（Müller et al. 2019）。",
+                  "**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
