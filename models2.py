@@ -2240,6 +2240,36 @@ class SelWriteSSM(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class DPLRSSM(nn.Module):
+    """对角+低秩（DPLR）SSM（§4cj）：A = diag(d) + U Vᵀ（rank r=8）。
+
+    h_t = d ⊙ h_{t-1} + U (V h_{t-1}) + W_in x_t，等价于 A = diag(d) + U Vᵀ 的线性递推。
+    """
+
+    fam = "ssm"
+
+    def __init__(self, n_in, H, r=8, decay=0.9):
+        super().__init__()
+        self.H, self.r = H, int(r)
+        self.logd = nn.Parameter(torch.full((H,), math.log(float(decay))))
+        self.U = nn.Parameter(torch.randn(H, self.r) * (0.5 / math.sqrt(self.r)))
+        self.V = nn.Parameter(torch.randn(self.r, H) * (0.5 / math.sqrt(H)))
+        self.W_in = nn.Linear(n_in, H)
+
+    def forward(self, x):
+        Bn, T, _ = x.shape
+        d = torch.exp(self.logd)
+        h = torch.zeros(Bn, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            h = d * h + (h @ self.V.t()) @ self.U.t() + self.W_in(x[:, t])
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -2304,6 +2334,9 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("dplr"):
+        r = int(name.split("@")[1]) if "@" in name else 8
+        return DPLRSSM(n_in, H, r=r, **kw), "ssm"
     if name.startswith("selwssm"):
         return SelWriteSSM(n_in, H, **kw), "ssm"
     if name.startswith("facrnn"):

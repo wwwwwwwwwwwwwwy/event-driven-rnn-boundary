@@ -4215,6 +4215,36 @@ def main():
                   % (_4["selwssm"]["params"], _4["ssm@1"]["params"]), "",
                   "**先例**：Mamba/S6 的选择性输入写门（Gu & Dao 2023）；门控 RNN 的输入门（LSTM/GRU）。",
                   "**新颖性：零。**", ""]
+        _dp = load("results/dplrssm_test.json")
+        if _dp and _dp.get("rows"):
+            _g = {}
+            for _r in _dp["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4cj. 对角+低秩 DPLR SSM（dplr@8）：mqar4 略高、mqar8 略低，整体同 ssm@1", "",
+                  "按指令试 DPLR：`A = diag(d) + U Vᵀ`（rank r=8），`h_t = d⊙h_{t-1} + U(V h_{t-1}) + W_in x_t`。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | ssm@1 | **dplr@8** |", "|---|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["ssm@1"]["acc"], _g[_t]["ssm@1"]["ms"],
+                                _g[_t]["dplr@8"]["acc"], _g[_t]["dplr@8"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **mqar4 略高于 eventc / ssm@1**：%.4f（eventc %.4f，ssm@1 %.4f，dense %.4f）；"
+                  "mqar8 略低于 ssm@1：%.4f（ssm@1 %.4f，eventc %.4f）。"
+                  % (_4["dplr@8"]["acc"], _4["eventc@16"]["acc"], _4["ssm@1"]["acc"], _4["dense"]["acc"],
+                     _8["dplr@8"]["acc"], _8["ssm@1"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **速度**：%.1f / %.1f ms（ssm@1 %.1f / %.1f ms）——低秩项带来额外小矩阵乘。"
+                  % (_4["dplr@8"]["ms"], _8["dplr@8"]["ms"], _4["ssm@1"]["ms"], _8["ssm@1"]["ms"]),
+                  "3. **参数 %d**（ssm@1 %d）。"
+                  % (_4["dplr@8"]["params"], _4["ssm@1"]["params"]), "",
+                  "**先例**：S4 的 Diagonal Plus Low-Rank（DPLR）参数化（Gu et al. 2022）；S5。",
+                  "**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
