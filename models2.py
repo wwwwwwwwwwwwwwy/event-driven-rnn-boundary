@@ -2942,6 +2942,41 @@ class LTC2Net(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class SelfAttnRNN(nn.Module):
+    """自注意力历史读出 RNN（§4dn）：dense Elman 递推 + 对历史 h_1..h_t 的 causal 自注意力读出。
+
+    h_t = tanh(lam·h_{t-1} + W_in x_t + h_{t-1} Wᵀ)；
+    scores_{t,s} = h_t·h_s / √H（s ≤ t），c_t = Σ_s softmax(scores)·h_s，out_t = tanh(h_t + c_t)。
+    与 DenseRNN 同参数量（没有新增注意力参数）。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.8):
+        super().__init__()
+        self.H, self.lam = H, float(lam)
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        hs = []
+        out = []
+        for t in range(T):
+            h = torch.tanh(self.lam * h + self.W_in(x[:, t]) + h @ self.W.t())
+            hs.append(h)
+            Hst = torch.stack(hs, 1)                       # (B, t+1, H)
+            scores = torch.einsum("bd,btd->bt", h, Hst) / math.sqrt(self.H)
+            w = torch.softmax(scores, dim=-1)
+            c = torch.einsum("bt,btd->bd", w, Hst)
+            out.append(torch.tanh(h + c))
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -3006,6 +3041,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("sarnn"):
+        return SelfAttnRNN(n_in, H, **kw), "rnn"
     if name.startswith("ltc2"):
         return LTC2Net(n_in, H, **kw), "rnn"
     if name.startswith("gla"):

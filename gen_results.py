@@ -5125,6 +5125,36 @@ def main():
                   % (_4["ltc2"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Liquid Time-Constant Networks（Hasani et al. AAAI 2021，2006.04439，时间常数随输入变）；",
                   "CTRNN / Neural ODE。**新颖性：零。**", ""]
+        _sa = load("results/sarnn_test.json")
+        if _sa and _sa.get("rows"):
+            _g = {}
+            for _r in _sa["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4dn. 自注意力历史读出 RNN（sarnn）：约同 dense（mqar8 0.0749 仍崩），更慢", "",
+                  "按指令试自注意力读出：dense Elman 递推 `h_t = tanh(lam·h + W_in x + h Wᵀ)`，",
+                  "`scores_{t,s} = h_t·h_s/√H（s ≤ t）`，`c_t = Σ_s softmax(scores)·h_s`，`out_t = tanh(h_t + c_t)`；",
+                  "没有新增注意力参数（参数量同 dense 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：", "",
+                  "| 任务 | dense | eventc@16 | **sarnn** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["sarnn"]["acc"], _g[_t]["sarnn"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **约同 dense**：mqar4 %.4f vs %.4f（eventc %.4f）；mqar8 %.4f vs %.4f（eventc %.4f）——"
+                  "自注意力读出没有救回 mqar8。"
+                  % (_4["sarnn"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["sarnn"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **更慢**：%.1f / %.1f ms vs dense %.1f / %.1f ms——每步多出历史栈与 O(T²) 注意力；"
+                  "本轮宿主偏慢（dense 83.7 ms vs 正常 33~38），只看同轮相对。"
+                  % (_4["sarnn"]["ms"], _8["sarnn"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数同 dense**（%d）。" % _4["sarnn"]["params"], "",
+                  "**先例**：self-attention / intra-attention（Cheng et al. 2016 LSTMN；Vaswani 2017）；",
+                  "Untangling tradeoffs between recurrence and self-attention（NeurIPS 2020）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

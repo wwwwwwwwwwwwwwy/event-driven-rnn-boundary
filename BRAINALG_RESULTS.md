@@ -3782,6 +3782,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=5e-4）：
 **先例**：Liquid Time-Constant Networks（Hasani et al. AAAI 2021，2006.04439，时间常数随输入变）；
 CTRNN / Neural ODE。**新颖性：零。**
 
+### 4dn. 自注意力历史读出 RNN（sarnn）：约同 dense（mqar8 0.0749 仍崩），更慢
+
+按指令试自注意力读出：dense Elman 递推 `h_t = tanh(lam·h + W_in x + h Wᵀ)`，
+`scores_{t,s} = h_t·h_s/√H（s ≤ t）`，`c_t = Σ_s softmax(scores)·h_s`，`out_t = tanh(h_t + c_t)`；
+没有新增注意力参数（参数量同 dense 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
+
+| 任务 | dense | eventc@16 | **sarnn** |
+|---|---|---|---|
+| mqar4 | 0.2957（83.7 ms） | 0.3411（66.8 ms） | **0.2960（123.7 ms）** |
+| mqar8 | 0.0785（126.0 ms） | 0.2605（101.9 ms） | **0.0749（224.8 ms）** |
+
+**三条读数**：
+
+1. **约同 dense**：mqar4 0.2960 vs 0.2957（eventc 0.3411）；mqar8 0.0749 vs 0.0785（eventc 0.2605）——自注意力读出没有救回 mqar8。
+2. **更慢**：123.7 / 224.8 ms vs dense 83.7 / 126.0 ms——每步多出历史栈与 O(T²) 注意力；本轮宿主偏慢（dense 83.7 ms vs 正常 33~38），只看同轮相对。
+3. **参数同 dense**（1148928）。
+
+**先例**：self-attention / intra-attention（Cheng et al. 2016 LSTMN；Vaswani 2017）；
+Untangling tradeoffs between recurrence and self-attention（NeurIPS 2020）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
