@@ -3332,6 +3332,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 **先例**：Neural Turing Machines（Graves et al. 2014）；Memory Networks（Weston 2014）；
 Slot Attention / gated slot attention。**新颖性：零。**
 
+### 4cq. 位置时钟 RNN（posrnn，可学习位置嵌入 p_t）：约同 dense，mqar8 仍崩
+
+按指令试位置时钟：每步在 pre-activation 加一个可学习位置嵌入 `p_{min(t,63)}`（T_max=64），
+`h_t = tanh(lam·h_{t-1} + W_in x_t + h_{t-1} Wᵀ + p_t)`。参数 1214464（dense 1148928，多 65536 个位置参数）。
+mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **posrnn** |
+|---|---|---|---|
+| mqar4 | 0.2957（39.6 ms） | 0.3411（35.6 ms） | **0.2973（68.1 ms）** |
+| mqar8 | 0.0785（50.4 ms） | 0.2605（33.4 ms） | **0.0706（53.9 ms）** |
+
+**三条读数**：
+
+1. **mqar4 与 dense 持平**：0.2973 vs 0.2957（eventc 0.3411）；mqar8 仍崩：0.0706 vs dense 0.0785（eventc 0.2605）。
+2. **更慢**：68.1 / 53.9 ms vs dense 39.6 / 50.4 ms——位置嵌入没救回 mqar8，反而加成本。
+3. **参数 1214464**（dense 1148928）。
+
+**先例**：Positional Encoding（Vaswani et al. 2017）；《Positional Encoding Helps RNNs Handle a Large
+Vocabulary》（2402.00236）；时间嵌入的 time-aware RNN（TA-RNN）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

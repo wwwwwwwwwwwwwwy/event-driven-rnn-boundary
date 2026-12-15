@@ -4431,6 +4431,36 @@ def main():
                   % (_4["slotmem"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Neural Turing Machines（Graves et al. 2014）；Memory Networks（Weston 2014）；",
                   "Slot Attention / gated slot attention。**新颖性：零。**", ""]
+        _pr = load("results/posrnn_test.json")
+        if _pr and _pr.get("rows"):
+            _g = {}
+            for _r in _pr["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4cq. 位置时钟 RNN（posrnn，可学习位置嵌入 p_t）：约同 dense，mqar8 仍崩", "",
+                  "按指令试位置时钟：每步在 pre-activation 加一个可学习位置嵌入 `p_{min(t,63)}`（T_max=64），",
+                  "`h_t = tanh(lam·h_{t-1} + W_in x_t + h_{t-1} Wᵀ + p_t)`。参数 1214464（dense 1148928，多 65536 个位置参数）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | **posrnn** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["posrnn"]["acc"], _g[_t]["posrnn"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **mqar4 与 dense 持平**：%.4f vs %.4f（eventc %.4f）；"
+                  "mqar8 仍崩：%.4f vs dense %.4f（eventc %.4f）。"
+                  % (_4["posrnn"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["posrnn"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **更慢**：%.1f / %.1f ms vs dense %.1f / %.1f ms——位置嵌入没救回 mqar8，反而加成本。"
+                  % (_4["posrnn"]["ms"], _8["posrnn"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d）。"
+                  % (_4["posrnn"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Positional Encoding（Vaswani et al. 2017）；《Positional Encoding Helps RNNs Handle a Large",
+                  "Vocabulary》（2402.00236）；时间嵌入的 time-aware RNN（TA-RNN）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

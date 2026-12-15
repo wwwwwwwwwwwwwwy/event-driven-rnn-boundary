@@ -2486,6 +2486,36 @@ class SlotMemRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class PosRNN(nn.Module):
+    """位置时钟 RNN（§4cq）：每步加一个可学习的位置嵌入 p_t（T_max=64）。
+
+    h_t = tanh(lam·h_{t-1} + W_in x_t + h_{t-1} Wᵀ + p_{min(t, T_max−1)})。
+    与 DenseRNN 同结构，多一个 T_max×H 的位置嵌入表。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, T_max=64, lam=0.8):
+        super().__init__()
+        self.H, self.lam, self.T_max = H, float(lam), int(T_max)
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+        self.pos = nn.Parameter(torch.randn(self.T_max, H) * 0.1)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            p = self.pos[min(t, self.T_max - 1)]
+            h = torch.tanh(self.lam * h + self.W_in(x[:, t]) + h @ self.W.t() + p)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -2550,6 +2580,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("posrnn"):
+        return PosRNN(n_in, H, **kw), "rnn"
     if name.startswith("slotmem"):
         return SlotMemRNN(n_in, H, **kw), "mem"
     if name.startswith("gdn"):
