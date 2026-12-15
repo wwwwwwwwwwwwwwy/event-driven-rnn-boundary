@@ -1,0 +1,62 @@
+{
+ "H": 1024,
+ "steps": 600,
+ "rows": [
+  {
+   "task": "mqar4",
+   "arm": "dense",
+   "ms": 43.26,
+   "acc": 0.2957,
+   "params": 1148928
+  },
+  {
+   "task": "mqar4",
+   "arm": "eventc@16",
+   "ms": 28.0,
+   "acc": 0.3411,
+   "params": 1148928
+  },
+  {
+   "task": "mqar4",
+   "arm": "ssm@1",
+   "ms": 17.34,
+   "acc": 0.3398,
+   "params": 101376
+  },
+  {
+   "task": "mqar4",
+   "arm": "scalssm",
+   "ms": 15.86,
+   "acc": 0.3374,
+   "params": 100353
+  },
+  {
+   "task": "mqar8",
+   "arm": "dense",
+   "ms": 67.65,
+   "acc": 0.0785,
+   "params": 1148928
+  },
+  {
+   "task": "mqar8",
+   "arm": "eventc@16",
+   "ms": 48.34,
+   "acc": 0.2605,
+   "params": 1148928
+  },
+  {
+   "task": "mqar8",
+   "arm": "ssm@1",
+   "ms": 27.04,
+   "acc": 0.2639,
+   "params": 101376
+  },
+  {
+   "task": "mqar8",
+   "arm": "scalssm",
+   "ms": 22.8,
+   "acc": 0.2443,
+   "params": 100353
+  }
+ ]
+}

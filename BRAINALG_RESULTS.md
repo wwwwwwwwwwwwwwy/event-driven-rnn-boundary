@@ -3448,6 +3448,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
 **先例**：Label Smoothing（Szegedy et al. 2016）；When Does Label Smoothing Help?（Müller et al. 2019）。
 **新颖性：零。**
 
+### 4cw. 标量衰减对角 SSM（scalssm，所有单元共享一个 a）：mqar4 同 ssm@1，mqar8 略低，略快
+
+按指令试 Mamba-2 的 scalar×identity 形式：`h_t = a·h_{t-1} + W_in x_t`，
+`a = sigmoid(a_logit)`（标量，初值 0.9）；与 ssm@1 同为无 W 族，把 H 个逐单元衰减换成 1 个标量。
+mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | ssm@1 | **scalssm** |
+|---|---|---|---|---|
+| mqar4 | 0.2957（43.3 ms） | 0.3411（28.0 ms） | 0.3398（17.3 ms） | **0.3374（15.9 ms）** |
+| mqar8 | 0.0785（67.7 ms） | 0.2605（48.3 ms） | 0.2639（27.0 ms） | **0.2443（22.8 ms）** |
+
+**三条读数**：
+
+1. **mqar4 同 ssm@1、mqar8 略低**：mqar4 0.3374（ssm@1 0.3398，eventc 0.3411）；mqar8 0.2443（ssm@1 0.2639，eventc 0.2605）。
+2. **略快**：15.9 / 22.8 ms vs ssm@1 17.3 / 27.0 ms。
+3. **参数 100353**（ssm@1 101376，少 1023 个衰减参数）。
+
+**先例**：Mamba-2 / State Space Duality 的 scalar-times-identity 结构（Dao & Gu 2024，2405.21060）。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

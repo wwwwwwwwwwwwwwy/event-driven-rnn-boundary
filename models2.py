@@ -2651,6 +2651,36 @@ class OrthoRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class ScalSSM(nn.Module):
+    """标量衰减对角 SSM（§4cw）：所有单元共享一个可学习衰减 a（Mamba-2 的 scalar×identity 形式）。
+
+    h_t = a·h_{t-1} + W_in x_t，a = sigmoid(a_logit)（标量，初值 0.9）。
+    与 ssm@1 同族，但把 H 个逐单元衰减换成 1 个标量。
+    """
+
+    fam = "ssm"
+
+    def __init__(self, n_in, H, decay=0.9):
+        super().__init__()
+        self.H = H
+        d = float(decay)
+        self.a_logit = nn.Parameter(torch.tensor(math.log(d / (1.0 - d))))
+        self.W_in = nn.Linear(n_in, H)
+
+    def forward(self, x):
+        Bn, T, _ = x.shape
+        a = torch.sigmoid(self.a_logit)
+        h = torch.zeros(Bn, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            h = a * h + self.W_in(x[:, t])
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -2715,6 +2745,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("scalssm"):
+        return ScalSSM(n_in, H, **kw), "ssm"
     if name.startswith("orthrnn"):
         return OrthoRNN(n_in, H, **kw), "rnn"
     if name.startswith("wnrnn"):
