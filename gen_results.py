@@ -4250,17 +4250,17 @@ def main():
             _g = {}
             for _r in _dl["rows"]:
                 _g.setdefault(_r["task"], {})[_r["arm"]] = _r
-            L += ["### 4ck. 双时间尺度对角 SSM（dualssm，快 0.5 / 慢 0.99 两段）：mqar4 略高 0.3465，mqar8 持平；宿主被占满，ms 未取", "",
+            L += ["### 4ck. 双时间尺度对角 SSM（dualssm，快 0.5 / 慢 0.99 两段）：mqar4 略高于 eventc，mqar8 同 ssm@1，同轮最快", "",
                   "按指令试多时间尺度：`h_t = A·h_{t-1} + W_in x_t`，logA 初始化为两段（前一半 0.5、后一半 0.99，可学习）；",
-                  "与 ssm@1 同参数量（101376），只换初始时间尺度分布。mqar4 与 mqar8，H=1024，600 步，1 seed。", "",
-                  "本轮运行期间宿主被另一进程占满（同一时刻 `ssm@1` wall 132 ms/step，同配置正常 14~23 ms），",
-                  "因此**只报 acc，不报 ms**（json 里的 ms 字段不可比，待补测）。", "",
+                  "与 ssm@1 同参数量（101376），只换初始时间尺度分布。mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
                   "| 任务 | dense | eventc@16 | ssm@1 | **dualssm** |", "|---|---|---|---|---|"]
             for _t in ("mqar4", "mqar8"):
                 if _t in _g:
-                    L.append("| %s | %.4f | %.4f | %.4f | **%.4f** |"
-                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["eventc@16"]["acc"],
-                                _g[_t]["ssm@1"]["acc"], _g[_t]["dualssm"]["acc"]))
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["ssm@1"]["acc"], _g[_t]["ssm@1"]["ms"],
+                                _g[_t]["dualssm"]["acc"], _g[_t]["dualssm"]["ms"]))
             _4 = _g["mqar4"]
             _8 = _g["mqar8"]
             L += ["",
@@ -4269,8 +4269,13 @@ def main():
                   "mqar8 与 ssm@1 同档：%.4f（ssm@1 %.4f，eventc %.4f）。"
                   % (_4["dualssm"]["acc"], _4["eventc@16"]["acc"], _4["ssm@1"]["acc"], _4["dense"]["acc"],
                      _8["dualssm"]["acc"], _8["ssm@1"]["acc"], _8["eventc@16"]["acc"]),
-                  "2. **计时无效**：本轮其他进程占满 CPU（10 核量级），wall ms 抬高 5~8 倍，不作比较。",
-                  "3. **参数同 ssm@1**（%d）。" % _4["dualssm"]["params"], "",
+                  "2. **同轮最快**：%.1f / %.1f ms（ssm@1 %.1f / %.1f ms，eventc %.1f / %.1f ms，dense %.1f / %.1f ms）——"
+                  "逐元素乘加与 ssm@1 同构，差异在噪声范围内。"
+                  % (_4["dualssm"]["ms"], _8["dualssm"]["ms"], _4["ssm@1"]["ms"], _8["ssm@1"]["ms"],
+                     _4["eventc@16"]["ms"], _8["eventc@16"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数同 ssm@1**（%d）。先前宿主被其他任务占满时跑过一次，ms 被抬高 5~8 倍已弃用；"
+                  "两次 acc 完全一致（%.4f / %.4f）。"
+                  % (_4["dualssm"]["params"], _4["dualssm"]["acc"], _8["dualssm"]["acc"]), "",
                   "**先例**：多时间尺度对角初始化（S4D，Gu et al. 2022）；Multi-Timescale LSTM（2015）；多尺度 SSM 文献。",
                   "**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
