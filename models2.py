@@ -2710,6 +2710,38 @@ class IMRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class Dense2RNN(nn.Module):
+    """两层堆叠稠密 Elman RNN（§4de）：看深度能不能救 mqar8。
+
+    h1_t = tanh(0.8·h1_{t-1} + W_in x_t + h1_{t-1} W1ᵀ)
+    h2_t = tanh(0.8·h2_{t-1} + W12 h1_t + h2_{t-1} W2ᵀ)，输出 h2_t。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.8):
+        super().__init__()
+        self.H, self.lam = H, float(lam)
+        self.W_in = nn.Linear(n_in, H)
+        self.W1 = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+        self.W12 = nn.Linear(H, H)
+        self.W2 = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h1 = torch.zeros(B, self.H, device=x.device)
+        h2 = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            h1 = torch.tanh(self.lam * h1 + self.W_in(x[:, t]) + h1 @ self.W1.t())
+            h2 = torch.tanh(self.lam * h2 + self.W12(h1) + h2 @ self.W2.t())
+            out.append(h2)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -2774,6 +2806,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("dense2"):
+        return Dense2RNN(n_in, H, **kw), "rnn"
     if name.startswith("imrn"):
         return IMRNN(n_in, H, **kw), "rnn"
     if name.startswith("scalssm"):

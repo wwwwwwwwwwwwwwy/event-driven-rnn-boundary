@@ -3602,6 +3602,27 @@ mLSTM（Krause et al. 2017）。**新颖性：零。**
 
 **先例**：Weight Tying（Press & Wolf, ACL 2017；Inan et al. 2017）。**新颖性：零。**
 
+### 4de. 两层堆叠稠密 Elman RNN（dense2）：深度也救不了 mqar8（0.0707），且慢 2.6~3 倍
+
+按指令试深度：两层堆叠稠密 Elman（`h1_t = tanh(0.8 h1 + W_in x + h1 W1ᵀ)`，
+`h2_t = tanh(0.8 h2 + W12 h1_t + h2 W2ᵀ)`，输出 h2_t；参数 3247104，dense 1148928）。
+先例：How to Construct Deep RNNs（Pascanu et al. 2014 / 1312.6026）；stacked RNN（Graves 2013）。
+mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
+
+| 任务 | dense | eventc@16 | **dense2** |
+|---|---|---|---|
+| mqar4 | 0.2957（37.3 ms） | 0.3411（36.5 ms） | **0.2967（110.2 ms）** |
+| mqar8 | 0.0785（76.3 ms） | 0.2605（43.6 ms） | **0.0707（170.3 ms）** |
+
+**三条读数**：
+
+1. **mqar4 与 dense 持平、mqar8 仍崩**：mqar4 0.2967 vs 0.2957（eventc 0.3411）；mqar8 0.0707 vs 0.0785（eventc 0.2605）。
+2. **慢 2.6~3 倍**：110.2 / 170.3 ms vs dense 37.3 / 76.3 ms——两层都要做 H×H 递推。
+3. **参数 3247104**（dense 1148928）。
+
+另：全 H×H 的 DeltaNet 在 H=1024 探测为 2542.60 ms/step（results/deltaprobe_test.json，2 步探针），
+600 步约 25 分钟/任务，本轮未跑满 600 步（先例：DeltaNet，Yang et al. 2024）。
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

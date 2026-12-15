@@ -4846,6 +4846,37 @@ def main():
                   % (_4["dense+tie"]["ms"], _8["dense+tie"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
                   "3. **参数**：模型 %d（dense 同）；总参数 1160496 vs 1165328。" % _4["dense+tie"]["params"], "",
                   "**先例**：Weight Tying（Press & Wolf, ACL 2017；Inan et al. 2017）。**新颖性：零。**", ""]
+        _d2 = load("results/dense2_test.json")
+        if _d2 and _d2.get("rows"):
+            _g = {}
+            for _r in _d2["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4de. 两层堆叠稠密 Elman RNN（dense2）：深度也救不了 mqar8（0.0707），且慢 2.6~3 倍", "",
+                  "按指令试深度：两层堆叠稠密 Elman（`h1_t = tanh(0.8 h1 + W_in x + h1 W1ᵀ)`，",
+                  "`h2_t = tanh(0.8 h2 + W12 h1_t + h2 W2ᵀ)`，输出 h2_t；参数 3247104，dense 1148928）。",
+                  "先例：How to Construct Deep RNNs（Pascanu et al. 2014 / 1312.6026）；stacked RNN（Graves 2013）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：", "",
+                  "| 任务 | dense | eventc@16 | **dense2** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["dense2"]["acc"], _g[_t]["dense2"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **mqar4 与 dense 持平、mqar8 仍崩**：mqar4 %.4f vs %.4f（eventc %.4f）；"
+                  "mqar8 %.4f vs %.4f（eventc %.4f）。"
+                  % (_4["dense2"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["dense2"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **慢 2.6~3 倍**：%.1f / %.1f ms vs dense %.1f / %.1f ms——两层都要做 H×H 递推。"
+                  % (_4["dense2"]["ms"], _8["dense2"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d）。"
+                  % (_4["dense2"]["params"], _4["dense"]["params"]), "",
+                  "另：全 H×H 的 DeltaNet 在 H=1024 探测为 2542.60 ms/step（results/deltaprobe_test.json，2 步探针），",
+                  "600 步约 25 分钟/任务，本轮未跑满 600 步（先例：DeltaNet，Yang et al. 2024）。", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
