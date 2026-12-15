@@ -3487,6 +3487,26 @@ lr=1e-3）。mqar4 与 mqar8，H=1024，600 步，1 seed：
 **先例**：Transformer / 因果自注意力（Vaswani et al. 2017）；MQAR 任务（Zoology，Arora et al. 2023/2024）
 及注意力解 MQAR 的理论。**新颖性：零。**
 
+### 4cy. 块对角 RNN（blockdiag，仓库已有类，顺手修了 einsum bug）：mqar4 同 dense，mqar8 好于 dense、远低于 eventc
+
+按指令测仓库已有但没单独记录的 `BlockDiagRNN`：8 个 128×128 块对角循环（块间无连接），参数 231424（dense 1148928）。
+原实现的 einsum 写错（`bij,bkj->bik` 把 batch 维当块维，一跑就报错），已改成 `bnj,nij->bni`。
+mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
+
+| 任务 | dense | eventc@16 | **blockdiag** |
+|---|---|---|---|
+| mqar4 | 0.2957（32.8 ms） | 0.3411（24.6 ms） | **0.2975（19.3 ms）** |
+| mqar8 | 0.0785（53.4 ms） | 0.2605（36.0 ms） | **0.1299（29.2 ms）** |
+
+**三条读数**：
+
+1. **mqar4 同 dense、mqar8 好于 dense 但远低于 eventc**：mqar4 0.2975（dense 0.2957，eventc 0.3411）；mqar8 0.1299（dense 0.0785，eventc 0.2605）。
+2. **比 eventc 与 dense 都快**：19.3 / 29.2 ms（eventc 24.6 / 36.0 ms，dense 32.8 / 53.4 ms）。
+3. **参数 231424**（dense 1148928）。
+
+**先例**：块对角 RNN（Block-Diagonal RNN 文献；Van Keirsbilck et al. 2019《Rethinking Full Connectivity in RNNs》；
+BD-LRU 2026）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

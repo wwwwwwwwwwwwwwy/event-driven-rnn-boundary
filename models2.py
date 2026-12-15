@@ -134,7 +134,7 @@ class BlockDiagRNN(nn.Module):
         h = torch.zeros(B, self.nb, self.bs, device=x.device)
         out = []
         for t in range(T):
-            rec = torch.einsum("bij,bkj->bik", h, self.Wb)
+            rec = torch.einsum("bnj,nij->bni", h, self.Wb)
             u = torch.tanh(self.lam * h + self.W_in(x[:, t]).view(B, self.nb, self.bs) + rec)
             h = u
             out.append(h.reshape(B, self.H))

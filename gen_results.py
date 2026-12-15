@@ -4670,6 +4670,37 @@ def main():
                   % (_4["attn"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Transformer / 因果自注意力（Vaswani et al. 2017）；MQAR 任务（Zoology，Arora et al. 2023/2024）",
                   "及注意力解 MQAR 的理论。**新颖性：零。**", ""]
+        _bd = load("results/blockdiag_test.json")
+        if _bd and _bd.get("rows"):
+            _g = {}
+            for _r in _bd["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4cy. 块对角 RNN（blockdiag，仓库已有类，顺手修了 einsum bug）：mqar4 同 dense，mqar8 好于 dense、远低于 eventc", "",
+                  "按指令测仓库已有但没单独记录的 `BlockDiagRNN`：8 个 128×128 块对角循环（块间无连接），参数 231424（dense 1148928）。",
+                  "原实现的 einsum 写错（`bij,bkj->bik` 把 batch 维当块维，一跑就报错），已改成 `bnj,nij->bni`。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：", "",
+                  "| 任务 | dense | eventc@16 | **blockdiag** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["blockdiag"]["acc"], _g[_t]["blockdiag"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **mqar4 同 dense、mqar8 好于 dense 但远低于 eventc**：mqar4 %.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["blockdiag"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["blockdiag"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **比 eventc 与 dense 都快**：%.1f / %.1f ms（eventc %.1f / %.1f ms，dense %.1f / %.1f ms）。"
+                  % (_4["blockdiag"]["ms"], _8["blockdiag"]["ms"], _4["eventc@16"]["ms"], _8["eventc@16"]["ms"],
+                     _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d）。"
+                  % (_4["blockdiag"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：块对角 RNN（Block-Diagonal RNN 文献；Van Keirsbilck et al. 2019《Rethinking Full Connectivity in RNNs》；",
+                  "BD-LRU 2026）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
