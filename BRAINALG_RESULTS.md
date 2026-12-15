@@ -3802,6 +3802,26 @@ CTRNN / Neural ODE。**新颖性：零。**
 **先例**：self-attention / intra-attention（Cheng et al. 2016 LSTMN；Vaswani 2017）；
 Untangling tradeoffs between recurrence and self-attention（NeurIPS 2020）。**新颖性：零。**
 
+### 4do. Mamba 式选择性 SSM 最小块（mambalite）：mqar4 0.3027、mqar8 0.1828，仍远低于 eventc
+
+按指令试 Mamba 式块：`u_t = W_in x_t`，因果深度 Conv1d(kernel=4) 得 `uc_t`，
+`a_t = sigmoid(W_a x_t)`，`h_t = a_t⊙h_{t-1} + (1−a_t)⊙uc_t`，`out_t = h_t ⊙ sigmoid(W_z x_t)`；
+参数 306176（dense 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：
+
+| 任务 | dense | eventc@16 | **mambalite** |
+|---|---|---|---|
+| mqar4 | 0.2957（97.9 ms） | 0.3411（84.1 ms） | **0.3027（121.8 ms）** |
+| mqar8 | 0.0785（140.7 ms） | 0.2605（99.2 ms） | **0.1828（151.8 ms）** |
+
+**三条读数**：
+
+1. **mqar4 高于 dense、低于 eventc**：0.3027（dense 0.2957，eventc 0.3411）；mqar8 0.1828（dense 0.0785，eventc 0.2605）。
+2. **更慢**：121.8 / 151.8 ms vs dense 97.9 / 140.7 ms——本轮宿主偏慢（dense 97.9 ms vs 正常 33~38），只看同轮相对。
+3. **参数 306176**（dense 1148928）。
+
+**先例**：Mamba: Linear-Time Sequence Modeling with Selective State Spaces（Gu & Dao 2023，2312.00752）
+——选择性 SSM + 短卷积 + 门控。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

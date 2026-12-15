@@ -5155,6 +5155,36 @@ def main():
                   "3. **参数同 dense**（%d）。" % _4["sarnn"]["params"], "",
                   "**先例**：self-attention / intra-attention（Cheng et al. 2016 LSTMN；Vaswani 2017）；",
                   "Untangling tradeoffs between recurrence and self-attention（NeurIPS 2020）。**新颖性：零。**", ""]
+        _mb = load("results/mambalite_test.json")
+        if _mb and _mb.get("rows"):
+            _g = {}
+            for _r in _mb["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4do. Mamba 式选择性 SSM 最小块（mambalite）：mqar4 0.3027、mqar8 0.1828，仍远低于 eventc", "",
+                  "按指令试 Mamba 式块：`u_t = W_in x_t`，因果深度 Conv1d(kernel=4) 得 `uc_t`，",
+                  "`a_t = sigmoid(W_a x_t)`，`h_t = a_t⊙h_{t-1} + (1−a_t)⊙uc_t`，`out_t = h_t ⊙ sigmoid(W_z x_t)`；",
+                  "参数 306176（dense 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：", "",
+                  "| 任务 | dense | eventc@16 | **mambalite** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["mambalite"]["acc"], _g[_t]["mambalite"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **mqar4 高于 dense、低于 eventc**：%.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["mambalite"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["mambalite"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **更慢**：%.1f / %.1f ms vs dense %.1f / %.1f ms——本轮宿主偏慢（dense 97.9 ms vs 正常 33~38），只看同轮相对。"
+                  % (_4["mambalite"]["ms"], _8["mambalite"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d）。"
+                  % (_4["mambalite"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Mamba: Linear-Time Sequence Modeling with Selective State Spaces（Gu & Dao 2023，2312.00752）",
+                  "——选择性 SSM + 短卷积 + 门控。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

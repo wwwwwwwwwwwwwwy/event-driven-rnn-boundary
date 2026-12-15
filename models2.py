@@ -2977,6 +2977,43 @@ class SelfAttnRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class MambaLite(nn.Module):
+    """Mamba 式选择性 SSM 块的最小版（§4do）：因果深度卷积 + 输入依赖衰减 + 输出门。
+
+    u_t = W_in x_t；因果深度 Conv1d(kernel=4) 得 uc_t；
+    a_t = sigmoid(W_a x_t)；h_t = a_t⊙h_{t-1} + (1−a_t)⊙uc_t；
+    out_t = h_t ⊙ sigmoid(W_z x_t)。
+    """
+
+    fam = "ssm"
+
+    def __init__(self, n_in, H, lam=None, k=4):
+        super().__init__()
+        self.H, self.k = H, int(k)
+        self.W_in = nn.Linear(n_in, H)
+        self.conv = nn.Conv1d(H, H, self.k, groups=H)
+        self.W_a = nn.Linear(n_in, H)
+        self.W_z = nn.Linear(n_in, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        u = self.W_in(x).transpose(1, 2)                       # (B,H,T)
+        up = torch.nn.functional.pad(u, (self.k - 1, 0))
+        uc = self.conv(up)[:, :, :T].transpose(1, 2)           # (B,T,H)
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            a = torch.sigmoid(self.W_a(xt))
+            z = torch.sigmoid(self.W_z(xt))
+            h = a * h + (1.0 - a) * uc[:, t]
+            out.append(h * z)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -3041,6 +3078,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("mambalite"):
+        return MambaLite(n_in, H, **kw), "ssm"
     if name.startswith("sarnn"):
         return SelfAttnRNN(n_in, H, **kw), "rnn"
     if name.startswith("ltc2"):
