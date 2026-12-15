@@ -882,7 +882,8 @@ def main():
                "results/recdrop_test.json", "results/wnrnn_test.json",
                "results/orthrnn_test.json", "results/lsloss_test.json",
                "results/scalssm_test.json", "results/attn_test.json",
-               "results/blockdiag_test.json", "results/diagssm_test.json"):
+               "results/blockdiag_test.json", "results/diagssm_test.json",
+               "results/hopfield_test.json"):
         _dd = load(_p)
         if _dd:
             _walk_num(_dd)

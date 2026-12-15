@@ -4731,6 +4731,37 @@ def main():
                   "3. **参数 %d**（dense %d）。"
                   % (_4["diagssm"]["params"], _4["dense"]["params"]), "",
                   "**先例**：对角 SSM（S4D，Gu et al. 2022）；泄漏积分/对角线性递推文献。**新颖性：零。**", ""]
+        _hf = load("results/hopfield_test.json")
+        if _hf and _hf.get("rows"):
+            _g = {}
+            for _r in _hf["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4da. 现代 Hopfield 记忆（hopfield，仓库已有类）：两个任务都在随机水平（0.0622 / 0.0650），最快", "",
+                  "按指令测仓库已有 `HopfieldMem`：`q = W_in x_t`，`w = softmax(β·q Kᵀ)`，`out_t = tanh(q + w V)`",
+                  "（β=8，32 个槽，参数 165888）。**没有时间递推**——每步独立读同一块静态学到的 memory。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed（lr=5e-4）：", "",
+                  "| 任务 | dense | eventc@16 | **hopfield** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["hopfield"]["acc"], _g[_t]["hopfield"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **两个任务都在随机水平**：mqar4 %.4f（dense %.4f，eventc %.4f）；mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  "每步只是从静态槽检索，没有随输入写入的时序记忆，绑定不了 key→value。"
+                  % (_4["hopfield"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["hopfield"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **最快**：%.1f / %.1f ms（eventc %.1f / %.1f ms，dense %.1f / %.1f ms）。"
+                  % (_4["hopfield"]["ms"], _8["hopfield"]["ms"], _4["eventc@16"]["ms"], _8["eventc@16"]["ms"],
+                     _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d）。"
+                  % (_4["hopfield"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Hopfield Networks is All You Need（Ramsauer et al. 2020，2008.02217）；经典 Hopfield（1982）；",
+                  "注意力 = Hopfield 检索。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
