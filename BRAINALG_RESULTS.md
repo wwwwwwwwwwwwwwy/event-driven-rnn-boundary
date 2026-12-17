@@ -4275,6 +4275,27 @@ LIF 脉冲 RNN / LSNN（Bellec et al. 2018）。**新颖性：零。**
 
 **先例**：Nested LSTMs（Moniz & Krueger，ACML 2017 / arXiv:1801.10308）。**新颖性：零。**
 
+### 4el. Legendre 记忆单元（lmu，d=16、θ=10 的 Legendre 延迟网络）：lr=1e-3 崩到随机，lr=2e-4 才到 mqar4 0.3383 / mqar8 0.2007，仍低于 eventc
+
+按指令试 LMU：连续 LDN `θ·ṁ = A m + B u`，`A_ij = (2i+1)·(-1 if i<j else (-1)^(i-j+1))`，`B_i = (2i+1)(-1)^i`，
+ZOH 离散（dt=1，θ=10，d=16）；每步 `u_t = tanh(x_t e_x + h_{t-1} e_h + m_{t-1} e_m)`，
+`f_t = σ(x_t W_fi + h_{t-1} W_fh + b_f)`，`m_t = m_{t-1} Adᵀ + f_t·u_t·Bd`，
+`h_t = tanh(x_t W_in + h_{t-1} W_hᵀ + m_t W_mᵀ)`；参数 1184417（dense 1148928）。
+mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **lmu (lr=1e-3)** | lmu (lr=2e-4) | lmu (lr=5e-4) |
+|---|---|---|---|---|---|
+| mqar4 | 0.2957（36.7 ms） | 0.3411（25.6 ms） | **0.0608（42.9 ms）** | 0.3383（40.0 ms） | 0.3288（40.0 ms） |
+| mqar8 | 0.0785（58.3 ms） | 0.2605（40.0 ms） | **0.0590（70.6 ms）** | 0.2007（65.5 ms） | 0.0646（65.8 ms） |
+
+**三条读数**：
+
+1. **lr=1e-3 崩到随机**（mqar4 0.0608，mqar8 0.0590）。lr=2e-4 能学：mqar4 0.3383（低于 eventc 0.3411、高于 dense 0.2957），mqar8 0.2007（低于 eventc 0.2605、高于 dense 0.0785）；lr=5e-4 时 mqar4 0.3288 但 mqar8 掉回 0.0646。
+2. **略慢于 dense、慢于 eventc**：lr=2e-4 下 40.0 / 65.5 ms vs dense 36.7 / 58.3 ms、eventc 25.6 / 40.0 ms（lr=1e-3 的 42.9 / 70.6 ms 同量级）——本轮宿主速度正常（dense 36.7 ms）。
+3. **参数 1184417**（dense 1148928，d=16 的 m 投影只多出约 3%）。
+
+**先例**：Legendre Memory Units: Continuous-Time Representation in Recurrent Neural Networks（Voelker, Kajić & Eliasmith，NeurIPS 2019）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

@@ -3801,6 +3801,67 @@ class NestedLSTM(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class LMUNet(nn.Module):
+    """Legendre Memory Unit（§4el，Voelker et al. 2019）：d 维 Legendre 延迟网络 + 门控隐藏态。
+
+    连续 LDN：θ·ṁ = A m + B u，A_ij = (2i+1)·(-1 if i<j else (-1)^(i-j+1))，B_i = (2i+1)(-1)^i；
+    用 ZOH 离散（dt=1，θ=10）：Ad = expm(A/θ)，Bd = (A/θ)^-1 (Ad − I)(B/θ)。
+    每步：u_t = tanh(x_t e_x + h_{t-1} e_h + m_{t-1} e_m)（标量），
+    f_t = σ(x_t W_fi + h_{t-1} W_fh + b_f)（d 维门控写入门），
+    m_t = m_{t-1} Adᵀ + f_t·u_t·Bd，
+    h_t = tanh(x_t W_in + h_{t-1} W_hᵀ + m_t W_mᵀ)。
+    d=16，θ=10。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None, order=16, theta=10.0):
+        super().__init__()
+        self.H, self.d = H, int(order)
+        th = float(theta)
+        A = torch.zeros(self.d, self.d, dtype=torch.float64)
+        B = torch.zeros(self.d, dtype=torch.float64)
+        for i in range(self.d):
+            for j in range(self.d):
+                if i < j:
+                    A[i, j] = -(2 * i + 1)
+                else:
+                    A[i, j] = (2 * i + 1) * ((-1) ** (i - j + 1))
+            B[i] = (2 * i + 1) * ((-1) ** i)
+        Ac = A / th
+        Bc = B / th
+        Ad = torch.linalg.matrix_exp(Ac)
+        Bd = torch.linalg.solve(Ac, (Ad - torch.eye(self.d, dtype=torch.float64)) @ Bc)
+        self.register_buffer("Ad", Ad.float())
+        self.register_buffer("Bd", Bd.float())
+        self.ex = nn.Linear(n_in, 1, bias=False)
+        self.eh = nn.Parameter(torch.randn(H, 1) * (1.0 / math.sqrt(H)))
+        self.em = nn.Parameter(torch.zeros(self.d, 1))
+        self.Wfi = nn.Linear(n_in, self.d)
+        self.Wfh = nn.Linear(H, self.d, bias=False)
+        self.bf = nn.Parameter(torch.zeros(self.d))
+        self.W_in = nn.Linear(n_in, H)
+        self.W_h = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+        self.W_m = nn.Linear(self.d, H, bias=False)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        m = torch.zeros(B, self.d, device=x.device)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            u = torch.tanh(self.ex(xt) + h @ self.eh + m @ self.em)
+            f = torch.sigmoid(self.Wfi(xt) + h @ self.Wfh.weight.t() + self.bf)
+            m = m @ self.Ad.t() + f * u * self.Bd
+            h = torch.tanh(self.W_in(xt) + h @ self.W_h.t() + self.W_m(m))
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -3865,6 +3926,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("lmu"):
+        return LMUNet(n_in, H, **kw), "rnn"
     if name.startswith("nested"):
         return NestedLSTM(n_in, H, **kw), "rnn"
     if name.startswith("phased"):

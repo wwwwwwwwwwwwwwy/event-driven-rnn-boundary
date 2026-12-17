@@ -5876,6 +5876,55 @@ def main():
                   "3. **参数 %d**（dense %d，约 15 倍：内层多出 8H²+4H²）。"
                   % (_4["nested"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Nested LSTMs（Moniz & Krueger，ACML 2017 / arXiv:1801.10308）。**新颖性：零。**", ""]
+        _lm = load("results/lmu_test.json")
+        _ll = load("results/lmulr_test.json")
+        if _lm and _lm.get("rows"):
+            _g = {}
+            for _r in _lm["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            _gl = {}
+            if _ll and _ll.get("rows"):
+                for _r in _ll["rows"]:
+                    _gl.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4el. Legendre 记忆单元（lmu，d=16、θ=10 的 Legendre 延迟网络）：lr=1e-3 崩到随机，lr=2e-4 才到 mqar4 0.3383 / mqar8 0.2007，仍低于 eventc", "",
+                  "按指令试 LMU：连续 LDN `θ·ṁ = A m + B u`，`A_ij = (2i+1)·(-1 if i<j else (-1)^(i-j+1))`，`B_i = (2i+1)(-1)^i`，",
+                  "ZOH 离散（dt=1，θ=10，d=16）；每步 `u_t = tanh(x_t e_x + h_{t-1} e_h + m_{t-1} e_m)`，",
+                  "`f_t = σ(x_t W_fi + h_{t-1} W_fh + b_f)`，`m_t = m_{t-1} Adᵀ + f_t·u_t·Bd`，",
+                  "`h_t = tanh(x_t W_in + h_{t-1} W_hᵀ + m_t W_mᵀ)`；参数 1184417（dense 1148928）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | **lmu (lr=1e-3)** | lmu (lr=2e-4) | lmu (lr=5e-4) |", "|---|---|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    _a = _gl[_t]["lmu@2e-4"] if (_t in _gl and "lmu@2e-4" in _gl[_t]) else None
+                    _b = _gl[_t]["lmu@5e-4"] if (_t in _gl and "lmu@5e-4" in _gl[_t]) else None
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** | %s | %s |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["lmu"]["acc"], _g[_t]["lmu"]["ms"],
+                                ("%.4f（%.1f ms）" % (_a["acc"], _a["ms"])) if _a else "—",
+                                ("%.4f（%.1f ms）" % (_b["acc"], _b["ms"])) if _b else "—"))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            _a4 = _gl["mqar4"]["lmu@2e-4"]
+            _a8 = _gl["mqar8"]["lmu@2e-4"]
+            _b4 = _gl["mqar4"]["lmu@5e-4"]
+            _b8 = _gl["mqar8"]["lmu@5e-4"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **lr=1e-3 崩到随机**（mqar4 %.4f，mqar8 %.4f）。lr=2e-4 能学：mqar4 %.4f（低于 eventc %.4f、高于 dense %.4f），"
+                  "mqar8 %.4f（低于 eventc %.4f、高于 dense %.4f）；lr=5e-4 时 mqar4 %.4f 但 mqar8 掉回 %.4f。"
+                  % (_4["lmu"]["acc"], _8["lmu"]["acc"],
+                     _a4["acc"], _4["eventc@16"]["acc"], _4["dense"]["acc"],
+                     _a8["acc"], _8["eventc@16"]["acc"], _8["dense"]["acc"],
+                     _b4["acc"], _b8["acc"]),
+                  "2. **略慢于 dense、慢于 eventc**：lr=2e-4 下 %.1f / %.1f ms vs dense %.1f / %.1f ms、eventc %.1f / %.1f ms"
+                  "（lr=1e-3 的 %.1f / %.1f ms 同量级）——本轮宿主速度正常（dense %.1f ms）。"
+                  % (_a4["ms"], _a8["ms"], _4["dense"]["ms"], _8["dense"]["ms"], _4["eventc@16"]["ms"], _8["eventc@16"]["ms"],
+                     _4["lmu"]["ms"], _8["lmu"]["ms"], _4["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d，d=16 的 m 投影只多出约 3%%）。"
+                  % (_4["lmu"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Legendre Memory Units: Continuous-Time Representation in Recurrent Neural Networks"
+                  "（Voelker, Kajić & Eliasmith，NeurIPS 2019）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
