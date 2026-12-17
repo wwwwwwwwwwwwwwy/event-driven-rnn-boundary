@@ -5277,6 +5277,23 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3；dense 1e-4、eventc@16 5
 
 **先例**：Were RNNs All We Needed?（Feng, Tung, Ahmed, Bengio & Hajimirsadeghi 2024，arXiv:2410.01201）的 minGRU。**新颖性：零。**
 
+### 4gd. TTT-Linear（tttlin，Sun et al. 2024，2407.04620）：online 0.3405 / 0.2565、mini-batch 0.3342 / 0.2591，两者都贴近 eventc 但都略低；参数约 1/6.8（169728）
+
+按 TTT-Linear 实现：隐状态是线性模型 W∈R^{128×128}，每样本一个；k_t = W_K x_t、v_t = W_V x_t、q_t = W_Q x_t；W_0 = 0，内层 η=0.1 固定；损失 ℓ(W; x_t) = ||W k_t − v_t||²。online：每步 W_t = W_{t−1} − η(W_{t−1}k_t − v_t)k_tᵀ，z_t = W_t q_t；mini-batch 8：每 8 个 token 为一块，先用块梯度和更新 W，块内所有 token 用更新后的 W 输出；y_t = W_O z_t。参数 169728（dense 1148928 的约 1/6.8）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3；dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **tttlin（online）** | **tttlin_mb（mini-batch 8）** |
+|---|---|---|---|---|
+| mqar4 | 0.2957（37.8 ms） | 0.3411（27.0 ms） | **0.3405（49.5 ms）** | **0.3342（24.8 ms）** |
+| mqar8 | 0.0785（66.3 ms） | 0.2605（48.2 ms） | **0.2565（78.6 ms）** | **0.2591（35.9 ms）** |
+
+**三条读数**：
+
+1. **贴近 eventc 但略低**：online 得 0.3405 / 0.2565，比 eventc（0.3411 / 0.2605）差 -0.0006 / -0.0040；mini-batch 8 得 0.3342 / 0.2591，比 eventc 差 -0.0069 / -0.0014；两者都远高于 dense（0.2957 / 0.0785）。
+2. **时间**：online 49.5 / 78.6 ms（比 dense 37.8 / 66.3 ms 慢、比 eventc 27.0 / 48.2 ms 慢）；mini-batch 24.8 / 35.9 ms，与 eventc 同量级（本轮宿主速度正常，dense 37.8 ms）。
+3. **参数 169728**（dense 1148928 的约 1/6.8）——是迄今「接近 eventc」的模型里参数最少的之一（对比 eventc 1.15M、Mega 5.48M）。
+
+**先例**：Learning to (Learn at Test Time): RNNs with Expressive Hidden States（Sun et al. 2024，arXiv:2407.04620，ICML 2025）的 TTT-Linear。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

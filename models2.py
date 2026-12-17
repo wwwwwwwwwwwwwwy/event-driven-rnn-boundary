@@ -5617,6 +5617,56 @@ class MinGRUNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class TTTLinearNet(nn.Module):
+    """TTT-Linear-lite（§4gd，Sun et al. 2024，2407.04620）：隐状态是线性模型 W∈R^{d×d}，按自监督重建梯度更新。
+
+    k_t = W_K x_t，v_t = W_V x_t，q_t = W_Q x_t（d=128）；W_0 = 0，内层 η=0.1 固定。
+    损失 ℓ(W; x_t) = ||W k_t − v_t||²。
+    mode="online"：每步 W_t = W_{t−1} − η (W_{t−1}k_t − v_t) k_tᵀ，z_t = W_t q_t。
+    mode="minibatch"：每 mb=8 个 token 为一块，批内先算块梯度 W ← W − η Σ_m (W k_m − v_m) k_mᵀ，块内所有 token 用更新后的 W 输出。
+    y_t = W_O z_t。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None, d=128, eta=0.1, mb=8, mode="online"):
+        super().__init__()
+        self.H, self.d, self.eta, self.mb, self.mode = H, int(d), float(eta), int(mb), mode
+        self.WK = nn.Linear(n_in, self.d)
+        self.WV = nn.Linear(n_in, self.d)
+        self.WQ = nn.Linear(n_in, self.d)
+        self.WO = nn.Linear(self.d, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        k = self.WK(x)
+        v = self.WV(x)
+        q = self.WQ(x)
+        W = torch.zeros(B, self.d, self.d, device=x.device)
+        out = []
+        if self.mode == "online":
+            for t in range(T):
+                kt, vt, qt = k[:, t], v[:, t], q[:, t]
+                err = torch.einsum("bij,bj->bi", W, kt) - vt
+                W = W - self.eta * torch.einsum("bi,bj->bij", err, kt)
+                z = torch.einsum("bij,bi->bj", W, qt)
+                out.append(self.WO(z))
+        else:
+            for start in range(0, T, self.mb):
+                end = min(start + self.mb, T)
+                kk = k[:, start:end]
+                vv = v[:, start:end]
+                err = torch.einsum("bij,bmj->bmi", W, kk) - vv
+                W = W - self.eta * torch.einsum("bmi,bmj->bij", err, kk)
+                for j in range(end - start):
+                    z = torch.einsum("bij,bi->bj", W, q[:, start + j])
+                    out.append(self.WO(z))
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -5681,6 +5731,10 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("tttlin_mb"):
+        return TTTLinearNet(n_in, H, mode="minibatch", **kw), "rnn"
+    if name.startswith("tttlin"):
+        return TTTLinearNet(n_in, H, mode="online", **kw), "rnn"
     if name.startswith("mingru"):
         return MinGRUNet(n_in, H, **kw), "rnn"
     if name.startswith("diffattn"):
