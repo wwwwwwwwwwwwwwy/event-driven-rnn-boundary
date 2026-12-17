@@ -5980,6 +5980,23 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：Reformer: The Efficient Transformer（Kitaev, Kaiser & Levskaya 2020，arXiv:2001.04451，ICLR 2020）的 LSH attention。**新颖性：零。**
 
+### 4hk. BigBird-lite 稀疏注意力（bigbird，Zaheer et al. 2020，2007.14062）：滑窗 + 全局 token + 随机边，mqar4 0.2957（= dense，远低 −0.0454）/ mqar8 0.1816（远低 −0.0789）；参数 1350656
+
+按 BigBird 稀疏模式实现（因果版）：8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；logits = q·k/√128；query t 允许的 key（均 i≤t）：局部窗口 w=4 内（i ∈ [t−3, t]）+ 全局 token i=0 + 随机边（每 query 随机 2 条，固定种子 1234 生成 allow 掩码，maxT=32 截取）；其余位置 −inf，softmax → V → 拼接 → W_o。（allow 行大小：T=19 时 1~7 个 key。）参数 1350656（dense 1148928 的约 1.18 倍）。H=1024，600 步，1 seed（lr=1e-3；dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **bigbird** |
+|---|---|---|---|
+| mqar4 | 0.2957（50.6 ms） | 0.3411（26.6 ms） | **0.2957（35.5 ms）** |
+| mqar8 | 0.0785（61.4 ms） | 0.2605（42.8 ms） | **0.1816（58.7 ms）** |
+
+**三条读数**：
+
+1. **远低于 eventc**：mqar4 0.2957 vs eventc 0.3411（-0.0454）、vs dense 0.2957（+0.0000，持平）；mqar8 0.1816 vs eventc 0.2605（-0.0789）、vs dense 0.0785（+0.1031）。
+2. **稀疏模式看不到配对 key**：每个 query 只连 ~5 个 key（滑窗 4 + 全局首 token + 2 随机），MQAR 要精确回忆的那对 key→value 不在窗口/不在首 token/随机没抽中就丢——和 §4gz transxl（0.1681）、§4hd compressive（0.1991）、§4ga SWA（0.0622）同一事实：MQAR 几乎要求全上下文内容寻址，滑窗/稀疏结构都会掉。
+3. **时间与参数**：seed 0 时 35.5 / 58.7 ms vs dense 50.6 / 61.4 ms、eventc 26.6 / 42.8 ms（0.70 / 0.96 倍 dense、1.33 / 1.37 倍 eventc；本轮 dense 计时偏慢，只作同轮相对比较）；参数 1350656（dense 的约 1.18 倍）。
+
+**先例**：BigBird: Transformers for Longer Sequences（Zaheer, Guruganesh, Dubey, Ainslie, Alberti, Ontanon, Pham, Ravula, Wang, Yang & Ahmed 2020，arXiv:2007.14062，NeurIPS 2020）的稀疏注意力模式。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

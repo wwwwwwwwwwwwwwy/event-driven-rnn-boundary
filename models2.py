@@ -7196,6 +7196,54 @@ class LSHAttention(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class BigBirdLite(nn.Module):
+    """BigBird-lite 稀疏注意力（§4hk，Zaheer et al. 2020，2007.14062）：滑窗 + 全局 token + 随机边的因果稀疏注意力。
+
+    8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；logits = q·k/√128；
+    query t 允许的 key（均满足 i≤t 因果）：局部窗口 w=4 内（i ∈ [t−3, t]）+ 全局 token i=0 + 随机边（每个 query 随机 2 条，固定随机种子 1234 生成 allow 掩码，maxT=32 截取）；
+    其余位置 −inf，softmax → V → 拼接 → W_o。参数 1350656（dense 1148928 的约 1.18 倍）。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8, w=4, rnd=2, maxT=32, seed=1234):
+        super().__init__()
+        self.H, self.heads, self.w, self.maxT = H, int(heads), int(w), int(maxT)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+        idx = torch.arange(self.maxT)
+        causal = idx[None, :] <= idx[:, None]
+        local = (idx[None, :] > idx[:, None] - self.w) & causal
+        glob = (idx[None, :] == 0) & True
+        gen = torch.Generator().manual_seed(seed)
+        r = torch.rand(self.maxT, self.maxT, generator=gen)
+        p_rand = torch.where(causal, rnd / torch.clamp(idx[:, None].float(), min=1.0), torch.zeros(1))
+        rnd_mask = (r < p_rand) & causal
+        allow = local | glob | rnd_mask
+        allow = allow | torch.eye(self.maxT, dtype=torch.bool)
+        self.register_buffer("allow", allow)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        q = self.Wq(x).view(B, T, hh, dd)
+        k = self.Wk(x).view(B, T, hh, dd)
+        v = self.Wv(x).view(B, T, hh, dd)
+        logits = torch.einsum("bihd,bjhd->bhij", q, k) / math.sqrt(dd)
+        allow = self.allow[:T, :T]
+        logits = logits.masked_fill(~allow[None, None, :, :], float("-inf"))
+        att = torch.softmax(logits, dim=-1)
+        o = torch.einsum("bhij,bjhd->bihd", att, v).reshape(B, T, self.H)
+        y = self.Wo(o)
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -7260,6 +7308,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("bigbird"):
+        return BigBirdLite(n_in, H, **kw), "conv"
     if name.startswith("lsh"):
         return LSHAttention(n_in, H, **kw), "conv"
     if name.startswith("attspan"):

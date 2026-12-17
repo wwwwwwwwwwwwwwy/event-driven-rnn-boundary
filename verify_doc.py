@@ -984,7 +984,7 @@ def main():
                "results/dualssm_s1_test.json", "results/dualssm_s2_test.json",
                "results/expirespan_test.json", "results/expirespan_s1_test.json",
                "results/expirespan_s2_test.json", "results/attspan_test.json",
-               "results/lsh_test.json"):
+               "results/lsh_test.json", "results/bigbird_test.json"):
         _dd = load(_p)
         if _dd:
             _walk_num(_dd)
