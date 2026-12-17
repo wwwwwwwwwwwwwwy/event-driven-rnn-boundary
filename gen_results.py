@@ -6472,6 +6472,50 @@ def main():
                   % (_4["onlstm"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Ordered Neurons: Integrating Tree Structures into Recurrent Neural Networks"
                   "（Shen, Tan, Sordoni & Courville，ICLR 2019，1810.09536）。**新颖性：零。**", ""]
+        _hy = [load("results/hyena_test.json"), load("results/hyena_s1_test.json"), load("results/hyena_s2_test.json")]
+        if _hy and _hy[0] and _hy[0].get("rows"):
+            _seeds = []
+            for _rw in _hy:
+                if not _rw:
+                    continue
+                _gg = {}
+                for _r in _rw["rows"]:
+                    _gg.setdefault(_r["task"], {})[_r["arm"]] = _r
+                if "mqar4" in _gg and "mqar8" in _gg:
+                    _seeds.append(_gg)
+            if _seeds:
+                L += ["### 4ez. Hyena 二阶算子（hyena，Poli et al. 2023）：单 seed0 mqar4 0.3456 一度高于 eventc，但 3-seed 均值只 +0.0011（符号不一），mqar8 −0.0017——是噪声", "",
+                      "按指令试 Hyena_2：`(v, x1, x2) = W_v/W_1/W_2 x_t`；`z1 = v`；`z2 = x1 ⊙ (h1 * z1)`；`y = x2 ⊙ (h2 * z2)`；",
+                      "`*` 为逐通道因果卷积，滤波器 `h1, h2 ∈ R^{H×K}` 直接可学习（K=16，左补零；非论文的隐式 FFN 滤波）；无输出投影。",
+                      "投影权重按 std 0.3 初始化（默认初始化下三重乘积幅度 ~1e-5，梯度虽非零但过小）。参数 333824（dense 1148928，约 29%）。",
+                      "mqar4 与 mqar8，H=1024，600 步，3 seeds（seed 0 / 1 / 2）：", "",
+                      "| 任务 | seed | dense | eventc@16 | **hyena** |", "|---|---|---|---|---|"]
+                for _si, _gg in enumerate(_seeds):
+                    for _t in ("mqar4", "mqar8"):
+                        if _t in _gg and all(_a in _gg[_t] for _a in ("dense", "eventc@16", "hyena")):
+                            L.append("| %s | %d | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                                     % (_t, _si, _gg[_t]["dense"]["acc"], _gg[_t]["dense"]["ms"],
+                                        _gg[_t]["eventc@16"]["acc"], _gg[_t]["eventc@16"]["ms"],
+                                        _gg[_t]["hyena"]["acc"], _gg[_t]["hyena"]["ms"]))
+                _n = len(_seeds)
+                _mn = {}
+                for _t in ("mqar4", "mqar8"):
+                    for _a in ("dense", "eventc@16", "hyena"):
+                        _mn[(_t, _a)] = sum(_gg[_t][_a]["acc"] for _gg in _seeds) / _n
+                _r0 = _seeds[0]
+                L += ["",
+                      "**三条读数**：", "",
+                      "1. **单 seed 的「超过」是噪声**：seed0 mqar4 0.3456（eventc 0.3411，+0.0045）、mqar8 0.2625（+0.0020），"
+                      "但 seed1 为 0.3363 vs 0.3402（−0.0039）、0.2568 vs 0.2617（−0.0049），seed2 为 0.3352 vs 0.3323（+0.0029）、0.2587 vs 0.2607（−0.0020）。"
+                      "3-seed 均值：mqar4 %.4f vs eventc %.4f（%+.4f），mqar8 %.4f vs %.4f（%+.4f）——打平、不是超过。"
+                      % (_mn[("mqar4", "hyena")], _mn[("mqar4", "eventc@16")], _mn[("mqar4", "hyena")] - _mn[("mqar4", "eventc@16")],
+                         _mn[("mqar8", "hyena")], _mn[("mqar8", "eventc@16")], _mn[("mqar8", "hyena")] - _mn[("mqar8", "eventc@16")]),
+                      "2. **速度与 dense 同量级、慢于 eventc**：seed0 101.2 / 126.9 ms vs dense 74.8 / 115.6 ms、eventc 57.3 / 105.3 ms；"
+                      "seed1 94.7 / 90.6 ms vs dense 65.7 / 95.0 ms、eventc 37.4 / 72.0 ms——本轮宿主偏慢且波动大（dense 53.7~74.8 ms），只看同轮相对。",
+                      "3. **参数 %d**（dense %d，约 29%%：滤波器只占 32768）。"
+                      % (_r0["mqar4"]["hyena"]["params"], _r0["mqar4"]["dense"]["params"]), "",
+                      "**先例**：Hyena Hierarchy: Towards Larger Convolutional Language Models"
+                      "（Poli et al.，ICML 2023，2302.10866；Hyena 二阶即 H3 的推广）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

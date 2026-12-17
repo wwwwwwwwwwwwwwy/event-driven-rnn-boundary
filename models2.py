@@ -4478,6 +4478,50 @@ class ONLSTMNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class HyenaNet(nn.Module):
+    """Hyena 二阶算子（§4ez，Poli et al. 2023）：乘法门控与因果长卷积交替。
+
+    (v, x1, x2) = W_v/W_1/W_2 x_t；z1 = v；z2 = x1 ⊙ (h1 * z1)；y = x2 ⊙ (h2 * z2)；
+    * 为逐通道因果卷积，滤波器 h1、h2 ∈ R^{H×K} 直接可学习（K=16，左补零）。
+    显式滤波器（非论文的隐式 FFN 滤波）；无输出投影（y 已是 H 维）。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None, K=16):
+        super().__init__()
+        self.H, self.K = H, int(K)
+        self.Wv = nn.Linear(n_in, H)
+        self.W1 = nn.Linear(n_in, H)
+        self.W2 = nn.Linear(n_in, H)
+        for _l in (self.Wv, self.W1, self.W2):
+            nn.init.normal_(_l.weight, 0.0, 0.3)
+            nn.init.zeros_(_l.bias)
+        self.h1 = nn.Parameter(torch.randn(H, 1, self.K) * (1.0 / math.sqrt(self.K)))
+        self.h2 = nn.Parameter(torch.randn(H, 1, self.K) * (1.0 / math.sqrt(self.K)))
+
+    def _conv(self, h, z):
+        # z: (B,T,H) -> (B,T,H) 因果 depthwise conv
+        B, T, H = z.shape
+        zz = z.transpose(1, 2)  # (B,H,T)
+        pad = torch.zeros(B, H, self.K - 1, device=z.device)
+        zz = torch.cat([pad, zz], dim=2)
+        y = torch.nn.functional.conv1d(zz, h, groups=H)  # (B,H,T)
+        return y.transpose(1, 2)
+
+    def forward(self, x):
+        v = self.Wv(x)
+        x1 = self.W1(x)
+        x2 = self.W2(x)
+        z = self._conv(self.h1, v)
+        z = x1 * z
+        y = x2 * self._conv(self.h2, z)
+        return [y[:, t] for t in range(x.shape[1])]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -4542,6 +4586,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("hyena"):
+        return HyenaNet(n_in, H, **kw), "rnn"
     if name.startswith("onlstm"):
         return ONLSTMNet(n_in, H, **kw), "rnn"
     if name.startswith("lru"):
