@@ -5997,6 +5997,23 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：BigBird: Transformers for Longer Sequences（Zaheer, Guruganesh, Dubey, Ainslie, Alberti, Ontanon, Pham, Ravula, Wang, Yang & Ahmed 2020，arXiv:2007.14062，NeurIPS 2020）的稀疏注意力模式。**新颖性：零。**
 
+### 4hl. Universal Transformer-lite（ut，Dehghani et al. 2018，1807.03819）：权重共享的深度循环注意力（同一块重复 2 步），mqar4 0.3342 / mqar8 0.2363，均低于 eventc；参数 1626112
+
+按 Universal Transformer 实现（深度循环步数 2）：内部宽 512、4 头 d=128；h_0 = emb(x)（Linear n_in→512）；对 l = 1, 2（同一组 Wq/Wk/Wv/Wo 共享）：a = Attn(h_{l−1})（因果 softmax），h_l = h_{l−1} + W_o(a)；y_t = W_out(h_2)（512 → 1024）。2 步共享同一块权重（参数量与 1 层相同），1 层残差、无归一化。参数 1626112（dense 1148928 的约 1.42 倍）。H=1024，600 步，1 seed（lr=1e-3；dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **ut** |
+|---|---|---|---|
+| mqar4 | 0.2957（41.4 ms） | 0.3411（27.6 ms） | **0.3342（60.2 ms）** |
+| mqar8 | 0.0785（62.9 ms） | 0.2605（40.5 ms） | **0.2363（95.5 ms）** |
+
+**三条读数**：
+
+1. **均低于 eventc**：mqar4 0.3342 vs eventc 0.3411（-0.0069）、vs dense 0.2957（+0.0385）；mqar8 0.2363 vs eventc 0.2605（-0.0242）、vs dense 0.0785（+0.1578）。
+2. **2 步权重共享没带来超过单层注意力（1024 宽）的增益**：同参数量的单层注意力（512 宽、4 头，如 §4gz/§4hd 的 tac-only 对照）本来就在 0.33x / 0.25x 档；复用同一注意力块 2 步后 mqar4 0.3342 同档、mqar8 0.2363 反而低于单层 1024 宽 8 头注意力（0.258~0.264）——重复一步只是把同一线性组合多算了一遍，没有新的组合能力（无 FFN/无归一化的深度循环表达力有限）。
+3. **时间与参数**：seed 0 时 60.2 / 95.5 ms vs dense 41.4 / 62.9 ms、eventc 27.6 / 40.5 ms（约 1.46 / 1.52 倍 dense、2.19 / 2.36 倍 eventc；本轮 dense 计时偏慢，只作同轮相对比较）；参数 1626112（dense 的约 1.42 倍）。
+
+**先例**：Universal Transformers（Dehghani, Gouws, Vinyals, Uszkoreit & Kaiser 2018，arXiv:1807.03819，ICLR 2019）的权重共享深度循环。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

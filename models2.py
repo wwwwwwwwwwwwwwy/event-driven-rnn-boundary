@@ -7244,6 +7244,48 @@ class BigBirdLite(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class UniversalTransformerLite(nn.Module):
+    """Universal Transformer-lite（§4hl，Dehghani et al. 2018，1807.03819）：权重共享的深度循环注意力（同一注意力块重复 2 步）。
+
+    内部宽 512、4 头 d=128；h_0 = emb(x)（Linear n_in→512）；
+    对 l = 1, 2（同一组 Wq/Wk/Wv/Wo）：a = Attn(h_{l−1})（因果 softmax），h_l = h_{l−1} + W_o(a)；
+    y_t = W_out(h_2)（512 → 1024）。2 步共享同一块权重（参数量与 1 层相同），1 层残差无归一化。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, d=512, heads=4, steps=2):
+        super().__init__()
+        self.H, self.d, self.heads, self.steps = H, int(d), int(heads), int(steps)
+        self.hd = self.d // self.heads
+        self.emb = nn.Linear(n_in, self.d)
+        self.Wq = nn.Linear(self.d, self.d)
+        self.Wk = nn.Linear(self.d, self.d)
+        self.Wv = nn.Linear(self.d, self.d)
+        self.Wo = nn.Linear(self.d, self.d)
+        self.Wout = nn.Linear(self.d, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.hd
+        h = self.emb(x)
+        mask = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1)
+        for _ in range(self.steps):
+            q = self.Wq(h).view(B, T, hh, dd)
+            k = self.Wk(h).view(B, T, hh, dd)
+            v = self.Wv(h).view(B, T, hh, dd)
+            logits = torch.einsum("bihd,bjhd->bhij", q, k) / math.sqrt(dd)
+            logits = logits.masked_fill(mask[None, None, :, :], float("-inf"))
+            att = torch.softmax(logits, dim=-1)
+            a = torch.einsum("bhij,bjhd->bihd", att, v).reshape(B, T, self.d)
+            h = h + self.Wo(a)
+        Y = self.Wout(h)
+        return [Y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -7308,6 +7350,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("ut"):
+        return UniversalTransformerLite(n_in, H, **kw), "conv"
     if name.startswith("bigbird"):
         return BigBirdLite(n_in, H, **kw), "conv"
     if name.startswith("lsh"):
