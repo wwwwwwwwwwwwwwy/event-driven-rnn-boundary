@@ -6296,6 +6296,59 @@ class EntmaxAttention(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class RWKV7Lite(nn.Module):
+    """RWKV-7 / Goose 极简版（§4gq，Peng et al. 2025，2503.14456）：扩展 delta 规则的多头矩阵状态。
+
+    单头 d=128 的 WKV 状态 W ∈ R^{128×128}（行=value 维、列=key 维，初值 0）：
+    r,k,v = W_r/W_k/W_v x；w_t = exp(−softplus(W_w x_t)) ∈ (0,1)^128（向量衰减）；
+    a_t = σ(W_a x_t) ∈ (0,1)^128（in-context 学习率）；κ_t = k_t ⊙ ξ，κ̂_t = κ_t/||κ_t||₂（移除 key，单位范数）；
+    k̃_t = k_t ⊙ a_t（替换 key）；g_t = σ(W_g x_t)。
+    论文 Eq. 17：W_t = W_{t−1}(diag(w_t) − κ̂_tᵀ(a_t⊙κ̂_t)) + v_tᵀ k̃_t（按 diag + rank-1 展开 O(d²) 实现）；
+    输出 o_t = W_t r_t（value 维），y_t = W_o(o_t ⊙ g_t)。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None, d=128):
+        super().__init__()
+        self.H, self.d = H, int(d)
+        self.Wr = nn.Linear(n_in, self.d)
+        self.Wk = nn.Linear(n_in, self.d)
+        self.Wv = nn.Linear(n_in, self.d)
+        self.Ww = nn.Linear(n_in, self.d)
+        self.Wa = nn.Linear(n_in, self.d)
+        self.Wg = nn.Linear(n_in, self.d)
+        self.xi = nn.Parameter(torch.ones(self.d))
+        self.Wo = nn.Linear(self.d, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        d = self.d
+        r = self.Wr(x)
+        k = self.Wk(x)
+        v = self.Wv(x)
+        w = torch.exp(-torch.nn.functional.softplus(self.Ww(x)))
+        a = torch.sigmoid(self.Wa(x))
+        g = torch.sigmoid(self.Wg(x))
+        kappa = k * self.xi
+        khat = kappa / (kappa.norm(dim=-1, keepdim=True) + 1e-6)
+        ktil = k * a
+        W = torch.zeros(B, d, d, device=x.device)
+        out = []
+        for t in range(T):
+            kt = khat[:, t]
+            at = a[:, t]
+            u = torch.einsum("bij,bj->bi", W, kt)
+            W = W * w[:, t, None, :] - torch.einsum("bi,bj->bij", u, at * kt)
+            W = W + torch.einsum("bi,bj->bij", v[:, t], ktil[:, t])
+            o = torch.einsum("bij,bj->bi", W, r[:, t])
+            out.append(self.Wo(o * g[:, t]))
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -6360,6 +6413,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("rwkv7"):
+        return RWKV7Lite(n_in, H, **kw), "rnn"
     if name.startswith("entmax"):
         return EntmaxAttention(n_in, H, **kw), "conv"
     if name.startswith("samba"):

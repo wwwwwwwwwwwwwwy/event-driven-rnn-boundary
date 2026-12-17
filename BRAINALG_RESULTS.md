@@ -5559,6 +5559,23 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：Sparse Sequence-to-Sequence Models（Peters, Niculae & Martins 2019，arXiv:1905.05702）的 α-entmax；From Softmax to Sparsemax（Martins & Astudillo 2016）。**新颖性：零。**
 
+### 4gq. RWKV-7 / Goose 极简版（rwkv7，Peng et al. 2025，2503.14456）：扩展 delta 规则矩阵状态，mqar4 0.3249 / mqar8 0.1999，均低于 eventc（−0.0162 / −0.0606）；参数 207488（约 1/5.5 dense）
+
+单头 d=128 的 WKV 状态 W ∈ R^{128×128}（初值 0）：r,k,v = W_r/W_k/W_v x；w_t = exp(−softplus(W_w x_t)) ∈ (0,1)^128（向量衰减）；a_t = σ(W_a x_t) ∈ (0,1)^128（in-context 学习率）；κ_t = k_t⊙ξ，κ̂_t = κ_t/||κ_t||₂（移除 key，单位范数）；k̃_t = k_t⊙a_t（替换 key）；g_t = σ(W_g x_t)。论文 Eq. 17：W_t = W_{t−1}(diag(w_t) − κ̂_tᵀ(a_t⊙κ̂_t)) + v_tᵀ k̃_t（按 diag + rank-1 展开 O(d²) 实现）；输出 o_t = W_t r_t，y_t = W_o(o_t ⊙ g_t)。参数 207488（dense 1148928 的约 1/5.5）。H=1024，600 步，1 seed（lr=1e-3；dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **rwkv7** |
+|---|---|---|---|
+| mqar4 | 0.2957（33.7 ms） | 0.3411（23.2 ms） | **0.3249（51.8 ms）** |
+| mqar8 | 0.0785（57.9 ms） | 0.2605（36.9 ms） | **0.1999（86.2 ms）** |
+
+**三条读数**：
+
+1. **低于 eventc**：mqar4 0.3249 vs eventc 0.3411（-0.0162）、vs dense 0.2957（+0.0292）；mqar8 0.1999 vs eventc 0.2605（-0.0606）、vs dense 0.0785（+0.1214）。
+2. **d=128 单头矩阵状态不够**：mqar4 高于 dense 约 3pp（0.3249），mqar8 只有 0.1999（比 Titans 的 0.2083 还略低）——128 维 key/value 通道（单头）装不下 mqar8 需要的 8 对 key→value 关联（d=128 但状态秩受 key 通道数限制）；论文原版是 4 头 × d=256，这里没有扩到那个规模。
+3. **时间与参数**：51.8 / 86.2 ms vs dense 33.7 / 57.9 ms、eventc 23.2 / 36.9 ms（约 1.5 倍 dense、2.2 倍 eventc；本轮宿主正常，dense 33.7 ms）；参数 207488（dense 的约 1/5.5）。
+
+**先例**：RWKV-7 "Goose" with Expressive Dynamic State Evolution（Peng et al. 2025，arXiv:2503.14456）的扩展 delta 规则与向量 in-context 学习率 / 向量衰减；DeltaNet（Yang et al. 2024）与 RWKV-6 的 delta 规则前身。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
