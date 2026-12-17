@@ -3900,6 +3900,42 @@ class KronRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class LipschitzRNN(nn.Module):
+    """Lipschitz RNN（§4en，Erichson et al. 2021）：连续时间 ODE ḣ = A h + tanh(W h + U x + b) 的前向 Euler 离散。
+
+    对称-斜对称分解：S_{β,γ} = (1−β)(M + Mᵀ) + β(M − Mᵀ) − γ I（A 用 M_A，W 用 M_W）；
+    h_{t} = h_{t-1} + Δt·A h_{t-1} + Δt·tanh(W h_{t-1} + U x_t + b)。
+    取 β=0.5、γ=1.0、Δt=0.1；两个 H×H 矩阵（M_A、M_W）→ 参数约 dense 的 2 倍。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None, beta=0.5, gamma=1.0, dt=0.1):
+        super().__init__()
+        self.H, self.beta, self.gamma, self.dt = H, float(beta), float(gamma), float(dt)
+        self.MA = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+        self.MW = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+        self.U = nn.Linear(n_in, H)
+
+    def _S(self, M):
+        return (1.0 - self.beta) * (M + M.t()) + self.beta * (M - M.t()) - self.gamma * torch.eye(
+            self.H, device=M.device, dtype=M.dtype)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        A = self._S(self.MA)
+        W = self._S(self.MW)
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            h = h + self.dt * (h @ A.t() + torch.tanh(h @ W.t() + self.U(x[:, t])))
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -3964,6 +4000,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("lipsch"):
+        return LipschitzRNN(n_in, H, **kw), "rnn"
     if name.startswith("kron"):
         return KronRNN(n_in, H, **kw), "rnn"
     if name.startswith("lmu"):

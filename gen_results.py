@@ -5969,6 +5969,52 @@ def main():
                   "3. **参数 %d**（dense %d，约 1/11：循环权重从 H²=1048576 降到 2048）。"
                   % (_4["kron"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Kronecker Recurrent Units（Jose, Cisse & Fleuret，ICML 2018，1705.10142）。**新颖性：零。**", ""]
+        _lp = load("results/lipsch_test.json")
+        _ll = load("results/lipschlr_test.json")
+        if _lp and _lp.get("rows"):
+            _g = {}
+            for _r in _lp["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            _gl = {}
+            if _ll and _ll.get("rows"):
+                for _r in _ll["rows"]:
+                    _gl.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4en. Lipschitz RNN（lipsch，对称-斜对称分解 + 前向 Euler）：lr=1e-3 时 mqar4 0.3411 与 eventc 打平、mqar8 0.2053 仍低于 eventc，慢 2~3 倍", "",
+                  "按指令试 Lipschitz RNN：`S_{β,γ} = (1−β)(M+Mᵀ) + β(M−Mᵀ) − γI`（A 用 M_A、W 用 M_W），",
+                  "ODE `ḣ = A h + tanh(W h + U x + b)` 用前向 Euler 一步离散：`h_t = h_{t-1} + Δt·A h_{t-1} + Δt·tanh(W h_{t-1} + U x_t + b)`；",
+                  "取 β=0.5、γ=1.0、Δt=0.1；参数 2197504（dense 1148928，两个 H×H 矩阵）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | **lipsch (lr=1e-4)** | lipsch (lr=5e-4) | lipsch (lr=1e-3) |", "|---|---|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    _a = _gl[_t]["lipsch@5e-4"] if (_t in _gl and "lipsch@5e-4" in _gl[_t]) else None
+                    _b = _gl[_t]["lipsch@1e-3"] if (_t in _gl and "lipsch@1e-3" in _gl[_t]) else None
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** | %s | %s |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["lipsch"]["acc"], _g[_t]["lipsch"]["ms"],
+                                ("%.4f（%.1f ms）" % (_a["acc"], _a["ms"])) if _a else "—",
+                                ("%.4f（%.1f ms）" % (_b["acc"], _b["ms"])) if _b else "—"))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            _b4 = _gl["mqar4"]["lipsch@1e-3"]
+            _b8 = _gl["mqar8"]["lipsch@1e-3"]
+            _a4 = _gl["mqar4"]["lipsch@5e-4"]
+            _a8 = _gl["mqar8"]["lipsch@5e-4"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **lr=1e-3 时 mqar4 与 eventc 打平（都是 %.4f，逐位相同），mqar8 仍低**：lr=1e-4 为 mqar4 %.4f（dense %.4f）、"
+                  "mqar8 %.4f（高于 dense %.4f）；lr=5e-4 为 %.4f / %.4f；lr=1e-3 为 %.4f / %.4f（eventc %.4f / %.4f）。"
+                  % (_b4["acc"], _4["lipsch"]["acc"], _4["dense"]["acc"], _8["lipsch"]["acc"], _8["dense"]["acc"],
+                     _a4["acc"], _a8["acc"], _b4["acc"], _b8["acc"], _4["eventc@16"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **更慢**：lr=1e-3 下 %.1f / %.1f ms vs dense %.1f / %.1f ms、eventc %.1f / %.1f ms"
+                  "（lr=1e-4 的 %.1f / %.1f ms 同量级）——每步两个 H×H 矩阵乘；本轮宿主速度正常（dense %.1f ms）。"
+                  % (_b4["ms"], _b8["ms"], _4["dense"]["ms"], _8["dense"]["ms"], _4["eventc@16"]["ms"], _8["eventc@16"]["ms"],
+                     _4["lipsch"]["ms"], _8["lipsch"]["ms"], _4["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d，约 1.9 倍：M_A 与 M_W 两个 H×H）。"
+                  % (_4["lipsch"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Lipschitz Recurrent Neural Networks（Erichson, Azencot, Queiruga & Mahoney，ICLR 2021，2006.12070）。",
+                  "**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

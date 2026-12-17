@@ -4317,6 +4317,27 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 
 **先例**：Kronecker Recurrent Units（Jose, Cisse & Fleuret，ICML 2018，1705.10142）。**新颖性：零。**
 
+### 4en. Lipschitz RNN（lipsch，对称-斜对称分解 + 前向 Euler）：lr=1e-3 时 mqar4 0.3411 与 eventc 打平、mqar8 0.2053 仍低于 eventc，慢 2~3 倍
+
+按指令试 Lipschitz RNN：`S_{β,γ} = (1−β)(M+Mᵀ) + β(M−Mᵀ) − γI`（A 用 M_A、W 用 M_W），
+ODE `ḣ = A h + tanh(W h + U x + b)` 用前向 Euler 一步离散：`h_t = h_{t-1} + Δt·A h_{t-1} + Δt·tanh(W h_{t-1} + U x_t + b)`；
+取 β=0.5、γ=1.0、Δt=0.1；参数 2197504（dense 1148928，两个 H×H 矩阵）。
+mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **lipsch (lr=1e-4)** | lipsch (lr=5e-4) | lipsch (lr=1e-3) |
+|---|---|---|---|---|---|
+| mqar4 | 0.2957（34.3 ms） | 0.3411（23.9 ms） | **0.3056（64.9 ms）** | 0.3331（64.4 ms） | 0.3411（65.1 ms） |
+| mqar8 | 0.0785（56.0 ms） | 0.2605（38.8 ms） | **0.2135（105.8 ms）** | 0.2259（103.7 ms） | 0.2053（104.2 ms） |
+
+**三条读数**：
+
+1. **lr=1e-3 时 mqar4 与 eventc 打平（都是 0.3411，逐位相同），mqar8 仍低**：lr=1e-4 为 mqar4 0.3056（dense 0.2957）、mqar8 0.2135（高于 dense 0.0785）；lr=5e-4 为 0.3331 / 0.2259；lr=1e-3 为 0.3411 / 0.2053（eventc 0.3411 / 0.2605）。
+2. **更慢**：lr=1e-3 下 65.1 / 104.2 ms vs dense 34.3 / 56.0 ms、eventc 23.9 / 38.8 ms（lr=1e-4 的 64.9 / 105.8 ms 同量级）——每步两个 H×H 矩阵乘；本轮宿主速度正常（dense 34.3 ms）。
+3. **参数 2197504**（dense 1148928，约 1.9 倍：M_A 与 M_W 两个 H×H）。
+
+**先例**：Lipschitz Recurrent Neural Networks（Erichson, Azencot, Queiruga & Mahoney，ICLR 2021，2006.12070）。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
