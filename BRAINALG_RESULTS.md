@@ -4235,6 +4235,26 @@ LIF 脉冲 RNN / LSNN（Bellec et al. 2018）。**新颖性：零。**
 
 **先例**：FastRNN / FastGRNN（Kusupati et al. 2019，1901.02358，NeurIPS 2018）。**新颖性：零。**
 
+### 4ej. 相位时间门 LSTM（phased，Phased LSTM，Neil et al. 2016）：mqar4 0.3326、mqar8 0.2306，均低于 eventc
+
+按指令试 Phased LSTM：每单元一条相位时钟，`tau = softplus(tau_p)`（初值 3.0）、`s = sigmoid(s_p)`（随机初值）、`r_on = sigmoid(r_p)`（初值 0.4）；
+`phi_t = ((t − s·tau) mod tau)/tau`，`k_t = phi/r_on`（phi<r_on）否则 `(1−phi)/(1−r_on)`；
+`c_t = k⊙(f c_{t-1} + i g) + (1−k)⊙c_{t-1}`，`h_t = k⊙(o tanh c_t) + (1−k)⊙h_{t-1}`；
+参数 4598784（dense 1148928，LSTM 4H 投影 + 3H 时钟参数）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：
+
+| 任务 | dense | eventc@16 | **phased** |
+|---|---|---|---|
+| mqar4 | 0.2957（32.4 ms） | 0.3411（22.0 ms） | **0.3326（112.0 ms）** |
+| mqar8 | 0.0785（52.0 ms） | 0.2605（34.3 ms） | **0.2306（202.4 ms）** |
+
+**三条读数**：
+
+1. **均低于 eventc、高于 dense**：mqar4 0.3326（dense 0.2957，eventc 0.3411）；mqar8 0.2306（dense 0.0785，eventc 0.2605）。
+2. **更慢**：112.0 / 202.4 ms vs dense 32.4 / 52.0 ms——每步 4 个门的投影 + 时钟门逐元素运算；本轮宿主速度正常（dense 32.4 ms），仍为 dense 的约 3~4 倍。
+3. **参数 4598784**（dense 1148928）。
+
+**先例**：Phased LSTM: Accelerating Recurrent Network Training for Long or Event-based Sequences（Neil, Pfeiffer & Liu，NeurIPS 2016，1610.09513）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

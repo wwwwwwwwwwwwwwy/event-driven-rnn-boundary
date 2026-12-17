@@ -3705,6 +3705,53 @@ class FastRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class PhasedLSTM(nn.Module):
+    """Phased LSTM（§4ej，Neil et al. 2016）：每单元一条相位时钟，时间门 k_t 只在周期内一小段开启。
+
+    tau = softplus(tau_p)（初值 3.0）、s = sigmoid(s_p)（初值随机）、r_on = sigmoid(r_p)（初值 0.4）；
+    phi_t = ((t − s·tau) mod tau)/tau；k_t = phi/r_on（phi<r_on）否则 (1−phi)/(1−r_on)；
+    c_t = k⊙(f c_{t-1} + i g) + (1−k)⊙c_{t-1}；h_t = k⊙(o tanh c_t) + (1−k)⊙h_{t-1}。
+    为适配 T=11 的短序列，tau 初值 3.0、r_on 初值 0.4（论文用于长序列，r_on 通常更小）；三者均可学习。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None):
+        super().__init__()
+        self.H = H
+        self.Wx = nn.Linear(n_in, 4 * H)
+        self.U = nn.Linear(H, 4 * H, bias=False)
+        self.tau_p = nn.Parameter(torch.full((H,), 3.0))
+        self.r_p = nn.Parameter(torch.full((H,), -0.405))  # sigmoid -> 0.4
+        self.s_p = nn.Parameter(torch.rand(H))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        c = torch.zeros(B, self.H, device=x.device)
+        tau = torch.nn.functional.softplus(self.tau_p) + 1e-3
+        r = torch.sigmoid(self.r_p) * 0.98 + 0.01
+        s0 = torch.sigmoid(self.s_p)
+        out = []
+        for t in range(T):
+            phase = torch.remainder(float(t) - s0 * tau, tau) / tau
+            k = torch.where(phase < r, phase / r, (1.0 - phase) / (1.0 - r))
+            g = self.Wx(x[:, t]) + self.U(h)
+            gi, gf, gg, go = g.chunk(4, dim=1)
+            i = torch.sigmoid(gi)
+            f = torch.sigmoid(gf)
+            gg = torch.tanh(gg)
+            o = torch.sigmoid(go)
+            c_new = f * c + i * gg
+            c = k * c_new + (1.0 - k) * c
+            h = k * (o * torch.tanh(c)) + (1.0 - k) * h
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -3769,6 +3816,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("phased"):
+        return PhasedLSTM(n_in, H, **kw), "rnn"
     if name.startswith("fastrnn"):
         return FastRNN(n_in, H, **kw), "rnn"
     if name.startswith("noisyrnn"):

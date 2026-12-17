@@ -5804,6 +5804,38 @@ def main():
                   "3. **参数 %d**（dense %d）。"
                   % (_4["fastrnn"]["params"], _4["dense"]["params"]), "",
                   "**先例**：FastRNN / FastGRNN（Kusupati et al. 2019，1901.02358，NeurIPS 2018）。**新颖性：零。**", ""]
+        _ph = load("results/phased_test.json")
+        if _ph and _ph.get("rows"):
+            _g = {}
+            for _r in _ph["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4ej. 相位时间门 LSTM（phased，Phased LSTM，Neil et al. 2016）：mqar4 0.3326、mqar8 0.2306，均低于 eventc", "",
+                  "按指令试 Phased LSTM：每单元一条相位时钟，`tau = softplus(tau_p)`（初值 3.0）、`s = sigmoid(s_p)`（随机初值）、`r_on = sigmoid(r_p)`（初值 0.4）；",
+                  "`phi_t = ((t − s·tau) mod tau)/tau`，`k_t = phi/r_on`（phi<r_on）否则 `(1−phi)/(1−r_on)`；",
+                  "`c_t = k⊙(f c_{t-1} + i g) + (1−k)⊙c_{t-1}`，`h_t = k⊙(o tanh c_t) + (1−k)⊙h_{t-1}`；",
+                  "参数 4598784（dense 1148928，LSTM 4H 投影 + 3H 时钟参数）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：", "",
+                  "| 任务 | dense | eventc@16 | **phased** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["phased"]["acc"], _g[_t]["phased"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **均低于 eventc、高于 dense**：mqar4 %.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["phased"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["phased"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **更慢**：%.1f / %.1f ms vs dense %.1f / %.1f ms——每步 4 个门的投影 + 时钟门逐元素运算；"
+                  "本轮宿主速度正常（dense %.1f ms），仍为 dense 的约 3~4 倍。"
+                  % (_4["phased"]["ms"], _8["phased"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"], _4["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d）。"
+                  % (_4["phased"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Phased LSTM: Accelerating Recurrent Network Training for Long or Event-based Sequences"
+                  "（Neil, Pfeiffer & Liu，NeurIPS 2016，1610.09513）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
