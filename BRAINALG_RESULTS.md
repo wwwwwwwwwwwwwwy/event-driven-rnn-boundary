@@ -4473,6 +4473,26 @@ mqar4 与 mqar8，H=1024，600 步，3 seeds（seed 0 / 1 / 2）：
 
 **先例**：Transformers are RNNs: Fast Autoregressive Transformers with Linear Attention（Katharopoulos, Vyas, Pappas & Fleuret，ICML 2020，2006.16236）。**新颖性：零。**
 
+### 4eu. 分层门控线性递归 HGRN（hgrn，Qin et al. 2023，复数值 + 下界衰减）：mqar4 0.3404（约平 eventc）、mqar8 0.2473（低于 eventc），参数约 1/4、略慢于 dense
+
+按指令试 HGRN 的 HGRU token mixer（单层）：`μ_t = σ(W_μ x_t)`，`λ_t = γ + (1−γ)⊙μ_t`（γ = σ(g_logit) 逐通道下界，初值 0.5）；
+c_t 为复数：`Re = SiLU(W_cr x_t)`，`Im = SiLU(W_ci x_t)`；
+`h_t = λ_t ⊙ exp(iθ) ⊙ h_{t-1} + (1−λ_t) ⊙ c_t`（θ 逐通道可学习，初值 RoPE 式 10000^{−2i/H}）；输出 Re(h_t)。
+参数 303104（dense 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **hgrn (lr=1e-3)** | hgrn (lr=5e-4) | hgrn (lr=2e-4) |
+|---|---|---|---|---|---|
+| mqar4 | 0.2957（34.4 ms） | 0.3411（25.6 ms） | **0.3404（40.1 ms）** | 0.3267（38.7 ms） | 0.3147（39.2 ms） |
+| mqar8 | 0.0785（59.3 ms） | 0.2605（40.6 ms） | **0.2473（66.5 ms）** | 0.2085（63.0 ms） | 0.1902（65.5 ms） |
+
+**三条读数**：
+
+1. **lr=1e-3 最好**：mqar4 0.3404 约平 eventc 0.3411（差 0.0007），mqar8 0.2473 低于 eventc 0.2605；lr=5e-4 为 0.3267 / 0.2085；lr=2e-4 为 0.3147 / 0.1902。
+2. **略慢于 dense、慢于 eventc**：40.1 / 66.5 ms vs dense 34.4 / 59.3 ms、eventc 25.6 / 40.6 ms——宿主速度正常（dense 34.4 ms）。
+3. **参数 303104**（dense 1148928，约 1/4：无 H×H 矩阵）。
+
+**先例**：Hierarchically Gated Recurrent Neural Network for Sequence Modeling（Qin, Yang & Zhong，NeurIPS 2023，2311.04823）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

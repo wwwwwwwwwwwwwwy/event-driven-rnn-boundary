@@ -4232,6 +4232,50 @@ class LinearAttnRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class HGRUNet(nn.Module):
+    """HGRN 的 HGRU token mixer（§4eu，Qin, Yang & Zhong 2023）：带下界的复数值线性递归。
+
+    单层：μ_t = σ(W_μ x_t)，λ_t = γ + (1−γ)⊙μ_t（γ = σ(g_logit) 逐通道下界，初值 0.5）；
+    c_t 为复数：Re = SiLU(W_cr x_t)，Im = SiLU(W_ci x_t)；
+    h_t = λ_t ⊙ exp(iθ) ⊙ h_{t-1} + (1−λ_t) ⊙ c_t（θ 逐通道可学习，初值 RoPE 式 10000^{−2i/H}）；
+    输出 Re(h_t)。参数约 3·n_in·H（无 H×H 矩阵）。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None):
+        super().__init__()
+        self.H = H
+        self.Wmu = nn.Linear(n_in, H)
+        self.Wcr = nn.Linear(n_in, H)
+        self.Wci = nn.Linear(n_in, H)
+        self.g_logit = nn.Parameter(torch.zeros(H))
+        self.theta = nn.Parameter(10000.0 ** (-2.0 * torch.arange(H, dtype=torch.float32) / H))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hre = torch.zeros(B, self.H, device=x.device)
+        him = torch.zeros(B, self.H, device=x.device)
+        gam = torch.sigmoid(self.g_logit)
+        cos = torch.cos(self.theta)
+        sin = torch.sin(self.theta)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            mu = torch.sigmoid(self.Wmu(xt))
+            lam = gam + (1.0 - gam) * mu
+            cre = torch.nn.functional.silu(self.Wcr(xt))
+            cim = torch.nn.functional.silu(self.Wci(xt))
+            hre_n = lam * (cos * hre - sin * him) + (1.0 - lam) * cre
+            him = lam * (sin * hre + cos * him) + (1.0 - lam) * cim
+            hre = hre_n
+            out.append(hre)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -4296,6 +4340,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("hgrn"):
+        return HGRUNet(n_in, H, **kw), "rnn"
     if name.startswith("linattn"):
         return LinearAttnRNN(n_in, H, **kw), "rnn"
     if name.startswith("h3"):

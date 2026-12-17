@@ -6262,6 +6262,50 @@ def main():
                       % (_r0["mqar4"]["linattn"]["params"], _r0["mqar4"]["dense"]["params"]), "",
                       "**先例**：Transformers are RNNs: Fast Autoregressive Transformers with Linear Attention"
                       "（Katharopoulos, Vyas, Pappas & Fleuret，ICML 2020，2006.16236）。**新颖性：零。**", ""]
+        _hg = load("results/hgrn_test.json")
+        _hl = load("results/hgrnlr_test.json")
+        if _hg and _hg.get("rows"):
+            _g = {}
+            for _r in _hg["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            _gl = {}
+            if _hl and _hl.get("rows"):
+                for _r in _hl["rows"]:
+                    _gl.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4eu. 分层门控线性递归 HGRN（hgrn，Qin et al. 2023，复数值 + 下界衰减）：mqar4 0.3404（约平 eventc）、mqar8 0.2473（低于 eventc），参数约 1/4、略慢于 dense", "",
+                  "按指令试 HGRN 的 HGRU token mixer（单层）：`μ_t = σ(W_μ x_t)`，`λ_t = γ + (1−γ)⊙μ_t`"
+                  "（γ = σ(g_logit) 逐通道下界，初值 0.5）；",
+                  "c_t 为复数：`Re = SiLU(W_cr x_t)`，`Im = SiLU(W_ci x_t)`；",
+                  "`h_t = λ_t ⊙ exp(iθ) ⊙ h_{t-1} + (1−λ_t) ⊙ c_t`（θ 逐通道可学习，初值 RoPE 式 10000^{−2i/H}）；输出 Re(h_t)。",
+                  "参数 303104（dense 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | **hgrn (lr=1e-3)** | hgrn (lr=5e-4) | hgrn (lr=2e-4) |", "|---|---|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    _a = _gl[_t]["hgrn@5e-4"] if (_t in _gl and "hgrn@5e-4" in _gl[_t]) else None
+                    _b = _gl[_t]["hgrn@2e-4"] if (_t in _gl and "hgrn@2e-4" in _gl[_t]) else None
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** | %s | %s |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["hgrn"]["acc"], _g[_t]["hgrn"]["ms"],
+                                ("%.4f（%.1f ms）" % (_a["acc"], _a["ms"])) if _a else "—",
+                                ("%.4f（%.1f ms）" % (_b["acc"], _b["ms"])) if _b else "—"))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **lr=1e-3 最好**：mqar4 %.4f 约平 eventc %.4f（差 0.0007），mqar8 %.4f 低于 eventc %.4f；"
+                  "lr=5e-4 为 %.4f / %.4f；lr=2e-4 为 %.4f / %.4f。"
+                  % (_4["hgrn"]["acc"], _4["eventc@16"]["acc"], _8["hgrn"]["acc"], _8["eventc@16"]["acc"],
+                     _gl["mqar4"]["hgrn@5e-4"]["acc"], _gl["mqar8"]["hgrn@5e-4"]["acc"],
+                     _gl["mqar4"]["hgrn@2e-4"]["acc"], _gl["mqar8"]["hgrn@2e-4"]["acc"]),
+                  "2. **略慢于 dense、慢于 eventc**：%.1f / %.1f ms vs dense %.1f / %.1f ms、eventc %.1f / %.1f ms——"
+                  "宿主速度正常（dense %.1f ms）。"
+                  % (_4["hgrn"]["ms"], _8["hgrn"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"],
+                     _4["eventc@16"]["ms"], _8["eventc@16"]["ms"], _4["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d，约 1/4：无 H×H 矩阵）。"
+                  % (_4["hgrn"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Hierarchically Gated Recurrent Neural Network for Sequence Modeling"
+                  "（Qin, Yang & Zhong，NeurIPS 2023，2311.04823）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
