@@ -4681,6 +4681,41 @@ class NoisyWeightRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class DropConnectRNN(nn.Module):
+    """DropConnect RNN（§4fe，Wan et al. 2013；weight-dropped LSTM，Merity et al. 2017）：训练时对循环权重做 dropconnect。
+
+    每个 forward（一条序列）采一次二值掩码：mask ~ Bernoulli(keep)，W_eff = W ⊙ mask / keep（keep=0.5，倒置缩放），
+    整条序列共用同一掩码；eval 时 W_eff = W。动力学同 DenseRNN：h_t = tanh(lam·h + W_in x_t + h W_effᵀ)。
+    参数同 dense（1148928）。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.8, drop=0.5):
+        super().__init__()
+        self.H, self.lam, self.drop = H, float(lam), float(drop)
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        if self.training and self.drop > 0:
+            keep = 1.0 - self.drop
+            mask = (torch.rand_like(self.W) < keep).float() / keep
+            Weff = self.W * mask
+        else:
+            Weff = self.W
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            h = torch.tanh(self.lam * h + self.W_in(x[:, t]) + h @ Weff.t())
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -4745,6 +4780,10 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("dropconn10"):
+        return DropConnectRNN(n_in, H, drop=0.1), "rnn"
+    if name.startswith("dropconn"):
+        return DropConnectRNN(n_in, H, **kw), "rnn"
     if name.startswith("wnoise"):
         return NoisyWeightRNN(n_in, H, **kw), "rnn"
     if name.startswith("mogrify"):

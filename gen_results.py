@@ -6668,6 +6668,47 @@ def main():
                   "**先例**：Practical Variational Inference for Neural Networks（Graves 2011，NeurIPS 2011）；"
                   "Speech Recognition with Deep Recurrent Neural Networks（Graves, Mohamed & Hinton 2013，1303.5778，§3.4 权重噪声）；"
                   "Weight Uncertainty in Neural Networks（Blundell et al. 2015）。**新颖性：零。**", ""]
+        _dc = load("results/dropconn_test.json")
+        _dl = load("results/dropconnlow_test.json")
+        if _dc and _dc.get("rows"):
+            _g = {}
+            for _r in _dc["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            _gg = {}
+            if _dl and _dl.get("rows"):
+                for _r in _dl["rows"]:
+                    _gg.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4fe. DropConnect RNN（dropconn，Wan et al. 2013 / weight-dropped LSTM）：p=0.5 崩到 0.0978 / 0.0608，p=0.1 约同 dense（0.2977 / 0.0648）", "",
+                  "按指令试 DropConnect：每个 forward（一条序列）采一次二值掩码 `mask ~ Bernoulli(keep)`，`W_eff = W ⊙ mask / keep`（倒置缩放），",
+                  "整条序列共用同一掩码；eval 时 `W_eff = W`；动力学同 DenseRNN：`h_t = tanh(lam·h_{t-1} + W_in x_t + h_{t-1} W_effᵀ)`。",
+                  "参数同 dense（1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：", "",
+                  "| 任务 | dense | eventc@16 | **dropconn (drop=0.5)** | dropconn (drop=0.1) |", "|---|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    _a = _gg[_t]["dropconn@0.1"] if (_t in _gg and "dropconn@0.1" in _gg[_t]) else None
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** | %s |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["dropconn"]["acc"], _g[_t]["dropconn"]["ms"],
+                                ("%.4f（%.1f ms）" % (_a["acc"], _a["ms"])) if _a else "—"))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **p=0.5 把 dense 训崩了**：mqar4 %.4f、mqar8 %.4f（随机）；降到 p=0.1 才回到 dense 水平：mqar4 %.4f、mqar8 %.4f"
+                  "——仍远低于 eventc（%.4f / %.4f）。"
+                  % (_4["dropconn"]["acc"], _8["dropconn"]["acc"],
+                     _gg["mqar4"]["dropconn@0.1"]["acc"], _gg["mqar8"]["dropconn@0.1"]["acc"],
+                     _4["eventc@16"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **速度**：drop=0.5 时 %.1f / %.1f ms vs dense %.1f / %.1f ms、eventc %.1f / %.1f ms"
+                  "（本轮宿主偏慢且波动：dense mqar8 %.1f ms vs 正常约 57）；drop=0.1 时 %.1f / %.1f ms。"
+                  % (_4["dropconn"]["ms"], _8["dropconn"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"],
+                     _4["eventc@16"]["ms"], _8["eventc@16"]["ms"], _8["dense"]["ms"],
+                     _gg["mqar4"]["dropconn@0.1"]["ms"], _gg["mqar8"]["dropconn@0.1"]["ms"]),
+                  "3. **参数同 dense**（%d）。" % _4["dropconn"]["params"], "",
+                  "**先例**：Regularization of Neural Networks using DropConnect（Wan, Zeiler, Zhang, LeCun & Fergus，ICML 2013）；"
+                  "Regularizing and Optimizing LSTM Language Models（Merity, Keskar & Socher 2017，1708.02182，weight-dropped LSTM）。",
+                  "**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

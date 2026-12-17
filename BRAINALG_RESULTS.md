@@ -4687,6 +4687,26 @@ SGU = `Z1 ⊙ s`；`Y = W2(SGU)`；Ws 为 64×64 参数、用时切片 T×T；�
 
 **先例**：Practical Variational Inference for Neural Networks（Graves 2011，NeurIPS 2011）；Speech Recognition with Deep Recurrent Neural Networks（Graves, Mohamed & Hinton 2013，1303.5778，§3.4 权重噪声）；Weight Uncertainty in Neural Networks（Blundell et al. 2015）。**新颖性：零。**
 
+### 4fe. DropConnect RNN（dropconn，Wan et al. 2013 / weight-dropped LSTM）：p=0.5 崩到 0.0978 / 0.0608，p=0.1 约同 dense（0.2977 / 0.0648）
+
+按指令试 DropConnect：每个 forward（一条序列）采一次二值掩码 `mask ~ Bernoulli(keep)`，`W_eff = W ⊙ mask / keep`（倒置缩放），
+整条序列共用同一掩码；eval 时 `W_eff = W`；动力学同 DenseRNN：`h_t = tanh(lam·h_{t-1} + W_in x_t + h_{t-1} W_effᵀ)`。
+参数同 dense（1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
+
+| 任务 | dense | eventc@16 | **dropconn (drop=0.5)** | dropconn (drop=0.1) |
+|---|---|---|---|---|
+| mqar4 | 0.2957（56.6 ms） | 0.3411（26.5 ms） | **0.0978（127.3 ms）** | 0.2977（96.7 ms） |
+| mqar8 | 0.0785（152.3 ms） | 0.2605（144.1 ms） | **0.0608（222.8 ms）** | 0.0648（142.7 ms） |
+
+**三条读数**：
+
+1. **p=0.5 把 dense 训崩了**：mqar4 0.0978、mqar8 0.0608（随机）；降到 p=0.1 才回到 dense 水平：mqar4 0.2977、mqar8 0.0648——仍远低于 eventc（0.3411 / 0.2605）。
+2. **速度**：drop=0.5 时 127.3 / 222.8 ms vs dense 56.6 / 152.3 ms、eventc 26.5 / 144.1 ms（本轮宿主偏慢且波动：dense mqar8 152.3 ms vs 正常约 57）；drop=0.1 时 96.7 / 142.7 ms。
+3. **参数同 dense**（1148928）。
+
+**先例**：Regularization of Neural Networks using DropConnect（Wan, Zeiler, Zhang, LeCun & Fergus，ICML 2013）；Regularizing and Optimizing LSTM Language Models（Merity, Keskar & Socher 2017，1708.02182，weight-dropped LSTM）。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
