@@ -5055,6 +5055,51 @@ class InputDropRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class RelPosAttention(nn.Module):
+    """带相对位置表示的因果注意力（§4fp，Shaw, Uszkoreit & Vaswani 2018）。
+
+    8 头、每头 d=128；相对位置嵌入 wK, wV ∈ R^{2k+1 × d}（k=32， clips j−i 到 [−k,k]），跨头共享：
+    e_ij = (q_i·k_j + q_i·wK_{clip(j−i)}) / √d（j ≤ i 因果 mask）→ softmax → α；
+    o_i = Σ_j α_ij (v_j + wV_{clip(j−i)}) → 拼接各头 → W_o。无绝对位置嵌入。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8, kclip=32):
+        super().__init__()
+        self.H, self.heads, self.kclip = H, int(heads), int(kclip)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+        self.rel_k = nn.Parameter(torch.randn(2 * self.kclip + 1, self.d) * 0.02)
+        self.rel_v = nn.Parameter(torch.randn(2 * self.kclip + 1, self.d) * 0.02)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        q = self.Wq(x).view(B, T, hh, dd)
+        k = self.Wk(x).view(B, T, hh, dd)
+        v = self.Wv(x).view(B, T, hh, dd)
+        idx_i = torch.arange(T, device=x.device)[:, None]  # query i
+        idx_j = torch.arange(T, device=x.device)[None, :]  # key j
+        rel = (idx_j - idx_i).clamp(-self.kclip, self.kclip) + self.kclip  # (T,T)
+        aK = self.rel_k[rel]  # (T,T,dd)
+        aV = self.rel_v[rel]
+        logits = (torch.einsum("bihd,bjhd->bhij", q, k)
+                  + torch.einsum("bihd,ijd->bhij", q, aK)) / math.sqrt(dd)
+        mask = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1)
+        logits = logits.masked_fill(mask[None, None, :, :], float("-inf"))
+        att = torch.softmax(logits, dim=-1)
+        o = torch.einsum("bhij,bjhd->bihd", att, v) + torch.einsum("bhij,ijd->bihd", att, aV)
+        y = self.Wo(o.reshape(B, T, self.H))
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -5119,6 +5164,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("relpos"):
+        return RelPosAttention(n_in, H, **kw), "conv"
     if name.startswith("idrop"):
         return InputDropRNN(n_in, H, **kw), "rnn"
     if name.startswith("synth"):

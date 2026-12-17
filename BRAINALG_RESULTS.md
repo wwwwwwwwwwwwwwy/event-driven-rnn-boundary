@@ -4936,6 +4936,31 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
 
 **先例**：Dropout: A Simple Way to Prevent Neural Networks from Overfitting（Srivastava et al. 2014，JMLR）；Recurrent Neural Network Regularization（Zaremba, Sutskever & Vinyals 2014，1409.2329，输入 dropout）。**新颖性：零。**
 
+### 4fp. 相对位置表示注意力（relpos，Shaw et al. 2018）：3-seed 均值 mqar4 −0.0031（2 低 1 高）、mqar8 +0.0023（3 个 seed 均略高，千分之一量级）
+
+按指令试 Shaw et al. 相对位置：8 头、每头 d=128；相对位置嵌入 `wK, wV ∈ R^{2k+1×d}`（k=32，clip j−i 到 [−k,k]），跨头共享；
+`e_ij = (q_i·k_j + q_i·wK_{clip(j−i)})/√d`（j ≤ i 因果 mask）→ softmax → α；
+`o_i = Σ_j α_ij (v_j + wV_{clip(j−i)})` → 拼接各头 → W_o。无绝对位置嵌入。
+参数 1367296（dense 1148928；相对嵌入 2×65×128=16640）。mqar4 与 mqar8，H=1024，600 步，3 seeds（seed 0 / 1 / 2），lr=1e-3：
+
+| 任务 | seed | dense | eventc@16 | **relpos** |
+|---|---|---|---|---|
+| mqar4 | 0 | 0.2957（55.7 ms） | 0.3411（40.6 ms） | **0.3342（54.3 ms）** |
+| mqar8 | 0 | 0.0785（89.1 ms） | 0.2605（64.9 ms） | **0.2642（78.3 ms）** |
+| mqar4 | 1 | 0.2993（56.5 ms） | 0.3402（40.6 ms） | **0.3329（55.6 ms）** |
+| mqar8 | 1 | 0.0720（90.6 ms） | 0.2617（63.6 ms） | **0.2639（89.1 ms）** |
+| mqar4 | 2 | 0.2939（73.8 ms） | 0.3323（49.8 ms） | **0.3374（68.0 ms）** |
+| mqar8 | 2 | 0.0708（109.5 ms） | 0.2607（42.1 ms） | **0.2618（60.3 ms）** |
+
+**三条读数**：
+
+1. **3-seed 均值：mqar4 低于 eventc、mqar8 略高于 eventc（千分之一量级）**：mqar4 relpos 均值 0.3348 vs eventc 0.3379（-0.0030），逐 seed 差 −0.0069 / −0.0073 / +0.0051；mqar8 0.2633 vs 0.2610（+0.0023），逐 seed 差 +0.0037 / +0.0022 / +0.0011——3 个 seed 同向略高，但量级与 eval 抽样噪声（约 0.005）同量级，且 mqar8 本身就是 §4fm/§4fn 的计数捷径区（无重复对照里同一批模型都跌回 1/8）。
+2. **速度约同 dense、慢于 eventc**：seed0 54.3 / 78.3 ms vs dense 55.7 / 89.1 ms、eventc 40.6 / 64.9 ms；seed1 55.6 / 89.1 ms vs dense 56.5 / 90.6 ms、eventc 40.6 / 63.6 ms——本轮宿主偏慢（dense 55.7 ms vs 正常约 34）。
+3. **参数 1367296**（dense 1148928，约 1.19 倍：相对嵌入 16640）。
+
+**先例**：Self-Attention with Relative Position Representations（Shaw, Uszkoreit & Vaswani，NAACL 2018，1803.02155）。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

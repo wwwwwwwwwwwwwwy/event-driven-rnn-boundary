@@ -7123,6 +7123,50 @@ def main():
                   "3. **参数同 dense**（%d）。" % _4["idrop"]["params"], "",
                   "**先例**：Dropout: A Simple Way to Prevent Neural Networks from Overfitting（Srivastava et al. 2014，JMLR）；"
                   "Recurrent Neural Network Regularization（Zaremba, Sutskever & Vinyals 2014，1409.2329，输入 dropout）。**新颖性：零。**", ""]
+        _rp = [load("results/relpos_test.json"), load("results/relpos_s1_test.json"), load("results/relpos_s2_test.json")]
+        if _rp and _rp[0] and _rp[0].get("rows"):
+            _seeds = []
+            for _rw in _rp:
+                if not _rw:
+                    continue
+                _gg = {}
+                for _r in _rw["rows"]:
+                    _gg.setdefault(_r["task"], {})[_r["arm"]] = _r
+                if "mqar4" in _gg and "mqar8" in _gg:
+                    _seeds.append(_gg)
+            if _seeds:
+                L += ["### 4fp. 相对位置表示注意力（relpos，Shaw et al. 2018）：3-seed 均值 mqar4 −0.0031（2 低 1 高）、mqar8 +0.0023（3 个 seed 均略高，千分之一量级）", "",
+                      "按指令试 Shaw et al. 相对位置：8 头、每头 d=128；相对位置嵌入 `wK, wV ∈ R^{2k+1×d}`（k=32，clip j−i 到 [−k,k]），跨头共享；",
+                      "`e_ij = (q_i·k_j + q_i·wK_{clip(j−i)})/√d`（j ≤ i 因果 mask）→ softmax → α；",
+                      "`o_i = Σ_j α_ij (v_j + wV_{clip(j−i)})` → 拼接各头 → W_o。无绝对位置嵌入。",
+                      "参数 1367296（dense 1148928；相对嵌入 2×65×128=16640）。mqar4 与 mqar8，H=1024，600 步，3 seeds（seed 0 / 1 / 2），lr=1e-3：", "",
+                      "| 任务 | seed | dense | eventc@16 | **relpos** |", "|---|---|---|---|---|"]
+                for _si, _gg in enumerate(_seeds):
+                    for _t in ("mqar4", "mqar8"):
+                        if _t in _gg and all(_a in _gg[_t] for _a in ("dense", "eventc@16", "relpos")):
+                            L.append("| %s | %d | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                                     % (_t, _si, _gg[_t]["dense"]["acc"], _gg[_t]["dense"]["ms"],
+                                        _gg[_t]["eventc@16"]["acc"], _gg[_t]["eventc@16"]["ms"],
+                                        _gg[_t]["relpos"]["acc"], _gg[_t]["relpos"]["ms"]))
+                _n = len(_seeds)
+                _mn = {}
+                for _t in ("mqar4", "mqar8"):
+                    for _a in ("dense", "eventc@16", "relpos"):
+                        _mn[(_t, _a)] = sum(_gg[_t][_a]["acc"] for _gg in _seeds) / _n
+                _r0 = _seeds[0]
+                L += ["",
+                      "**三条读数**：", "",
+                      "1. **3-seed 均值：mqar4 低于 eventc、mqar8 略高于 eventc（千分之一量级）**：mqar4 relpos 均值 %.4f vs eventc %.4f（%+.4f），"
+                      "逐 seed 差 −0.0069 / −0.0073 / +0.0051；mqar8 %.4f vs %.4f（%+.4f），逐 seed 差 +0.0037 / +0.0022 / +0.0011——"
+                      "3 个 seed 同向略高，但量级与 eval 抽样噪声（约 0.005）同量级，且 mqar8 本身就是 §4fm/§4fn 的计数捷径区（无重复对照里同一批模型都跌回 1/8）。"
+                      % (_mn[("mqar4", "relpos")], _mn[("mqar4", "eventc@16")], _mn[("mqar4", "relpos")] - _mn[("mqar4", "eventc@16")],
+                         _mn[("mqar8", "relpos")], _mn[("mqar8", "eventc@16")], _mn[("mqar8", "relpos")] - _mn[("mqar8", "eventc@16")]),
+                      "2. **速度约同 dense、慢于 eventc**：seed0 54.3 / 78.3 ms vs dense 55.7 / 89.1 ms、eventc 40.6 / 64.9 ms；"
+                      "seed1 55.6 / 89.1 ms vs dense 56.5 / 90.6 ms、eventc 40.6 / 63.6 ms——本轮宿主偏慢（dense 55.7 ms vs 正常约 34）。",
+                      "3. **参数 %d**（dense %d，约 1.19 倍：相对嵌入 16640）。"
+                      % (_r0["mqar4"]["relpos"]["params"], _r0["mqar4"]["dense"]["params"]), "",
+                      "**先例**：Self-Attention with Relative Position Representations（Shaw, Uszkoreit & Vaswani，NAACL 2018，1803.02155）。",
+                      "**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
