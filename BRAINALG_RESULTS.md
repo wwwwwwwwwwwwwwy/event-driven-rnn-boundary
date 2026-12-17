@@ -4981,6 +4981,25 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 
 **先例**：Conformer: Convolution-augmented Transformer for Speech Recognition（Gulati et al.，Interspeech 2020，2005.08100）。**新颖性：零。**
 
+### 4fr. 正弦绝对位置编码 + 因果注意力（sinpe，Vaswani et al. 2017）：lr=3e-4 时 mqar4 0.3362、mqar8 0.2434，仍低于 eventc
+
+按指令试原始 Transformer 的固定正弦位置编码：`PE[pos, 2i] = sin(pos/10000^{2i/d})`，`PE[pos, 2i+1] = cos(…)`（d=n_in，不学习）；
+`x̃_t = x_t + PE[t]`；8 头因果注意力：q,k,v = Wq/Wk/Wv x̃，softmax(q kᵀ/√d)（因果 mask）→ V → 拼接 → W_o。
+参数 1350656（dense 1148928，约 1.18 倍）。mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **sinpe (lr=1e-3)** | sinpe (lr=3e-4) |
+|---|---|---|---|---|
+| mqar4 | 0.2957（57.2 ms） | 0.3411（41.2 ms） | **0.3234（40.0 ms）** | 0.3362（37.3 ms） |
+| mqar8 | 0.0785（62.9 ms） | 0.2605（40.5 ms） | **0.2070（69.5 ms）** | 0.2434（59.9 ms） |
+
+**三条读数**：
+
+1. **lr=3e-4 更好，但两个任务都低于 eventc**：mqar4 0.3362（eventc 0.3411，dense 0.2957）；mqar8 0.2434（eventc 0.2605，dense 0.0785）；lr=1e-3 时 0.3234 / 0.2070。
+2. **速度约同 dense 或略快**：40.0 / 69.5 ms（1e-3）、37.3 / 59.9 ms（3e-4）vs dense 57.2 / 62.9 ms、eventc 41.2 / 40.5 ms（本轮宿主偏慢：dense 57.2 ms vs 正常约 34）。
+3. **参数 1350656**（dense 1148928，约 1.18 倍）。
+
+**先例**：Attention Is All You Need（Vaswani et al. 2017，1706.03762）的正弦绝对位置编码。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

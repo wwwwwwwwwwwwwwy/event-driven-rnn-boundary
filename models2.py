@@ -5154,6 +5154,50 @@ class ConformerNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class SinusoidAttn(nn.Module):
+    """正弦绝对位置编码 + 因果注意力（§4fr，Vaswani et al. 2017）：原始 Transformer 的 PE。
+
+    PE[pos, 2i] = sin(pos / 10000^{2i/d})，PE[pos, 2i+1] = cos(pos / 10000^{2i/d})（d=n_in，固定、不学习）；
+    x̃_t = x_t + PE[t]；8 头因果注意力：q,k,v = Wq/Wk/Wv x̃，softmax(q kᵀ/√d)（因果 mask）→ V → 拼接 → W_o。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8):
+        super().__init__()
+        self.H, self.heads = H, int(heads)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+        pe = torch.zeros(64, n_in)
+        pos = torch.arange(64, dtype=torch.float32)[:, None]
+        i2 = torch.arange(0, n_in, 2, dtype=torch.float32)
+        ang = pos / torch.pow(10000.0, i2 / float(n_in))
+        pe[:, 0::2] = torch.sin(ang)
+        pe[:, 1::2] = torch.cos(ang[:, : n_in // 2])
+        self.register_buffer("pe", pe)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        xs = x + self.pe[:T][None, :, :]
+        q = self.Wq(xs).view(B, T, hh, dd)
+        k = self.Wk(xs).view(B, T, hh, dd)
+        v = self.Wv(xs).view(B, T, hh, dd)
+        logits = torch.einsum("bihd,bjhd->bhij", q, k) / math.sqrt(dd)
+        mask = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1)
+        logits = logits.masked_fill(mask[None, None, :, :], float("-inf"))
+        att = torch.softmax(logits, dim=-1)
+        o = torch.einsum("bhij,bjhd->bihd", att, v).reshape(B, T, self.H)
+        y = self.Wo(o)
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -5218,6 +5262,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("sinpe"):
+        return SinusoidAttn(n_in, H, **kw), "conv"
     if name.startswith("conformer"):
         return ConformerNet(n_in, H, **kw), "conv"
     if name.startswith("relpos"):
