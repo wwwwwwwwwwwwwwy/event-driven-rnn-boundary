@@ -1,0 +1,34 @@
+{
+ "H": 1024,
+ "steps": 600,
+ "rows": [
+  {
+   "task": "mqar4",
+   "arm": "slstm@5e-4",
+   "ms": 117.58,
+   "acc": 0.3393,
+   "params": 4595712
+  },
+  {
+   "task": "mqar4",
+   "arm": "slstm@2e-4",
+   "ms": 117.08,
+   "acc": 0.3372,
+   "params": 4595712
+  },
+  {
+   "task": "mqar8",
+   "arm": "slstm@5e-4",
+   "ms": 200.06,
+   "acc": 0.2409,
+   "params": 4595712
+  },
+  {
+   "task": "mqar8",
+   "arm": "slstm@2e-4",
+   "ms": 203.01,
+   "acc": 0.2398,
+   "params": 4595712
+  }
+ ]
+}

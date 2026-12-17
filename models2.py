@@ -3936,6 +3936,51 @@ class LipschitzRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class SLSTMNet(nn.Module):
+    """sLSTM（§4eo，xLSTM，Beck et al. 2024）：指数门 + 归一化状态 + 稳定器 m。
+
+    z_t = tanh(W_z x_t + R_z h_{t-1} + b_z)；
+    ĩ_t = W_i x_t + R_i h_{t-1} + b_i（log 输入门），f̃_t = W_f x_t + R_f h_{t-1} + b_f（log 遗忘门），
+    õ_t = W_o x_t + R_o h_{t-1} + b_o，o_t = σ(õ_t)；
+    稳定器（无梯度）：m_t = max(f̃_t + m_{t-1}, ĩ_t)，i'_t = exp(ĩ_t − m_t)，f'_t = exp(f̃_t + m_{t-1} − m_t)；
+    c_t = f'_t⊙c_{t-1} + i'_t⊙z_t，n_t = f'_t⊙n_{t-1} + i'_t，h_t = o_t⊙(c_t / n_t)。
+    单头、H 个 cell（向量化，含 hidden-hidden 混合 R_*）。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None):
+        super().__init__()
+        self.H = H
+        self.W = nn.Linear(n_in, 4 * H)
+        self.R = nn.Linear(H, 4 * H, bias=False)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        c = torch.zeros(B, self.H, device=x.device)
+        n = torch.zeros(B, self.H, device=x.device)
+        m = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            g = self.W(x[:, t]) + self.R(h)
+            gz, gi, gf, go = g.chunk(4, dim=1)
+            z = torch.tanh(gz)
+            o = torch.sigmoid(go)
+            m_new = torch.maximum(gf + m, gi).detach()
+            ip = torch.exp(gi - m_new)
+            fp = torch.exp(gf + m - m_new)
+            c = fp * c + ip * z
+            n = fp * n + ip
+            h = o * (c / n)
+            m = m_new
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -4000,6 +4045,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("slstm"):
+        return SLSTMNet(n_in, H, **kw), "rnn"
     if name.startswith("lipsch"):
         return LipschitzRNN(n_in, H, **kw), "rnn"
     if name.startswith("kron"):

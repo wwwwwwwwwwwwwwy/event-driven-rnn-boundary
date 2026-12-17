@@ -4338,6 +4338,28 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 **先例**：Lipschitz Recurrent Neural Networks（Erichson, Azencot, Queiruga & Mahoney，ICLR 2021，2006.12070）。
 **新颖性：零。**
 
+### 4eo. 指数门 + 归一化状态 sLSTM（slstm，xLSTM，Beck et al. 2024）：mqar4 0.3372、mqar8 0.2480，两个任务都接近但低于 eventc
+
+按指令试 sLSTM：`z = tanh(W_z x_t + R_z h_{t-1} + b_z)`；`ĩ_t`、`f̃_t` 为 log 输入/遗忘门，`õ_t` 输出门（σ）；
+稳定器（无梯度）`m_t = max(f̃_t + m_{t-1}, ĩ_t)`，`i'_t = exp(ĩ_t − m_t)`，`f'_t = exp(f̃_t + m_{t-1} − m_t)`；
+`c_t = f'_t⊙c_{t-1} + i'_t⊙z_t`，`n_t = f'_t⊙n_{t-1} + i'_t`，`h_t = o_t⊙(c_t / n_t)`；
+单头、H 个 cell（含 hidden-hidden 混合 R_*）；参数 4595712（dense 1148928）。
+mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **slstm (lr=1e-3)** | slstm (lr=5e-4) | slstm (lr=2e-4) |
+|---|---|---|---|---|---|
+| mqar4 | 0.2957（33.9 ms） | 0.3411（22.7 ms） | **0.3372（114.5 ms）** | 0.3393（117.6 ms） | 0.3372（117.1 ms） |
+| mqar8 | 0.0785（55.6 ms） | 0.2605（37.6 ms） | **0.2480（193.5 ms）** | 0.2409（200.1 ms） | 0.2398（203.0 ms） |
+
+**三条读数**：
+
+1. **三个 lr 都接近 eventc 但都低于**：lr=1e-3 时 mqar4 0.3372、mqar8 0.2480；lr=5e-4 为 0.3393 / 0.2409；lr=2e-4 为 0.3372 / 0.2398（eventc 0.3411 / 0.2605；dense 0.2957 / 0.0785）。
+2. **更慢**：lr=1e-3 下 114.5 / 193.5 ms vs dense 33.9 / 55.6 ms、eventc 22.7 / 37.6 ms——四个门的 H×H 混合；本轮宿主速度正常（dense 33.9 ms）。
+3. **参数 4595712**（dense 1148928，约 4 倍：与 LSTM 同量级）。
+
+**先例**：xLSTM: Extended Long Short-Term Memory（Beck et al. 2024，NeurIPS 2024，2405.04517）的 sLSTM。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
