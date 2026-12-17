@@ -5535,6 +5535,58 @@ class SWAAttention(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class DiffAttnNet(nn.Module):
+    """差分注意力 Differential Attention（§4gb，Ye et al. 2024）：两套 softmax 注意力图相减去噪。
+
+    8 头，每头 d=64：Q,K 投影各出 2×64（Q1,Q2 / K1,K2），V 每头 2d=128；
+    A1 = softmax(Q1K1ᵀ/√d)，A2 = softmax(Q2K2ᵀ/√d)（均因果 mask）；
+    λ = exp(λq1·λk1) − exp(λq2·λk2) + λ_init（λ_init=0.8，四个 λ 向量长 64、跨头共享）；
+    head_h = (A1 − λ A2) V_h → 每头 RMSNorm ×(1−λ_init) → 拼接 → W_o。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8, dd=64, lam_init=0.8):
+        super().__init__()
+        self.H, self.heads, self.dd = H, int(heads), int(dd)
+        self.lam_init = float(lam_init)
+        self.Wq = nn.Linear(n_in, self.heads * 2 * self.dd)
+        self.Wk = nn.Linear(n_in, self.heads * 2 * self.dd)
+        self.Wv = nn.Linear(n_in, self.heads * 2 * self.dd)
+        self.Wo = nn.Linear(self.heads * 2 * self.dd, H)
+        self.lq1 = nn.Parameter(torch.randn(self.dd) * 0.02)
+        self.lk1 = nn.Parameter(torch.randn(self.dd) * 0.02)
+        self.lq2 = nn.Parameter(torch.randn(self.dd) * 0.02)
+        self.lk2 = nn.Parameter(torch.randn(self.dd) * 0.02)
+        self.register_buffer("l1", torch.ones(self.heads * 2 * self.dd))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.dd
+        q = self.Wq(x).view(B, T, hh, 2, dd)
+        k = self.Wk(x).view(B, T, hh, 2, dd)
+        q1, q2 = q[:, :, :, 0], q[:, :, :, 1]
+        k1, k2 = k[:, :, :, 0], k[:, :, :, 1]
+        v = self.Wv(x).view(B, T, hh, 2 * dd)
+        s = 1.0 / math.sqrt(dd)
+        mask = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1)
+        lg1 = torch.einsum("bihd,bjhd->bhij", q1, k1) * s
+        lg2 = torch.einsum("bihd,bjhd->bhij", q2, k2) * s
+        lg1 = lg1.masked_fill(mask[None, None, :, :], float("-inf"))
+        lg2 = lg2.masked_fill(mask[None, None, :, :], float("-inf"))
+        A1 = torch.softmax(lg1, dim=-1)
+        A2 = torch.softmax(lg2, dim=-1)
+        lam = torch.exp(self.lq1 @ self.lk1) - torch.exp(self.lq2 @ self.lk2) + self.lam_init
+        o = torch.einsum("bhij,bjhe->bihe", A1 - lam * A2, v)  # (B,T,hh,2dd)
+        o = o / torch.sqrt((o * o).mean(-1, keepdim=True) + 1e-5)
+        o = o * (1.0 - self.lam_init)
+        y = self.Wo(o.reshape(B, T, self.H))
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -5599,6 +5651,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("diffattn"):
+        return DiffAttnNet(n_in, H, **kw), "conv"
     if name.startswith("swa"):
         return SWAAttention(n_in, H, **kw), "conv"
     if name.startswith("mega_noema"):

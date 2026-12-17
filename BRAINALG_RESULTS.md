@@ -5242,6 +5242,24 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：
 **读数**：mega_nogamma 3-seed 0.3538 / 0.3115（比 eventc +0.0159 / +0.0505，比完整 Mega +0.0086 / +0.0075）；mega_noupdate 3-seed 0.3562 / 0.3202（比 eventc +0.0183 / +0.0593，比完整 Mega +0.0110 / +0.0162）——两个简化变体每个 seed 都高于完整 Mega，且在 mqar8 上比 eventc 高出约 5~6 个百分点。
 但机制还是 Mega 的阻尼 EMA（Ma et al. 2022 先例），参数 5.48M、约 3 倍 dense 时间；且 nogamma 的 Wg（1.05M）、noupdate 的 Wp（1.05M）实际没用到（有效参数约 4.4M）。仍不宣称够发表。
 
+### 4gb. 差分注意力 Differential Transformer（diffattn，Ye et al. 2024，2410.05258）：两个任务都接近 eventc 但都略低（0.3378 / 0.2572），高于 dense 很多
+
+按差分注意力实现：8 头、每头 d=64；Q,K 各投影出 2×64（Q1,Q2 / K1,K2），V 每头 2d=128；A1 = softmax(Q1K1ᵀ/√d)、A2 = softmax(Q2K2ᵀ/√d)（均因果 mask）；λ = exp(λq1·λk1) − exp(λq2·λk2) + λ_init（λ_init=0.8，四个 λ 向量长 64）；每头 (A1 − λA2)V_h → RMSNorm ×(1−λ_init) → 拼接 → W_o。参数 1350912（dense 1148928，约 1.18 倍）。
+mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3；dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **diffattn** |
+|---|---|---|---|
+| mqar4 | 0.2957（38.6 ms） | 0.3411（27.4 ms） | **0.3378（44.0 ms）** |
+| mqar8 | 0.0785（59.7 ms） | 0.2605（43.2 ms） | **0.2572（69.5 ms）** |
+
+**三条读数**：
+
+1. **略低于 eventc**：mqar4 0.3378 vs eventc 0.3411（-0.0033）、vs dense 0.2957（+0.0421）；mqar8 0.2572 vs eventc 0.2605（-0.0033）、vs dense 0.0785（+0.1787）——两项都贴近 eventc 且略低。
+2. **速度接近 dense**：44.0 / 69.5 ms vs dense 38.6 / 59.7 ms、eventc 27.4 / 43.2 ms——本轮宿主速度正常（dense 38.6 ms）。
+3. **参数 1350912**（dense 1148928，约 1.18 倍）。
+
+**先例**：Differential Transformer（Ye, Dong, Xia, Sun, Zhu, Huang & Wei 2024，arXiv:2410.05258，ICLR 2025）的差分注意力。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
