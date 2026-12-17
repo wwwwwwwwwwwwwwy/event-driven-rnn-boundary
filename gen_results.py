@@ -6437,6 +6437,41 @@ def main():
                       % (_r0["mqar4"]["lru"]["params"], _r0["mqar4"]["dense"]["params"]), "",
                       "**先例**：Resurrecting Recurrent Neural Networks for Long Sequences（Orvieto et al.，ICML 2023，2303.06349）的 LRU。",
                       "**新颖性：零。**", ""]
+        _ol = load("results/onlstm_test.json")
+        if _ol and _ol.get("rows"):
+            _g = {}
+            for _r in _ol["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4ey. 有序神经元 LSTM（onlstm，cumax 主门，Shen et al. 2019）：mqar4 0.3286、mqar8 0.2540，均低于 eventc，且更慢", "",
+                  "按指令试 ON-LSTM：标准门 `i, f, o, ĝ` 由 `W_x x_t + U h_{t-1}` 得到；",
+                  "主门 `f̃ = cumax(W_fm x + U_fm h)`（softmax 后 cumsum），`ĩ = 1 − cumax(W_im x + U_im h)`，",
+                  "取 D_m = H/C（C=16，D_m=64）维后 repeat_interleave C 次到 H 维；",
+                  "`ω = f̃⊙ĩ`；`f̂ = f⊙ω + (f̃−ω)`；`î = i⊙ω + (ĩ−ω)`；`c_t = f̂⊙c_{t-1} + î⊙ĝ`；`h_t = o⊙tanh(c_t)`。",
+                  "参数 4739328（dense 1148928，约 4 倍：与 LSTM 同量级 + 主门）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：", "",
+                  "| 任务 | dense | eventc@16 | **onlstm** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["onlstm"]["acc"], _g[_t]["onlstm"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **均低于 eventc、高于 dense**：mqar4 %.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["onlstm"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["onlstm"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **更慢**：%.1f / %.1f ms vs dense %.1f / %.1f ms、eventc %.1f / %.1f ms——"
+                  "四个门的 H×H 混合 + 主门 cumax；本轮宿主偏慢（dense %.1f / %.1f ms vs 正常约 34 / 57），只看同轮相对。"
+                  % (_4["onlstm"]["ms"], _8["onlstm"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"],
+                     _4["eventc@16"]["ms"], _8["eventc@16"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d，约 4 倍：与 LSTM 同量级 + 主门）。"
+                  % (_4["onlstm"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Ordered Neurons: Integrating Tree Structures into Recurrent Neural Networks"
+                  "（Shen, Tan, Sordoni & Courville，ICLR 2019，1810.09536）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

@@ -4427,6 +4427,57 @@ class LRUNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class ONLSTMNet(nn.Module):
+    """ON-LSTM（§4ey，Shen et al. 2019）：cumax 主门（master forget / input gate）的 LSTM。
+
+    标准门 i,f,o,ĝ 由 W_x x_t + U h_{t-1} 得到；
+    主门：f̃ = cumax(W_fm x + U_fm h)（softmax 后 cumsum），ĩ = 1 − cumax(W_im x + U_im h)，
+    取 D_m = H/C（C=16，D_m=64）维后 repeat_interleave C 次到 H 维；
+    ω = f̃⊙ĩ；f̂ = f⊙ω + (f̃−ω)；î = i⊙ω + (ĩ−ω)；c_t = f̂⊙c_{t-1} + î⊙ĝ；h_t = o⊙tanh(c_t)。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None, chunk=16):
+        super().__init__()
+        self.H, self.C = H, int(chunk)
+        self.Dm = H // self.C
+        self.Wx = nn.Linear(n_in, 4 * H)
+        self.U = nn.Linear(H, 4 * H, bias=False)
+        self.Wfm = nn.Linear(n_in, self.Dm)
+        self.Ufm = nn.Linear(H, self.Dm, bias=False)
+        self.Wim = nn.Linear(n_in, self.Dm)
+        self.Uim = nn.Linear(H, self.Dm, bias=False)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        c = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            g = self.Wx(xt) + self.U(h)
+            gi, gf, gg, go = g.chunk(4, dim=1)
+            i = torch.sigmoid(gi)
+            f = torch.sigmoid(gf)
+            gg = torch.tanh(gg)
+            o = torch.sigmoid(go)
+            fm = torch.cumsum(torch.softmax(self.Wfm(xt) + self.Ufm(h), dim=-1), dim=-1)
+            im = 1.0 - torch.cumsum(torch.softmax(self.Wim(xt) + self.Uim(h), dim=-1), dim=-1)
+            fm = fm.repeat_interleave(self.C, dim=-1)
+            im = im.repeat_interleave(self.C, dim=-1)
+            om = fm * im
+            fh = f * om + (fm - om)
+            ih = i * om + (im - om)
+            c = fh * c + ih * gg
+            h = o * torch.tanh(c)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -4491,6 +4542,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("onlstm"):
+        return ONLSTMNet(n_in, H, **kw), "rnn"
     if name.startswith("lru"):
         return LRUNet(n_in, H, **kw), "rnn"
     if name.startswith("ropeattn"):

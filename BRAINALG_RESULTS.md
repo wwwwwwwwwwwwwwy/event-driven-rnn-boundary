@@ -4562,6 +4562,28 @@ c_t 为复数：`Re = SiLU(W_cr x_t)`，`Im = SiLU(W_ci x_t)`；
 **先例**：Resurrecting Recurrent Neural Networks for Long Sequences（Orvieto et al.，ICML 2023，2303.06349）的 LRU。
 **新颖性：零。**
 
+### 4ey. 有序神经元 LSTM（onlstm，cumax 主门，Shen et al. 2019）：mqar4 0.3286、mqar8 0.2540，均低于 eventc，且更慢
+
+按指令试 ON-LSTM：标准门 `i, f, o, ĝ` 由 `W_x x_t + U h_{t-1}` 得到；
+主门 `f̃ = cumax(W_fm x + U_fm h)`（softmax 后 cumsum），`ĩ = 1 − cumax(W_im x + U_im h)`，
+取 D_m = H/C（C=16，D_m=64）维后 repeat_interleave C 次到 H 维；
+`ω = f̃⊙ĩ`；`f̂ = f⊙ω + (f̃−ω)`；`î = i⊙ω + (ĩ−ω)`；`c_t = f̂⊙c_{t-1} + î⊙ĝ`；`h_t = o⊙tanh(c_t)`。
+参数 4739328（dense 1148928，约 4 倍：与 LSTM 同量级 + 主门）。
+mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：
+
+| 任务 | dense | eventc@16 | **onlstm** |
+|---|---|---|---|
+| mqar4 | 0.2957（45.0 ms） | 0.3411（32.2 ms） | **0.3286（187.8 ms）** |
+| mqar8 | 0.0785（120.9 ms） | 0.2605（99.9 ms） | **0.2540（419.9 ms）** |
+
+**三条读数**：
+
+1. **均低于 eventc、高于 dense**：mqar4 0.3286（dense 0.2957，eventc 0.3411）；mqar8 0.2540（dense 0.0785，eventc 0.2605）。
+2. **更慢**：187.8 / 419.9 ms vs dense 45.0 / 120.9 ms、eventc 32.2 / 99.9 ms——四个门的 H×H 混合 + 主门 cumax；本轮宿主偏慢（dense 45.0 / 120.9 ms vs 正常约 34 / 57），只看同轮相对。
+3. **参数 4739328**（dense 1148928，约 4 倍：与 LSTM 同量级 + 主门）。
+
+**先例**：Ordered Neurons: Integrating Tree Structures into Recurrent Neural Networks（Shen, Tan, Sordoni & Courville，ICLR 2019，1810.09536）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
