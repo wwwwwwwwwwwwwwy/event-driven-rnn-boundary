@@ -5667,6 +5667,55 @@ class TTTLinearNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class TitansNet(nn.Module):
+    """Titans-lite 测试时记忆（§4ge，Behrouz, Zhong & Mirrokni 2024/2025，2501.00663）。
+
+    线性长期记忆 M∈R^{d×d}（d=128），动量 S∈R^{d×d}，每样本一个，初值 0。
+    k_t = W_K x_t，v_t = W_V x_t，q_t = W_Q x_t；
+    损失 ℓ(M; x_t) = ||M k_t − v_t||²，grad_t = (M_{t−1}k_t − v_t) k_tᵀ；
+    门（逐维 sigmoid）：η_t = σ(W_η x_t)（动量衰减）、θ_t = σ(W_θ x_t)（学习率）、α_t = σ(W_α x_t)（权重衰减）。
+    S_t = η_t ⊙ S_{t−1} − θ_t ⊙ grad_t；M_t = (1 − α_t) ⊙ M_{t−1} + S_t；o_t = M_t q_t；y_t = W_O o_t。
+    （论文门为标量/逐维均可，这里取逐维 d，按其 Eq. 13–14。）
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None, d=128):
+        super().__init__()
+        self.H, self.d = H, int(d)
+        self.WK = nn.Linear(n_in, self.d)
+        self.WV = nn.Linear(n_in, self.d)
+        self.WQ = nn.Linear(n_in, self.d)
+        self.Weta = nn.Linear(n_in, self.d)
+        self.Wth = nn.Linear(n_in, self.d)
+        self.Wal = nn.Linear(n_in, self.d)
+        self.WO = nn.Linear(self.d, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        k = self.WK(x)
+        v = self.WV(x)
+        q = self.WQ(x)
+        eta = torch.sigmoid(self.Weta(x))
+        th = torch.sigmoid(self.Wth(x))
+        al = torch.sigmoid(self.Wal(x))
+        M = torch.zeros(B, self.d, self.d, device=x.device)
+        S = torch.zeros(B, self.d, self.d, device=x.device)
+        out = []
+        for t in range(T):
+            kt, vt = k[:, t], v[:, t]
+            err = torch.einsum("bij,bj->bi", M, kt) - vt
+            grad = torch.einsum("bi,bj->bij", err, kt)
+            S = eta[:, t, :, None] * S - th[:, t, :, None] * grad
+            M = (1.0 - al[:, t, :, None]) * M + S
+            z = torch.einsum("bij,bi->bj", M, q[:, t])
+            out.append(self.WO(z))
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -5731,6 +5780,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("titans"):
+        return TitansNet(n_in, H, **kw), "rnn"
     if name.startswith("tttlin_mb"):
         return TTTLinearNet(n_in, H, mode="minibatch", **kw), "rnn"
     if name.startswith("tttlin"):

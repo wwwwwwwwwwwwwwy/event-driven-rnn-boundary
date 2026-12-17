@@ -5294,6 +5294,23 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3；dense 1e-4、eventc@16 5
 
 **先例**：Learning to (Learn at Test Time): RNNs with Expressive Hidden States（Sun et al. 2024，arXiv:2407.04620，ICML 2025）的 TTT-Linear。**新颖性：零。**
 
+### 4ge. Titans-lite 测试时记忆（titans，Behrouz, Zhong & Mirrokni 2024，2501.00663）：mqar4 0.3138、mqar8 0.2083，均低于 eventc；参数 207360、约为 dense 2.2 倍时间
+
+按 Titans 长期记忆模块实现：线性记忆 M∈R^{128×128}、动量 S∈R^{128×128}，每样本一个、初值 0；k_t = W_K x_t、v_t = W_V x_t、q_t = W_Q x_t；损失 ℓ(M; x_t) = ||M k_t − v_t||²，grad_t = (M_{t−1}k_t − v_t)k_tᵀ；门逐维 sigmoid：η_t = σ(W_η x_t)（动量衰减）、θ_t = σ(W_θ x_t)（学习率）、α_t = σ(W_α x_t)（权重衰减）；S_t = η_t⊙S_{t−1} − θ_t⊙grad_t，M_t = (1 − α_t)⊙M_{t−1} + S_t，o_t = M_t q_t，y_t = W_O o_t（论文 Eq. 13–14，门取逐维 d）。参数 207360（dense 1148928 的约 1/5.5）。mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **titans（lr 1e-3）** | **titans（lr 3e-4）** |
+|---|---|---|---|---|
+| mqar4 | 0.2957（40.7 ms） | 0.3411（29.0 ms） | **0.3138（97.2 ms）** | **0.2957（96.3 ms）** |
+| mqar8 | 0.0785（63.9 ms） | 0.2605（42.2 ms） | **0.2083（137.8 ms）** | **0.1819（155.4 ms）** |
+
+**三条读数**：
+
+1. **低于 eventc**：lr=1e-3 时 mqar4 0.3138 vs eventc 0.3411（-0.0273）、vs dense 0.2957（+0.0181）；mqar8 0.2083 vs eventc 0.2605（-0.0522）、vs dense 0.0785（+0.1298）。
+2. **lr=3e-4 更低**：mqar4 0.2957（与 dense 持平）、mqar8 0.1819——三个数据依赖门（η/θ/α）在小 lr 下学不动。
+3. **较慢**：lr=1e-3 时 97.2 / 137.8 ms，约为 dense（40.7 / 63.9 ms）的 2.4 / 2.2 倍、eventc（29.0 / 42.2 ms）的 3.4 / 3.3 倍（本轮宿主略慢，dense 40.7 ms）。参数 207360（约 1/5.5 dense）。
+
+**先例**：Titans: Learning to Memorize at Test Time（Behrouz, Zhong & Mirrokni 2024，arXiv:2501.00663，NeurIPS 2025）的长期记忆模块（surprise + momentum + weight decay）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
