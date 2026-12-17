@@ -5000,6 +5000,27 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 
 **先例**：Attention Is All You Need（Vaswani et al. 2017，1706.03762）的正弦绝对位置编码。**新颖性：零。**
 
+### 4fs. HGRN2（hgrn2，Qin et al. 2024，外积状态扩张 + 下界遗忘门）：mqar4 0.3249、mqar8 0.2103，均低于 eventc，慢 6~8 倍
+
+按指令试 HGRN2（多头 d_h=128、8 头）：`i_t = SiLU(W_i x_t)`，`g_t = σ(W_g x_t)`，`o_t = σ(W_o x_t)`；
+`f_t = β + (1−β)⊙g_t`（β = σ(beta_p) 逐维可学习下界，单层）；
+`S_t = S_{t-1}·Diag(f_t) + i_t ⊗ (1−f_t)`（d_h×d_h 每头）；`y_t = S_t · o_t`；拼接各头输出 H 维。
+递推式与 GLA 同构（o↔q、(1−f)↔k、i↔v），参数只有 3 个 n_in→H 投影 + β：302080（dense 1148928，约 26%）。
+mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：
+
+| 任务 | dense | eventc@16 | **hgrn2** |
+|---|---|---|---|
+| mqar4 | 0.2957（35.8 ms） | 0.3411（24.1 ms） | **0.3249（215.8 ms）** |
+| mqar8 | 0.0785（57.5 ms） | 0.2605（38.5 ms） | **0.2103（452.8 ms）** |
+
+**三条读数**：
+
+1. **均低于 eventc、高于 dense**：mqar4 0.3249（dense 0.2957，eventc 0.3411）；mqar8 0.2103（dense 0.0785，eventc 0.2605）。
+2. **慢 6~8 倍**：215.8 / 452.8 ms vs dense 35.8 / 57.5 ms、eventc 24.1 / 38.5 ms——每步维护 B×8×128×128 的矩阵状态并做外积/矩阵向量乘；本轮宿主速度正常（dense 35.8 ms）。
+3. **参数 302080**（dense 1148928，约 26%：β 只多 1024）。
+
+**先例**：HGRN2: Gated Linear RNNs with State Expansion（Qin, Yang, Sun, Shen, Li, Sun & Zhong 2024，2404.07904）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

@@ -5198,6 +5198,47 @@ class SinusoidAttn(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class HGRN2Net(nn.Module):
+    """HGRN2（§4fs，Qin et al. 2024）：门控线性 RNN 的状态扩张（外积）+ 下界遗忘门。
+
+    8 头、每头 d_h=128：i_t = SiLU(W_i x_t)，g_t = σ(W_g x_t)，o_t = σ(W_o x_t)；
+    f_t = β + (1−β)⊙g_t（β = σ(beta_p) 逐维可学习下界，单层）；
+    S_t = S_{t-1}·Diag(f_t) + i_t ⊗ (1−f_t)（d_h×d_h 每头）；y_t = S_t · o_t；拼接各头输出 H 维。
+    递推式与 GLA 同构（o↔q、(1−f)↔k、i↔v），参数只有 3 个 n_in→H 投影 + β。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None, heads=8):
+        super().__init__()
+        self.H, self.heads = H, int(heads)
+        self.dh = H // self.heads
+        self.Wi = nn.Linear(n_in, H)
+        self.Wg = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(n_in, H)
+        self.beta_p = nn.Parameter(torch.zeros(H))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dh = self.heads, self.dh
+        beta = torch.sigmoid(self.beta_p).view(hh, dh)
+        S = torch.zeros(B, hh, dh, dh, device=x.device)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            i = torch.nn.functional.silu(self.Wi(xt)).view(B, hh, dh)
+            g = torch.sigmoid(self.Wg(xt)).view(B, hh, dh)
+            o = torch.sigmoid(self.Wo(xt)).view(B, hh, dh)
+            f = beta + (1.0 - beta) * g
+            S = S * f[..., None, :] + i[..., :, None] * (1.0 - f)[..., None, :]
+            y = torch.einsum("bhij,bhj->bhi", S, o).reshape(B, self.H)
+            out.append(y)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -5262,6 +5303,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("hgrn2"):
+        return HGRN2Net(n_in, H, **kw), "rnn"
     if name.startswith("sinpe"):
         return SinusoidAttn(n_in, H, **kw), "conv"
     if name.startswith("conformer"):
