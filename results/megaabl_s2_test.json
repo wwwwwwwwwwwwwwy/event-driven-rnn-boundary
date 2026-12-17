@@ -1,0 +1,34 @@
+{
+ "H": 1024,
+ "steps": 600,
+ "rows": [
+  {
+   "task": "mqar4",
+   "arm": "mega_nogamma",
+   "ms": 100.66,
+   "acc": 0.349,
+   "params": 5481215
+  },
+  {
+   "task": "mqar4",
+   "arm": "mega_noupdate",
+   "ms": 100.18,
+   "acc": 0.3522,
+   "params": 5481215
+  },
+  {
+   "task": "mqar8",
+   "arm": "mega_nogamma",
+   "ms": 164.11,
+   "acc": 0.309,
+   "params": 5481215
+  },
+  {
+   "task": "mqar8",
+   "arm": "mega_noupdate",
+   "ms": 162.57,
+   "acc": 0.3251,
+   "params": 5481215
+  }
+ ]
+}

@@ -5497,6 +5497,44 @@ class MegaNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class SWAAttention(nn.Module):
+    """因果滑动窗口注意力 SWA（§4ga，Longformer / Mistral 式）：每个 query 只看最近 w 个 key。
+
+    8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；logits = q_i·k_j/√128，仅 j ∈ [i−w+1, i] 可见（窗口 w=8，其余 mask −inf）；
+    softmax → V → 拼接 → W_o。T>w 时（mqar8 T=19、mqar4 T=11）窗口会真正截断。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8, w=8):
+        super().__init__()
+        self.H, self.heads, self.w = H, int(heads), int(w)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        q = self.Wq(x).view(B, T, hh, dd)
+        k = self.Wk(x).view(B, T, hh, dd)
+        v = self.Wv(x).view(B, T, hh, dd)
+        logits = torch.einsum("bihd,bjhd->bhij", q, k) / math.sqrt(dd)
+        idx = torch.arange(T, device=x.device)
+        dist = idx[None, :] - idx[:, None]  # i - j
+        keep = (dist >= 0) & (dist < self.w)
+        logits = logits.masked_fill(~keep[None, None, :, :], float("-inf"))
+        att = torch.softmax(logits, dim=-1)
+        o = torch.einsum("bhij,bjhd->bihd", att, v).reshape(B, T, self.H)
+        y = self.Wo(o)
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -5561,6 +5599,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("swa"):
+        return SWAAttention(n_in, H, **kw), "conv"
     if name.startswith("mega_noema"):
         return MegaNet(n_in, H, mode="noema", **kw), "conv"
     if name.startswith("mega_norel"):
