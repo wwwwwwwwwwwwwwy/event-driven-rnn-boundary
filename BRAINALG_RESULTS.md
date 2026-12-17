@@ -5774,6 +5774,32 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：Transformer-XL: Attentive Language Models Beyond a Fixed-Length Context（Dai et al. 2019，arXiv:1901.02860）的段级循环与记忆缓存。**新颖性：零。**
 
+### 4ha. S5-lite（s5，Smith, Warrington & Linderman 2022，2208.04933）：对角 SSM + 满秩 MIMO B/C + 跳连 D，3-seed 均值 mqar4 0.3340 vs eventc 0.3379（-0.0038，3 低）、mqar8 0.2580 vs 0.2610（-0.0030，2 低 1 高）——单 seed 贴近，3-seed 后低于 eventc；参数 625920、速度 ≈ eventc
+
+按 S5 实现：u_t = W_in x_t ∈ R^{1024}；状态 h_t ∈ R^{P=256}，对角衰减 a = exp(logA)（初始化 linspace(0.5, 0.99)）；B ∈ R^{256×1024}、C ∈ R^{1024×256} 满矩阵（MIMO，区别于 ssm@1 的逐状态标量输入/输出）；h_t = a⊙h_{t−1} + B u_t；y_t = C h_t + D⊙u_t（D 可学习，初值 1）。参数 625920（dense 1148928 的约 0.54 倍，比 §4bf ssm@1 的 101376 大 6 倍）。H=1024，600 步，lr=1e-3：
+
+seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **s5** |
+|---|---|---|---|
+| mqar4 | 0.2957（35.7 ms） | 0.3411（25.1 ms） | **0.3393（23.2 ms）** |
+| mqar8 | 0.0785（54.4 ms） | 0.2605（36.9 ms） | **0.2613（38.9 ms）** |
+
+3-seed 复核（seed 1/2 单独补跑，results/s5_s1_test.json、s5_s2_test.json；eventc@16 取同 seed 的 §4fx 三条记录）：
+
+| 任务 | seed 0 | seed 1 | seed 2 | 3-seed 均值 | eventc@16 3-seed 均值 | 差 | 逐 seed 对比 |
+|---|---|---|---|---|---|---|---|
+| mqar4 | 0.3393 | 0.3348 | 0.3280 | 0.3340 | 0.3379 | -0.0038 | 3 低 |
+| mqar8 | 0.2613 | 0.2540 | 0.2587 | 0.2580 | 0.2610 | -0.0030 | 2 低 1 高 |
+
+**三条读数**：
+
+1. **3-seed 低于 eventc**：mqar4 均值 0.3340 vs 0.3379（-0.0038，3 个 seed 全低）；mqar8 0.2580 vs 0.2610（-0.0030，seed0 高 +0.0008、seed1/2 低）。
+2. **MIMO B/C 没比 ssm@1 的标量对角 SSM 更强**：s5 3-seed mqar4 0.3340 低于 ssm@1 的单 seed 0.3398、更低于 dualssm 的 0.3465（单 seed）；满秩 B/C 把参数从 101k 抬到 626k，但没换来 accuracy——对角 SSM 的瓶颈不在输入/输出投影的秩。
+3. **速度与参数**：seed 0 时 23.2 / 38.9 ms ≈ eventc 25.1 / 36.9 ms（0.93 / 1.05 倍），比 dense 快（35.7 / 54.4 ms）；参数 625920（dense 的约 0.54 倍）。
+
+**先例**：S5: Simplified State Space Layers for Sequence Modeling（Smith, Warrington & Linderman 2022，arXiv:2208.04933，ICLR 2023）的对角 SSM + MIMO 结构。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

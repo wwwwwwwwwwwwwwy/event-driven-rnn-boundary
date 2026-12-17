@@ -6780,6 +6780,43 @@ class TransformerXLLite(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class S5Lite(nn.Module):
+    """S5-lite（§4ha，Smith, Warrington & Linderman 2022，2208.04933）：对角 SSM + MIMO（满秩 B、C）+ 跳连 D。
+
+    u_t = W_in x_t ∈ R^H；状态 h_t ∈ R^P（P=256），对角衰减 a = exp(logA)（初始化 linspace(0.5, 0.99)）；
+    B ∈ R^{P×H}、C ∈ R^{H×P} 均为满矩阵（MIMO，区别于 S4/ssm@1 的逐状态标量输入输出）；
+    h_t = a⊙h_{t−1} + B u_t；y_t = C h_t + D⊙u_t（D 逐维可学习、初值 1）。参数约 0.63M（dense 的约 0.55 倍）。
+    """
+
+    fam = "ssm"
+
+    def __init__(self, n_in, H, lam=None, P=256):
+        super().__init__()
+        self.H, self.P = H, int(P)
+        self.Win = nn.Linear(n_in, H)
+        self.B = nn.Parameter(torch.randn(self.P, H) / math.sqrt(H))
+        self.C = nn.Parameter(torch.randn(H, self.P) / math.sqrt(self.P))
+        a = torch.linspace(0.5, 0.99, self.P)
+        self.logA = nn.Parameter(torch.log(a))
+        self.D = nn.Parameter(torch.ones(H))
+
+    def forward(self, x):
+        Bn, T, _ = x.shape
+        u = self.Win(x)
+        a = torch.exp(self.logA)
+        h = torch.zeros(Bn, self.P, device=x.device)
+        out = []
+        for t in range(T):
+            ut = u[:, t]
+            h = a * h + ut @ self.B.t()
+            y = h @ self.C.t() + self.D * ut
+            out.append(y)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -6844,6 +6881,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("s5"):
+        return S5Lite(n_in, H, **kw), "ssm"
     if name.startswith("transxl"):
         return TransformerXLLite(n_in, H, **kw), "conv"
     if name.startswith("aft"):
