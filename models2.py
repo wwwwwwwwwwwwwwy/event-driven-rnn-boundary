@@ -7484,6 +7484,46 @@ class SinkhornAttention(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class GatedValueAttention(nn.Module):
+    """Gated Attention 的 G2 变体（§4hq，Qiu et al. 2025，2505.06708）：门乘在 value 输出上（进注意力之前）而非 SDPA 输出之后。
+
+    8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；门 g_t = σ(W_gate x_t) ∈ (0,1)^{H}（逐通道，即每头 128 个元素级门）；
+    v'_t = g_t ⊙ v_t；因果 softmax 注意力用 v' 做 value（logits = q·k/√128）→ 拼接 → W_o（输出端不再乘门，论文 G2 位置）。
+    即 Qiu et al. 2025 Eq. 5 Y' = Y ⊙ σ(XW_θ) 的「G2 位置、elementwise、multiplicative、sigmoid」。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8):
+        super().__init__()
+        self.H, self.heads = H, int(heads)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wgate = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        q = self.Wq(x).view(B, T, hh, dd)
+        k = self.Wk(x).view(B, T, hh, dd)
+        v = self.Wv(x).view(B, T, hh, dd)
+        g = torch.sigmoid(self.Wgate(x)).view(B, T, hh, dd)
+        v = v * g
+        logits = torch.einsum("bihd,bjhd->bhij", q, k) / math.sqrt(dd)
+        mask = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1)
+        logits = logits.masked_fill(mask[None, None, :, :], float("-inf"))
+        att = torch.softmax(logits, dim=-1)
+        o = torch.einsum("bhij,bjhd->bihd", att, v).reshape(B, T, self.H)
+        y = self.Wo(o)
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -7548,6 +7588,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("gatedv"):
+        return GatedValueAttention(n_in, H, **kw), "conv"
     if name.startswith("sinkhorn"):
         return SinkhornAttention(n_in, H, **kw), "conv"
     if name.startswith("omega"):

@@ -988,7 +988,8 @@ def main():
                "results/ut_test.json", "results/routing_test.json",
                "results/sigmoidattn_test.json", "results/sigmoidattn_s1_test.json",
                "results/sigmoidattn_s2_test.json", "results/omega_test.json",
-               "results/sinkhorn_test.json"):
+               "results/sinkhorn_test.json", "results/gatedv_test.json",
+               "results/gatedv_s1_test.json", "results/gatedv_s2_test.json"):
         _dd = load(_p)
         if _dd:
             _walk_num(_dd)

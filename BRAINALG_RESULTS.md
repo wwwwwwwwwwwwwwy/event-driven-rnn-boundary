@@ -6091,6 +6091,32 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：Sparse Sinkhorn Attention（Tay, Bahri, Metzler, Juan, Zhao & Zheng 2020，arXiv:2002.11296，ICML 2020）的 Sinkhorn 归一化注意力。**新颖性：零。**
 
+### 4hq. Gated Attention 的 G2 变体（gatedv，Qiu et al. 2025，2505.06708）：门乘在 value 上（进注意力前）而非 SDPA 输出后；3-seed 均值 mqar4 0.3353 vs eventc 0.3379（-0.0026，2 低 1 高）、mqar8 0.2630 vs 0.2610（+0.0020，2 高 1 低）——与 eventc 打平、噪声内；和 G1 头级门（§4gj）同档
+
+按 Qiu et al. 2025 的 G2 位置（value 门）实现：8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；门 g_t = σ(W_gate x_t) ∈ (0,1)^{1024}（逐通道，即每头 128 个元素级门）；v'_t = g_t ⊙ v_t；因果 softmax 注意力用 v' 做 value（logits = q·k/√128）→ 拼接 → W_o（输出端不再乘门）。即论文 Eq. 5 的「G2 位置、elementwise、multiplicative、sigmoid」（§4gj 测的是 G1 位置、headwise）。参数 1451008（dense 1148928 的约 1.26 倍）。H=1024，600 步，lr=1e-3：
+
+seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **gatedv** |
+|---|---|---|---|
+| mqar4 | 0.2957（42.6 ms） | 0.3411（28.4 ms） | **0.3336（40.9 ms）** |
+| mqar8 | 0.0785（59.6 ms） | 0.2605（39.2 ms） | **0.2628（65.7 ms）** |
+
+3-seed 复核（seed 1/2 单独补跑，results/gatedv_s1_test.json、gatedv_s2_test.json；eventc@16 取同 seed 的 §4fx 三条记录）：
+
+| 任务 | seed 0 | seed 1 | seed 2 | 3-seed 均值 | eventc@16 3-seed 均值 | 差 | 逐 seed 对比 |
+|---|---|---|---|---|---|---|---|
+| mqar4 | 0.3336 | 0.3340 | 0.3383 | 0.3353 | 0.3379 | -0.0026 | 2 低 1 高 |
+| mqar8 | 0.2628 | 0.2663 | 0.2599 | 0.2630 | 0.2610 | +0.0020 | 2 高 1 低 |
+
+**三条读数**：
+
+1. **与 eventc 打平在噪声内**：mqar4 3-seed 均值 0.3353 vs 0.3379（-0.0026，seed0/1 低、seed2 高）；mqar8 0.2630 vs 0.2610（+0.0020，seed0/1 高、seed2 低）——未超过 eventc。
+2. **G2 元素级 value 门与 G1 头级输出门（§4gj：0.3344 / 0.2627）同档**：两种门都只给注意力档带来千分位以内的变化；Qiu et al. 报告的 G1/G2 优势在大模型语言建模稳定性上，MQAR 的 600 步小预算下没有可测增益。
+3. **时间与参数**：seed 0 时 40.9 / 65.7 ms vs dense 42.6 / 59.6 ms、eventc 28.4 / 39.2 ms（约 0.96 / 1.10 倍 dense、1.44 / 1.67 倍 eventc；本轮 dense 计时偏慢，只作同轮相对比较）；参数 1451008（dense 的约 1.26 倍）。
+
+**先例**：Gated Attention for Large Language Models: Non-linearity, Sparsity, and Attention-Sink-Free（Qiu et al. 2025，arXiv:2505.06708，NeurIPS 2025）的 G2 value-output gating。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
