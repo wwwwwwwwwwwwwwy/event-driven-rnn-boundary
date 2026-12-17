@@ -6020,6 +6020,45 @@ class LogLinearAttn(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class QKNormAttention(nn.Module):
+    """QKNorm 注意力（§4gl，Henry et al. 2020，2010.04245；Dehghani et al. 2023 的 QK-Norm）：q,k 先 L2 归一化再点积。
+
+    8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；q,k 各自沿头维做 L2 归一化（‖q‖=‖k‖=1）；
+    logits = g_h · (q̂·k̂)，g_h 为每头可学习标量增益（初始 √128，替代 1/√d）；因果 softmax → V → 拼接 → W_o。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8):
+        super().__init__()
+        self.H, self.heads = H, int(heads)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+        self.gain = nn.Parameter(torch.full((self.heads,), math.sqrt(self.d)))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        q = self.Wq(x).view(B, T, hh, dd)
+        k = self.Wk(x).view(B, T, hh, dd)
+        v = self.Wv(x).view(B, T, hh, dd)
+        q = torch.nn.functional.normalize(q, dim=-1)
+        k = torch.nn.functional.normalize(k, dim=-1)
+        logits = torch.einsum("bihd,bjhd->bhij", q, k) * self.gain[None, :, None, None]
+        mask = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1)
+        logits = logits.masked_fill(mask[None, None, :, :], float("-inf"))
+        att = torch.softmax(logits, dim=-1)
+        o = torch.einsum("bhij,bjhd->bihd", att, v).reshape(B, T, self.H)
+        y = self.Wo(o)
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -6084,6 +6123,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("qknorm"):
+        return QKNormAttention(n_in, H, **kw), "conv"
     if name.startswith("loglin"):
         return LogLinearAttn(n_in, H, **kw), "rnn"
     if name.startswith("gatedattn"):

@@ -1,0 +1,34 @@
+{
+ "H": 1024,
+ "steps": 600,
+ "rows": [
+  {
+   "task": "mqar4",
+   "arm": "qknorm3e-3",
+   "ms": 37.38,
+   "acc": 0.3236,
+   "params": 1350664
+  },
+  {
+   "task": "mqar4",
+   "arm": "qknorm3e-4",
+   "ms": 37.5,
+   "acc": 0.3207,
+   "params": 1350664
+  },
+  {
+   "task": "mqar8",
+   "arm": "qknorm3e-3",
+   "ms": 65.65,
+   "acc": 0.2336,
+   "params": 1350664
+  },
+  {
+   "task": "mqar8",
+   "arm": "qknorm3e-4",
+   "ms": 63.25,
+   "acc": 0.2426,
+   "params": 1350664
+  }
+ ]
+}

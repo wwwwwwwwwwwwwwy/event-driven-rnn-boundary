@@ -5440,6 +5440,30 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：Log-Linear Attention（Guo, Yang, Goel, Xing, Dao & Kim 2025，arXiv:2506.04761，ICLR 2026）的 Fenwick 分桶分层状态与数据依赖桶权重。**新颖性：零。**
 
+### 4gl. QKNorm 注意力（qknorm，Henry et al. 2020，2010.04245；Dehghani et al. 2023）：q,k 先 L2 归一化再点积，mqar4 0.3185 / mqar8 0.2368，低于 eventc（−0.0226 / −0.0237）；三个 lr 都救不回
+
+按 QKNorm 实现：8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；q,k 各自沿头维做 L2 归一化（‖q‖=‖k‖=1）；logits = g_h·(q̂·k̂)，g_h 为每头可学习标量增益（初始 √128，替代 1/√d）；因果 softmax → V → 拼接 → W_o。参数 1350664（dense 1148928 的约 1.18 倍）。H=1024，600 步，1 seed（dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **qknorm（lr 1e-3）** |
+|---|---|---|---|
+| mqar4 | 0.2957（32.2 ms） | 0.3411（21.9 ms） | **0.3185（36.0 ms）** |
+| mqar8 | 0.0785（51.0 ms） | 0.2605（32.0 ms） | **0.2368（59.3 ms）** |
+
+**lr 扫描**（qknorm，results/qknorm_lr_test.json）：
+
+| 任务 | lr 3e-3 | lr 1e-3 | lr 3e-4 |
+|---|---|---|---|
+| mqar4 | 0.3236 | 0.3185 | 0.3207 |
+| mqar8 | 0.2336 | 0.2368 | 0.2426 |
+
+**三条读数**：
+
+1. **三个 lr 都低于 eventc**：mqar4 最好 0.3236（lr 3e-3）vs eventc 0.3411（-0.0175）、vs dense 0.2957（+0.0279）；mqar8 最好 0.2426（lr 3e-4）vs eventc 0.2605（-0.0179）、vs dense 0.0785（+0.1641）——比 stick/TTT-Linear/loglin 那批「贴近 eventc」的注意力低 1.5~2pp，不如不加 QK 归一化的普通 softmax 注意力。
+2. **L2 归一化丢掉了 q/k 幅值信息**：logits 被 g_h·cos 限制在 [−g_h, g_h]（初值 ±11.3），在 mqar 这种需要强选择性（尖锐 softmax 挑出配对 key）的任务上可能限制了注意力的选择性。
+3. **时间与参数**：seed 0 时 36.0 / 59.3 ms vs dense 32.2 / 51.0 ms、eventc 21.9 / 32.0 ms（本轮宿主正常偏快，dense 32.2 ms）；参数 1350664（dense 的约 1.18 倍）。
+
+**先例**：Query-Key Normalization for Transformers（Henry, Dachapally, Pawar & Chen 2020，arXiv:2010.04245）的 L2 QKNorm；Scaling Vision Transformers to 22 Billion Parameters（Dehghani et al. 2023，arXiv:2302.05442）的 QK-Norm。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
