@@ -7286,6 +7286,70 @@ class UniversalTransformerLite(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class RoutingAttention(nn.Module):
+    """Routing Transformer-lite（§4hm，Roy et al. 2021，2003.05997）：按内容聚类路由的稀疏注意力（每头 K=4 个可学习聚类中心）。
+
+    8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；每头 K=4 个可学习聚类中心 C ∈ R^{4×128}（随机初始化后 L2 归一化）；
+    query 按 cosine(q, C) 取 argmax 得簇号，key 按 cosine(k, C) 取 argmax 得簇号；
+    query t 只 attend 同簇（且 i≤t 因果；自身 key 始终允许以防空簇）；logits = q·k/√128，其余 −inf，softmax → V → 拼接 → W_o。
+    （简化：静态可学习中心，非论文的在线 k-means EMA 更新。）
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8, clusters=4):
+        super().__init__()
+        self.H, self.heads, self.K = H, int(heads), int(clusters)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+        self.C = nn.Parameter(torch.randn(self.heads, self.K, self.d) * 0.05)
+
+    def _assign(self, z):
+        zn = torch.nn.functional.normalize(z, dim=-1)
+        cn = torch.nn.functional.normalize(self.C, dim=-1)
+        sim = torch.einsum("bthd,hkd->bthk", zn, cn)
+        return sim.argmax(dim=-1)  # (B,T,hh)
+
+    def _ema_update(self, z, a):
+        with torch.no_grad():
+            oh = torch.nn.functional.one_hot(a, self.K).float()      # (B,T,hh,K)
+            cnt = oh.sum(dim=(0, 1))                                 # (hh,K)
+            sums = torch.einsum("bthk,bthd->hkd", oh, z.detach())    # (hh,K,d)
+            means = sums / cnt.clamp(min=1).unsqueeze(-1)
+            upd = 0.9 * self.C.data + 0.1 * means
+            self.C.data.copy_(torch.where((cnt > 0).unsqueeze(-1), upd, self.C.data))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        q = self.Wq(x).view(B, T, hh, dd)
+        k = self.Wk(x).view(B, T, hh, dd)
+        v = self.Wv(x).view(B, T, hh, dd)
+        aq = self._assign(q)   # (B,T,hh)
+        ak = self._assign(k)
+        self._ema_update(q, aq)
+        self._ema_update(k, ak)
+        aq = aq.permute(0, 2, 1)  # (B,hh,Tq)
+        ak = ak.permute(0, 2, 1)  # (B,hh,Tk)
+        same = aq[:, :, :, None] == ak[:, :, None, :]
+        idx = torch.arange(T, device=x.device)
+        causal = idx[None, :] <= idx[:, None]
+        eye = torch.eye(T, dtype=torch.bool, device=x.device)
+        allow = (same & causal[None, None]) | eye[None, None]
+        logits = torch.einsum("bihd,bjhd->bhij", q, k) / math.sqrt(dd)
+        logits = logits.masked_fill(~allow, float("-inf"))
+        att = torch.softmax(logits, dim=-1)
+        o = torch.einsum("bhij,bjhd->bihd", att, v).reshape(B, T, self.H)
+        y = self.Wo(o)
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -7350,6 +7414,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("routing"):
+        return RoutingAttention(n_in, H, **kw), "conv"
     if name.startswith("ut"):
         return UniversalTransformerLite(n_in, H, **kw), "conv"
     if name.startswith("bigbird"):

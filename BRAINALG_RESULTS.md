@@ -6014,6 +6014,23 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：Universal Transformers（Dehghani, Gouws, Vinyals, Uszkoreit & Kaiser 2018，arXiv:1807.03819，ICLR 2019）的权重共享深度循环。**新颖性：零。**
 
+### 4hm. Routing Transformer-lite（routing，Roy et al. 2021，2003.05997）：按内容聚类路由（每头 K=4 个 EMA 聚类中心）的稀疏注意力，mqar4 0.3070 / mqar8 0.2163，远低于 eventc；参数 1354752
+
+按 Routing Transformer 实现（简化）：8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；每头 K=4 个聚类中心 C ∈ R^{4×128}（随机初始化）；q、k 各自按 cosine(·, C) 取 argmax 得簇号；每次 forward 用在线 k-means EMA（0.9·C + 0.1·簇内均值，按 batch 内被分配的 token 更新，论文在线 k-means 的简化）；query t 只 attend 同簇的 key i（i≤t 因果；自身 key 始终允许以防空簇）；logits = q·k/√128，其余 −inf，softmax → V → 拼接 → W_o。参数 1354752（dense 1148928 的约 1.18 倍）。H=1024，600 步，1 seed（lr=1e-3；dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **routing** |
+|---|---|---|---|
+| mqar4 | 0.2957（42.2 ms） | 0.3411（28.4 ms） | **0.3070（45.3 ms）** |
+| mqar8 | 0.0785（62.7 ms） | 0.2605（46.7 ms） | **0.2163（60.1 ms）** |
+
+**三条读数**：
+
+1. **远低于 eventc**：mqar4 0.3070 vs eventc 0.3411（-0.0341）、vs dense 0.2957（+0.0113）；mqar8 0.2163 vs eventc 0.2605（-0.0442）、vs dense 0.0785（+0.1378）。
+2. **硬聚类路由比 LSH 还差**：每头 4 簇意味着平均只有 1/4 的 key 可见；且 q 与 k 用**同一组**中心分配（不同于 LSH 的随机超平面），初始时随机中心让 q/k 分簇近乎随机——mqar4 只有 0.3070（LSH 0.3380），mqar8 0.2163（LSH 0.2426）。与 MoBA/Perceiver/LSH 一族结论一致：任何把可见 key 比例降到 ~1/b 的硬稀疏路由都会掉 MQAR 的精确召回。
+3. **时间与参数**：seed 0 时 45.3 / 60.1 ms vs dense 42.2 / 62.7 ms、eventc 28.4 / 46.7 ms（约 1.07 / 0.96 倍 dense、1.59 / 1.29 倍 eventc；本轮 dense 计时偏慢，只作同轮相对比较）；参数 1354752（dense 的约 1.18 倍）。
+
+**先例**：Efficient Content-Based Sparse Attention with Routing Transformers（Roy, Saffar, Vaswani & Grangier 2021，arXiv:2003.05997，TACL 2021）的内容聚类路由稀疏注意力。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
