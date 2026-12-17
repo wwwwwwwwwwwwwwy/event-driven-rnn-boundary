@@ -5313,6 +5313,46 @@ class BasedNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class MLAAttention(nn.Module):
+    """多头皮潜注意力 MLA-lite（§4fu，DeepSeek-V2，2024）：低秩 KV 联合压缩。
+
+    8 头、每头 d_h=128；KV 潜变量 c_t = W_DKV x_t ∈ R^{d_c}（d_c=64）；
+    k_t = W_UK c_t ∈ R^{1024}，v_t = W_UV c_t；q_t = W_Q x_t（不做 query 压缩）；
+    因果 softmax 注意力（q_i·k_j/√d_h）→ 拼接各头 → W_O。
+    简化：无解耦 RoPE、无 query 低秩压缩。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8, dc=64):
+        super().__init__()
+        self.H, self.heads, self.dc = H, int(heads), int(dc)
+        self.d = H // self.heads
+        self.Wd = nn.Linear(n_in, self.dc)
+        self.Wuk = nn.Linear(self.dc, H)
+        self.Wuv = nn.Linear(self.dc, H)
+        self.Wq = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        c = self.Wd(x)
+        k = self.Wuk(c).view(B, T, hh, dd)
+        v = self.Wuv(c).view(B, T, hh, dd)
+        q = self.Wq(x).view(B, T, hh, dd)
+        logits = torch.einsum("bihd,bjhd->bhij", q, k) / math.sqrt(dd)
+        mask = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1)
+        logits = logits.masked_fill(mask[None, None, :, :], float("-inf"))
+        att = torch.softmax(logits, dim=-1)
+        o = torch.einsum("bhij,bjhd->bihd", att, v).reshape(B, T, self.H)
+        y = self.Wo(o)
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -5377,6 +5417,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("mla"):
+        return MLAAttention(n_in, H, **kw), "conv"
     if name.startswith("based"):
         return BasedNet(n_in, H, **kw), "conv"
     if name.startswith("hgrn2"):

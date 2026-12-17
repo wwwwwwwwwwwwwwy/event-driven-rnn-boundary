@@ -5046,6 +5046,31 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：
 
 **先例**：Simple linear attention language models balance the recall-throughput tradeoff（Arora et al.，ICML 2024，2402.18668）的 Based。**新颖性：零。**
 
+### 4fu. 多头皮潜注意力 MLA-lite（mla，DeepSeek-V2，2024，低秩 KV 联合压缩）：3-seed 均值 mqar4 −0.0042、mqar8 −0.0039，均低于 eventc
+
+按指令试 MLA 的 KV 低秩联合压缩：8 头、每头 d_h=128；`c_t = W_DKV x_t ∈ R^{d_c}`（d_c=64）；`k_t = W_UK c_t`，`v_t = W_UV c_t`；
+`q_t = W_Q x_t`（不做 query 压缩）；因果 softmax 注意力（q_i·k_j/√d_h）→ 拼接各头 → W_O。
+简化：无解耦 RoPE、无 query 低秩压缩。参数 1289344（dense 1148928，约 1.12 倍）。
+lr 扫描（seed0）：lr=1e-3 0.3415 / 0.2579、lr=3e-4 0.3389 / 0.2598、lr=3e-3 0.3340 / 0.2493。
+3 seeds（lr=1e-3），mqar4 与 mqar8，H=1024，600 步：
+
+| 任务 | seed | dense | eventc@16 | **mla** |
+|---|---|---|---|---|
+| mqar4 | 0 | 0.2957（34.0 ms） | 0.3411（23.5 ms） | **0.3415（34.5 ms）** |
+| mqar8 | 0 | 0.0785（56.7 ms） | 0.2605（39.1 ms） | **0.2579（53.5 ms）** |
+| mqar4 | 1 | 0.2993（34.6 ms） | 0.3402（26.4 ms） | **0.3355（34.2 ms）** |
+| mqar8 | 1 | 0.0720（57.7 ms） | 0.2617（40.1 ms） | **0.2555（53.7 ms）** |
+| mqar4 | 2 | 0.2939（34.7 ms） | 0.3323（25.4 ms） | **0.3241（34.4 ms）** |
+| mqar8 | 2 | 0.0708（56.6 ms） | 0.2607（38.9 ms） | **0.2578（55.0 ms）** |
+
+**三条读数**：
+
+1. **3-seed 均值均略低于 eventc**：seed0 mqar4 0.3415 微高于 eventc 0.3411（+0.0004），但 seed1 −0.0047、seed2 −0.0082；mqar4 mla 均值 0.3337 vs eventc 0.3379（-0.0042）；mqar8 0.2571 vs 0.2610（-0.0039，逐 seed −0.0026 / −0.0062 / −0.0029 全低）。
+2. **速度同 dense**：seed0 34.5 / 53.5 ms vs dense 34.0 / 56.7 ms、eventc 23.5 / 39.1 ms——本轮宿主速度正常（dense 34.0 ms）。
+3. **参数 1289344**（dense 1148928，约 1.12 倍）。
+
+**先例**：DeepSeek-V2: A Strong, Economical, and Efficient Mixture-of-Experts Language Model（DeepSeek-AI 2024，2405.04434，§2.1.2 Multi-Head Latent Attention）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
