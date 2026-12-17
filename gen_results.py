@@ -6394,6 +6394,49 @@ def main():
                       % (_r0["mqar4"]["ropeattn"]["params"], _r0["mqar4"]["dense"]["params"]), "",
                       "**先例**：RoFormer: Enhanced Transformer with Rotary Position Embedding"
                       "（Su, Lu, Pan, Murtadha, Wen & Liu，2021，2104.09864；Neurocomputing 2024）。**新颖性：零。**", ""]
+        _lu = [load("results/lru_test.json"), load("results/lru_s1_test.json"), load("results/lru_s2_test.json")]
+        if _lu and _lu[0] and _lu[0].get("rows"):
+            _seeds = []
+            for _rw in _lu:
+                if not _rw:
+                    continue
+                _gg = {}
+                for _r in _rw["rows"]:
+                    _gg.setdefault(_r["task"], {})[_r["arm"]] = _r
+                if "mqar4" in _gg and "mqar8" in _gg:
+                    _seeds.append(_gg)
+            if _seeds:
+                L += ["### 4ex. 线性循环单元 LRU（lru，Orvieto et al. 2023）：3-seed 下两个任务都略低于 eventc（mqar4 均值 −0.0011、mqar8 −0.0063，6 次比较全部略低）", "",
+                      "按指令试 LRU：复状态 x ∈ C^H，`λ = exp(−exp(ν_log) + i·exp(θ_log))`（|λ| ≤ 1，θ 限制在小相位）；",
+                      "`x_k = λ ⊙ x_{k-1} + exp(γ_log) ⊙ (B u_k)`，B 为复数（Wb_re/Wb_im）；`y_k = Re(C x_k) = C_re x_re − C_im x_im`，再过 LayerNorm；",
+                      "ν_log、θ_log、γ_log 逐方向可学习；初值按 Lemma 2：半径 sqrt(u1)（ν = −0.5 log u1）、θ ~ U(0, 0.1)、γ_log = log sqrt(1−|λ|²)。",
+                      "参数 2300928（dense 1148928，约 2 倍：C 的实部/虚部两个 H×H）。mqar4 与 mqar8，H=1024，600 步，3 seeds（seed 0 / 1 / 2）：", "",
+                      "| 任务 | seed | dense | eventc@16 | **lru** |", "|---|---|---|---|---|"]
+                for _si, _gg in enumerate(_seeds):
+                    for _t in ("mqar4", "mqar8"):
+                        if _t in _gg and all(_a in _gg[_t] for _a in ("dense", "eventc@16", "lru")):
+                            L.append("| %s | %d | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                                     % (_t, _si, _gg[_t]["dense"]["acc"], _gg[_t]["dense"]["ms"],
+                                        _gg[_t]["eventc@16"]["acc"], _gg[_t]["eventc@16"]["ms"],
+                                        _gg[_t]["lru"]["acc"], _gg[_t]["lru"]["ms"]))
+                _n = len(_seeds)
+                _mn = {}
+                for _t in ("mqar4", "mqar8"):
+                    for _a in ("dense", "eventc@16", "lru"):
+                        _mn[(_t, _a)] = sum(_gg[_t][_a]["acc"] for _gg in _seeds) / _n
+                _r0 = _seeds[0]
+                L += ["",
+                      "**三条读数**：", "",
+                      "1. **3-seed 下两个任务都略低于 eventc**：mqar4 lru 均值 %.4f vs eventc %.4f（%+.4f），逐 seed 差 −0.0003 / −0.0017 / −0.0012；"
+                      "mqar8 %.4f vs %.4f（%+.4f），逐 seed 差 −0.0006 / −0.0091 / −0.0091——6 次比较全部略低。"
+                      % (_mn[("mqar4", "lru")], _mn[("mqar4", "eventc@16")], _mn[("mqar4", "lru")] - _mn[("mqar4", "eventc@16")],
+                         _mn[("mqar8", "lru")], _mn[("mqar8", "eventc@16")], _mn[("mqar8", "lru")] - _mn[("mqar8", "eventc@16")]),
+                      "2. **略慢于 dense、慢于 eventc**：seed0 39.7 / 58.4 ms vs dense 35.9 / 49.2 ms、eventc 22.9 / 32.1 ms；"
+                      "seed1 36.8 / 61.6 ms vs dense 30.3 / 51.1 ms、eventc 20.6 / 33.8 ms（seed2 该轮宿主偏慢：dense 35.6 / 99.0 ms）。",
+                      "3. **参数 %d**（dense %d，约 2 倍：C 的实部/虚部两个 H×H）。"
+                      % (_r0["mqar4"]["lru"]["params"], _r0["mqar4"]["dense"]["params"]), "",
+                      "**先例**：Resurrecting Recurrent Neural Networks for Long Sequences（Orvieto et al.，ICML 2023，2303.06349）的 LRU。",
+                      "**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

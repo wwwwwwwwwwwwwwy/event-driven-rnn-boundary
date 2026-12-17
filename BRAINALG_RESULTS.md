@@ -4537,6 +4537,31 @@ c_t 为复数：`Re = SiLU(W_cr x_t)`，`Im = SiLU(W_ci x_t)`；
 
 **先例**：RoFormer: Enhanced Transformer with Rotary Position Embedding（Su, Lu, Pan, Murtadha, Wen & Liu，2021，2104.09864；Neurocomputing 2024）。**新颖性：零。**
 
+### 4ex. 线性循环单元 LRU（lru，Orvieto et al. 2023）：3-seed 下两个任务都略低于 eventc（mqar4 均值 −0.0011、mqar8 −0.0063，6 次比较全部略低）
+
+按指令试 LRU：复状态 x ∈ C^H，`λ = exp(−exp(ν_log) + i·exp(θ_log))`（|λ| ≤ 1，θ 限制在小相位）；
+`x_k = λ ⊙ x_{k-1} + exp(γ_log) ⊙ (B u_k)`，B 为复数（Wb_re/Wb_im）；`y_k = Re(C x_k) = C_re x_re − C_im x_im`，再过 LayerNorm；
+ν_log、θ_log、γ_log 逐方向可学习；初值按 Lemma 2：半径 sqrt(u1)（ν = −0.5 log u1）、θ ~ U(0, 0.1)、γ_log = log sqrt(1−|λ|²)。
+参数 2300928（dense 1148928，约 2 倍：C 的实部/虚部两个 H×H）。mqar4 与 mqar8，H=1024，600 步，3 seeds（seed 0 / 1 / 2）：
+
+| 任务 | seed | dense | eventc@16 | **lru** |
+|---|---|---|---|---|
+| mqar4 | 0 | 0.2957（35.9 ms） | 0.3411（22.9 ms） | **0.3408（39.7 ms）** |
+| mqar8 | 0 | 0.0785（49.2 ms） | 0.2605（32.1 ms） | **0.2599（58.4 ms）** |
+| mqar4 | 1 | 0.2993（30.3 ms） | 0.3402（20.6 ms） | **0.3385（36.8 ms）** |
+| mqar8 | 1 | 0.0720（51.1 ms） | 0.2617（33.8 ms） | **0.2526（61.6 ms）** |
+| mqar4 | 2 | 0.2939（35.6 ms） | 0.3323（26.5 ms） | **0.3311（57.3 ms）** |
+| mqar8 | 2 | 0.0708（99.0 ms） | 0.2607（63.4 ms） | **0.2516（92.7 ms）** |
+
+**三条读数**：
+
+1. **3-seed 下两个任务都略低于 eventc**：mqar4 lru 均值 0.3368 vs eventc 0.3379（-0.0011），逐 seed 差 −0.0003 / −0.0017 / −0.0012；mqar8 0.2547 vs 0.2610（-0.0063），逐 seed 差 −0.0006 / −0.0091 / −0.0091——6 次比较全部略低。
+2. **略慢于 dense、慢于 eventc**：seed0 39.7 / 58.4 ms vs dense 35.9 / 49.2 ms、eventc 22.9 / 32.1 ms；seed1 36.8 / 61.6 ms vs dense 30.3 / 51.1 ms、eventc 20.6 / 33.8 ms（seed2 该轮宿主偏慢：dense 35.6 / 99.0 ms）。
+3. **参数 2300928**（dense 1148928，约 2 倍：C 的实部/虚部两个 H×H）。
+
+**先例**：Resurrecting Recurrent Neural Networks for Long Sequences（Orvieto et al.，ICML 2023，2303.06349）的 LRU。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

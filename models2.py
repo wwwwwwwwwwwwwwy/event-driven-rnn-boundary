@@ -4371,6 +4371,62 @@ class RoPEAttention(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class LRUNet(nn.Module):
+    """线性循环单元 LRU（§4ex，Orvieto et al. 2023）：复对角线性递归 + 稳定指数参数化 + γ 归一化。
+
+    复状态 x ∈ C^H：λ = exp(−exp(ν_log) + i·exp(θ_log))（|λ|≤1，θ 限制在小相位）；
+    x_k = λ ⊙ x_{k-1} + exp(γ_log) ⊙ (B u_k)，B 为复数（Wb_re/Wb_im）；
+    y_k = Re(C x_k) = C_re x_re − C_im x_im，再过 LayerNorm；
+    ν_log、θ_log、γ_log 逐方向可学习；temp 初值按 Lemma 2：半径 sqrt(u1)（ν=−0.5 log u1）、θ ~ U(0,0.1)、
+    γ_log = log sqrt(1−|λ|²)。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None, rmax=1.0):
+        super().__init__()
+        self.H = H
+        g = torch.Generator().manual_seed(1234)
+        u1 = torch.rand(H, generator=g).clamp(min=1e-4)
+        nu = -0.5 * torch.log(u1 * (rmax ** 2))
+        self.nu_log = nn.Parameter(torch.log(nu.clamp(min=1e-4)))
+        theta = torch.rand(H, generator=g) * 0.1
+        self.theta_log = nn.Parameter(torch.log(theta.clamp(min=1e-4)))
+        lam_mag = torch.exp(-nu)
+        gam = torch.sqrt((1.0 - lam_mag ** 2).clamp(min=1e-4))
+        self.gamma_log = nn.Parameter(torch.log(gam))
+        self.Wb_re = nn.Linear(n_in, H, bias=False)
+        self.Wb_im = nn.Linear(n_in, H, bias=False)
+        self.C_re = nn.Linear(H, H, bias=False)
+        self.C_im = nn.Linear(H, H, bias=False)
+        self.ln = nn.LayerNorm(H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        nu = torch.exp(self.nu_log)
+        mag = torch.exp(-nu)
+        theta = torch.exp(self.theta_log)
+        lr_ = mag * torch.cos(theta)
+        li_ = mag * torch.sin(theta)
+        g = torch.exp(self.gamma_log)
+        xr = torch.zeros(B, self.H, device=x.device)
+        xi = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            br = self.Wb_re(xt)
+            bi = self.Wb_im(xt)
+            xr_n = lr_ * xr - li_ * xi + g * br
+            xi_n = lr_ * xi + li_ * xr + g * bi
+            xr, xi = xr_n, xi_n
+            y = self.C_re(xr) - self.C_im(xi)
+            out.append(self.ln(y))
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -4435,6 +4491,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("lru"):
+        return LRUNet(n_in, H, **kw), "rnn"
     if name.startswith("ropeattn"):
         return RoPEAttention(n_in, H, **kw), "rnn"
     if name.startswith("fox"):
