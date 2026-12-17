@@ -6709,6 +6709,49 @@ def main():
                   "**先例**：Regularization of Neural Networks using DropConnect（Wan, Zeiler, Zhang, LeCun & Fergus，ICML 2013）；"
                   "Regularizing and Optimizing LSTM Language Models（Merity, Keskar & Socher 2017，1708.02182，weight-dropped LSTM）。",
                   "**新颖性：零。**", ""]
+        _pf = load("results/performer_test.json")
+        _pl = load("results/performerlr_test.json")
+        if _pf and _pf.get("rows"):
+            _g = {}
+            for _r in _pf["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            _gg = {}
+            if _pl and _pl.get("rows"):
+                for _r in _pl["rows"]:
+                    _gg.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4ff. Performer / FAVOR+（performer，Choromanski et al. 2021，随机特征线性化 softmax 核）：lr=3e-4 时 mqar4 0.3319、mqar8 0.2531，仍低于 eventc，较慢", "",
+                  "按指令试 Performer：8 头、每头 d=128、每头 m=64 个固定随机特征 `Ω ~ N(0,1)`：",
+                  "`φ(x) = exp(x Ω − ||x||²/2)/√m`（指数上限截断 30 防溢出）；",
+                  "`S_t = S_{t-1} + φ(k_t) v_tᵀ`（m×d 每头），`z_t = z_{t-1} + φ(k_t)`；",
+                  "`o_t = φ(q_t)ᵀ S_t / (φ(q_t)ᵀ z_t)`；拼接各头乘 W_o。",
+                  "参数 1350656（dense 1148928；Ω 是 buffer 不计参数）。mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | **performer (lr=1e-3)** | performer (lr=3e-4) |", "|---|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    _a = _gg[_t]["performer@3e-4"] if (_t in _gg and "performer@3e-4" in _gg[_t]) else None
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** | %s |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["performer"]["acc"], _g[_t]["performer"]["ms"],
+                                ("%.4f（%.1f ms）" % (_a["acc"], _a["ms"])) if _a else "—"))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            _a4 = _gg["mqar4"]["performer@3e-4"]
+            _a8 = _gg["mqar8"]["performer@3e-4"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **lr=3e-4 比 1e-3 好，但都低于 eventc**：mqar4 %.4f / %.4f（eventc %.4f，dense %.4f）；"
+                  "mqar8 %.4f / %.4f（eventc %.4f，dense %.4f）。"
+                  % (_a4["acc"], _4["performer"]["acc"], _4["eventc@16"]["acc"], _4["dense"]["acc"],
+                     _a8["acc"], _8["performer"]["acc"], _8["eventc@16"]["acc"], _8["dense"]["acc"]),
+                  "2. **更慢**：lr=3e-4 下 %.1f / %.1f ms vs dense %.1f / %.1f ms、eventc %.1f / %.1f ms——"
+                  "每步 8 头 m=64×d=128 的 S 与 φ 投影；本轮宿主偏慢（dense %.1f ms vs 正常约 34）。"
+                  % (_a4["ms"], _a8["ms"], _4["dense"]["ms"], _8["dense"]["ms"],
+                     _4["eventc@16"]["ms"], _8["eventc@16"]["ms"], _4["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d，约 1.18 倍；Ω 是 buffer 不计参数）。"
+                  % (_4["performer"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Rethinking Attention with Performers（Choromanski et al.，ICLR 2021，2009.14794）。",
+                  "**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

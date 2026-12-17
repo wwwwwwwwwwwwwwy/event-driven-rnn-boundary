@@ -4707,6 +4707,28 @@ SGU = `Z1 ⊙ s`；`Y = W2(SGU)`；Ws 为 64×64 参数、用时切片 T×T；�
 **先例**：Regularization of Neural Networks using DropConnect（Wan, Zeiler, Zhang, LeCun & Fergus，ICML 2013）；Regularizing and Optimizing LSTM Language Models（Merity, Keskar & Socher 2017，1708.02182，weight-dropped LSTM）。
 **新颖性：零。**
 
+### 4ff. Performer / FAVOR+（performer，Choromanski et al. 2021，随机特征线性化 softmax 核）：lr=3e-4 时 mqar4 0.3319、mqar8 0.2531，仍低于 eventc，较慢
+
+按指令试 Performer：8 头、每头 d=128、每头 m=64 个固定随机特征 `Ω ~ N(0,1)`：
+`φ(x) = exp(x Ω − ||x||²/2)/√m`（指数上限截断 30 防溢出）；
+`S_t = S_{t-1} + φ(k_t) v_tᵀ`（m×d 每头），`z_t = z_{t-1} + φ(k_t)`；
+`o_t = φ(q_t)ᵀ S_t / (φ(q_t)ᵀ z_t)`；拼接各头乘 W_o。
+参数 1350656（dense 1148928；Ω 是 buffer 不计参数）。mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **performer (lr=1e-3)** | performer (lr=3e-4) |
+|---|---|---|---|---|
+| mqar4 | 0.2957（79.9 ms） | 0.3411（59.9 ms） | **0.3251（184.0 ms）** | 0.3319（124.4 ms） |
+| mqar8 | 0.0785（150.0 ms） | 0.2605（99.7 ms） | **0.2423（449.0 ms）** | 0.2531（261.7 ms） |
+
+**三条读数**：
+
+1. **lr=3e-4 比 1e-3 好，但都低于 eventc**：mqar4 0.3319 / 0.3251（eventc 0.3411，dense 0.2957）；mqar8 0.2531 / 0.2423（eventc 0.2605，dense 0.0785）。
+2. **更慢**：lr=3e-4 下 124.4 / 261.7 ms vs dense 79.9 / 150.0 ms、eventc 59.9 / 99.7 ms——每步 8 头 m=64×d=128 的 S 与 φ 投影；本轮宿主偏慢（dense 79.9 ms vs 正常约 34）。
+3. **参数 1350656**（dense 1148928，约 1.18 倍；Ω 是 buffer 不计参数）。
+
+**先例**：Rethinking Attention with Performers（Choromanski et al.，ICLR 2021，2009.14794）。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

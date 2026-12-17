@@ -922,7 +922,8 @@ def main():
                "results/gmlplr_test.json", "results/cosformer_test.json",
                "results/cosformerlr_test.json", "results/mogrify_test.json",
                "results/wnoise_test.json", "results/dropconn_test.json",
-               "results/dropconnlow_test.json"):
+               "results/dropconnlow_test.json", "results/performer_test.json",
+               "results/performerlr_test.json"):
         _dd = load(_p)
         if _dd:
             _walk_num(_dd)

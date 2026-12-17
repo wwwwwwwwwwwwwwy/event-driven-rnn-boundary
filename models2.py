@@ -4716,6 +4716,59 @@ class DropConnectRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class PerformerNet(nn.Module):
+    """Performer / FAVOR+（§4ff，Choromanski et al. 2021）：随机特征线性化 softmax 核的因果注意力。
+
+    8 头、每头 d=128，每头 m=64 个固定随机特征 Ω ~ N(0,1)：
+    φ(x) = exp(x Ω − ||x||²/2) / √m（指数上限截断 30 防溢出）；
+    S_t = S_{t-1} + φ(k_t) v_tᵀ（m×d 每头），z_t = z_{t-1} + φ(k_t)；
+    o_t = φ(q_t)ᵀ S_t / (φ(q_t)ᵀ z_t)；拼接各头乘 W_o。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8, m=64):
+        super().__init__()
+        self.H, self.heads, self.m = H, int(heads), int(m)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+        g = torch.Generator().manual_seed(20240)
+        om = torch.randn(self.heads, self.d, self.m, generator=g)
+        self.register_buffer("omega", om)
+
+    def _phi(self, z):
+        # z: (B,T,hh,dd)
+        proj = torch.einsum("bthd,hdm->bthm", z, self.omega)
+        q2 = 0.5 * (z * z).sum(-1, keepdim=True)
+        return torch.exp(torch.clamp(proj - q2, max=30.0)) / math.sqrt(self.m)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd, mm = self.heads, self.d, self.m
+        q = self.Wq(x).view(B, T, hh, dd)
+        k = self.Wk(x).view(B, T, hh, dd)
+        v = self.Wv(x).view(B, T, hh, dd)
+        pq = self._phi(q)
+        pk = self._phi(k)
+        S = torch.zeros(B, hh, mm, dd, device=x.device)
+        z = torch.zeros(B, hh, mm, device=x.device)
+        out = []
+        for t in range(T):
+            S = S + pk[:, t, :, :, None] * v[:, t, :, None, :]
+            z = z + pk[:, t]
+            num = torch.einsum("bhm,bhmd->bhd", pq[:, t], S)
+            den = (pq[:, t] * z).sum(-1, keepdim=True) + 1e-6
+            o = (num / den).reshape(B, self.H)
+            out.append(self.Wo(o))
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -4780,6 +4833,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("performer"):
+        return PerformerNet(n_in, H, **kw), "conv"
     if name.startswith("dropconn10"):
         return DropConnectRNN(n_in, H, drop=0.1), "rnn"
     if name.startswith("dropconn"):
