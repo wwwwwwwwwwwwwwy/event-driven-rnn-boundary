@@ -4190,6 +4190,48 @@ class H3RNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class LinearAttnRNN(nn.Module):
+    """线性注意力递归（§4et，Katharopoulos et al. 2020）：φ(x)=elu+1 的核化注意力写成 RNN。
+
+    16 头、每头 d=64：q,k,v = W_q/W_k/W_v x_t，φq = elu(q)+1，φk = elu(k)+1；
+    S_t = S_{t-1} + φk_t v_tᵀ（H×H 每头），z_t = z_{t-1} + φk_t；
+    o_t = φq_tᵀ S_t / (φq_tᵀ z_t)；拼接各头乘 W_o。无 decay、无门控。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None, heads=16):
+        super().__init__()
+        self.H, self.heads = H, int(heads)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        S = torch.zeros(B, hh, dd, dd, device=x.device)
+        z = torch.zeros(B, hh, dd, device=x.device)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            q = torch.nn.functional.elu(self.Wq(xt).view(B, hh, dd)) + 1.0
+            k = torch.nn.functional.elu(self.Wk(xt).view(B, hh, dd)) + 1.0
+            v = self.Wv(xt).view(B, hh, dd)
+            S = S + k[..., :, None] * v[..., None, :]
+            z = z + k
+            num = torch.einsum("bhi,bhij->bhj", q, S)
+            den = (q * z).sum(-1, keepdim=True) + 1e-6
+            o = (num / den).reshape(B, self.H)
+            out.append(self.Wo(o))
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -4254,6 +4296,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("linattn"):
+        return LinearAttnRNN(n_in, H, **kw), "rnn"
     if name.startswith("h3"):
         return H3RNN(n_in, H, **kw), "rnn"
     if name.startswith("retnet"):

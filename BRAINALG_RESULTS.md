@@ -4450,6 +4450,29 @@ mqar4 与 mqar8，H=1024，600 步，3 seeds（seed 0 / 1 / 2）：
 
 **先例**：Hungry Hungry Hippos: Towards Language Modeling with State Space Models（Fu, Dao, Saab, Thomas, Rudra & Ré，ICLR 2023，2212.14052）。**新颖性：零。**
 
+### 4et. 线性注意力递归（linattn，Katharopoulos et al. 2020，φ=elu+1）：3-seed 均值 mqar4 −0.0021（2 低 1 高）、mqar8 +0.0012（3 个 seed 均略高，幅度极小）
+
+按指令试线性注意力：16 头、每头 d=64；`q,k,v = W_q/W_k/W_v x_t`，`φq = elu(q)+1`，`φk = elu(k)+1`；
+`S_t = S_{t-1} + φk_t v_tᵀ`（H×H 每头），`z_t = z_{t-1} + φk_t`；`o_t = φq_tᵀ S_t / (φq_tᵀ z_t)`；拼接各头乘 W_o。
+无 decay、无门控。参数 1350656（dense 1148928）。mqar4 与 mqar8，H=1024，600 步，3 seeds（seed 0 / 1 / 2）：
+
+| 任务 | seed | dense | eventc@16 | **linattn** |
+|---|---|---|---|---|
+| mqar4 | 0 | 0.2957（49.2 ms） | 0.3411（37.6 ms） | **0.3358（170.2 ms）** |
+| mqar8 | 0 | 0.0785（99.2 ms） | 0.2605（70.6 ms） | **0.2621（228.8 ms）** |
+| mqar4 | 1 | 0.2993（39.8 ms） | 0.3402（25.5 ms） | **0.3349（102.4 ms）** |
+| mqar8 | 1 | 0.0720（58.4 ms） | 0.2617（40.0 ms） | **0.2635（180.3 ms）** |
+| mqar4 | 2 | 0.2939（36.3 ms） | 0.3323（23.3 ms） | **0.3365（98.3 ms）** |
+| mqar8 | 2 | 0.0708（56.1 ms） | 0.2607（38.1 ms） | **0.2609（182.5 ms）** |
+
+**三条读数**：
+
+1. **mqar4 均值略低于 eventc（2 低 1 高）；mqar8 三个 seed 均略高于 eventc，但幅度极小**：mqar4 linattn 均值 0.3357 vs eventc 0.3379（-0.0021），逐 seed 差 −0.0053 / −0.0053 / +0.0042；mqar8 0.2622 vs 0.2610（+0.0012），逐 seed 差 +0.0016 / +0.0018 / +0.0002（同向但量级在千分之一上下）。
+2. **更慢**：seed1 102.4 / 180.3 ms vs dense 39.8 / 58.4 ms、eventc 25.5 / 40.0 ms；seed2 98.3 / 182.5 ms vs dense 36.3 / 56.1 ms、eventc 23.3 / 38.1 ms（seed0 该轮宿主偏慢：170.2 / 228.8 ms vs dense 49.2 / 99.2 ms）——约 dense 2.5~3 倍，每步维护 B×16×64×64 的 KV 状态矩阵。
+3. **参数 1350656**（dense 1148928，约 1.18 倍）。
+
+**先例**：Transformers are RNNs: Fast Autoregressive Transformers with Linear Attention（Katharopoulos, Vyas, Pappas & Fleuret，ICML 2020，2006.16236）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
