@@ -4840,6 +4840,38 @@ class AntisymRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class MoERNNet(nn.Module):
+    """混合专家 RNN（§4fi，MoE，Shazeer et al. 2017）：K=2 个稠密循环专家，逐 token softmax 门。
+
+    g_t = softmax(W_g x_t)（K=2）；h_t = tanh(lam·h_{t-1} + W_in x_t + Σ_k g_{t,k}·(h_{t-1} W_kᵀ))；
+    专家只差循环权重 W_k（K 个 H×H）。参数 ≈ 2 H² + n_in·H（约 dense 的 1.9 倍）。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.8, K=2):
+        super().__init__()
+        self.H, self.lam, self.K = H, float(lam), int(K)
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(self.K, H, H) * (1.2 / math.sqrt(H)))
+        self.Wg = nn.Linear(n_in, self.K)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            g = torch.softmax(self.Wg(xt), dim=-1)  # (B,K)
+            mixh = torch.einsum("bk,kij,bj->bi", g, self.W, h)
+            h = torch.tanh(self.lam * h + self.W_in(xt) + mixh)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -4904,6 +4936,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("moernn"):
+        return MoERNNet(n_in, H, **kw), "rnn"
     if name.startswith("antisym"):
         return AntisymRNN(n_in, H, **kw), "rnn"
     if name.startswith("janet"):

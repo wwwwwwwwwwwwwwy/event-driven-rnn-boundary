@@ -4780,6 +4780,25 @@ W_h 存满、前向乘严格上三角掩码（W_h − W_hᵀ 反称，有效自�
 **先例**：AntisymmetricRNN: A Dynamical System View on Recurrent Neural Networks（Chang, Chen, Haber & Chi，ICML 2019，1902.09689）。与 §4bt skewrnn 的区别：skewrnn 把斜对称权重放进 `tanh(lam h + W_in x + h W_skewᵀ)` 的整态压缩映射，
 这里是残差 Euler 步 `h + ε·tanh(...)` 加 γI 扩散项。**新颖性：零。**
 
+### 4fi. 混合专家 RNN（moernn，MoE，Shazeer et al. 2017）：mqar4 0.3202、mqar8 0.1408，均低于 eventc，且极慢
+
+按指令试 MoE-RNN：`g_t = softmax(W_g x_t)`（K=2 个专家）；
+`h_t = tanh(lam·h_{t-1} + W_in x_t + Σ_k g_{t,k}·(h_{t-1} W_kᵀ))`，专家只差循环权重 W_k（K 个 H×H）。
+参数 2197700（dense 1148928，约 1.9 倍）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
+
+| 任务 | dense | eventc@16 | **moernn** |
+|---|---|---|---|
+| mqar4 | 0.2957（53.8 ms） | 0.3411（40.5 ms） | **0.3202（1304.4 ms）** |
+| mqar8 | 0.0785（89.3 ms） | 0.2605（60.0 ms） | **0.1408（2371.0 ms）** |
+
+**三条读数**：
+
+1. **均低于 eventc、高于 dense**：mqar4 0.3202（dense 0.2957，eventc 0.3411）；mqar8 0.1408（dense 0.0785，eventc 0.2605）。
+2. **极慢**：1304.4 / 2371.0 ms vs dense 53.8 / 89.3 ms、eventc 40.5 / 60.0 ms——每步要把 K=2 个 H×H 专家按门加权（einsum `bk,kij,bj->bi` 在 CPU 上没走优化路径，约 25 倍 dense）；本轮宿主偏慢。
+3. **参数 2197700**（dense 1148928，约 1.9 倍）。
+
+**先例**：Outrageously Large Neural Networks: The Sparsely-Gated Mixture-of-Experts Layer（Shazeer et al. 2017，ICLR 2017，1701.06538；MoE 卷积式插在堆叠 LSTM 之间）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
