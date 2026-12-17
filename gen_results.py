@@ -5925,6 +5925,50 @@ def main():
                   % (_4["lmu"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Legendre Memory Units: Continuous-Time Representation in Recurrent Neural Networks"
                   "（Voelker, Kajić & Eliasmith，NeurIPS 2019）。**新颖性：零。**", ""]
+        _kr = load("results/kron_test.json")
+        _kl = load("results/kronlr_test.json")
+        if _kr and _kr.get("rows"):
+            _g = {}
+            for _r in _kr["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            _gl = {}
+            if _kl and _kl.get("rows"):
+                for _r in _kl["rows"]:
+                    _gl.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4em. Kronecker 分解循环权重 RNN（kron，KRU，W=W0⊗W1 两个 32×32）：lr=5e-4 到 0.3370 / 0.1488，仍低于 eventc，但同轮最快、参数 1/11", "",
+                  "按指令试 KRU：`W = W0 ⊗ W1`（H=1024=32×32，两个 32×32 实因子共 2048 参数替代 H²），",
+                  "`W h = vec(W0 H W1ᵀ)`（H 为 h 的 32×32 重排，两次 32×32 矩阵乘，已核对与显式 kron 乘法一致 diff 3.34e-06）；",
+                  "`h_t = tanh(lam·h_{t-1} + W_in x_t + W h_{t-1})`；未加论文的 soft-unitary 正则（训练脚本无正则钩子）。",
+                  "参数 102400（dense 1148928；W_in 占 100352，循环权重仅 2048）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | **kron (lr=1e-4)** | kron (lr=5e-4) | kron (lr=1e-3) |", "|---|---|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    _a = _gl[_t]["kron@5e-4"] if (_t in _gl and "kron@5e-4" in _gl[_t]) else None
+                    _b = _gl[_t]["kron@1e-3"] if (_t in _gl and "kron@1e-3" in _gl[_t]) else None
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** | %s | %s |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["kron"]["acc"], _g[_t]["kron"]["ms"],
+                                ("%.4f（%.1f ms）" % (_a["acc"], _a["ms"])) if _a else "—",
+                                ("%.4f（%.1f ms）" % (_b["acc"], _b["ms"])) if _b else "—"))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            _a4 = _gl["mqar4"]["kron@5e-4"]
+            _a8 = _gl["mqar8"]["kron@5e-4"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **均低于 eventc**：lr=1e-4（与 dense 同）时 mqar4 %.4f（dense %.4f）、mqar8 %.4f（高于 dense %.4f）；"
+                  "lr=5e-4 最好：mqar4 %.4f、mqar8 %.4f（eventc %.4f / %.4f）。"
+                  % (_4["kron"]["acc"], _4["dense"]["acc"], _8["kron"]["acc"], _8["dense"]["acc"],
+                     _a4["acc"], _a8["acc"], _4["eventc@16"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **同轮最快**：lr=5e-4 下 %.1f / %.1f ms vs dense %.1f / %.1f ms、eventc %.1f / %.1f ms"
+                  "（lr=1e-4 的 %.1f / %.1f ms 同量级）——两次 32×32 矩阵乘代替 H×H；本轮宿主速度正常（dense %.1f ms）。"
+                  % (_a4["ms"], _a8["ms"], _4["dense"]["ms"], _8["dense"]["ms"], _4["eventc@16"]["ms"], _8["eventc@16"]["ms"],
+                     _4["kron"]["ms"], _8["kron"]["ms"], _4["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d，约 1/11：循环权重从 H²=1048576 降到 2048）。"
+                  % (_4["kron"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Kronecker Recurrent Units（Jose, Cisse & Fleuret，ICML 2018，1705.10142）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

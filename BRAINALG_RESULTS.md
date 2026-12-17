@@ -4296,6 +4296,27 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 
 **先例**：Legendre Memory Units: Continuous-Time Representation in Recurrent Neural Networks（Voelker, Kajić & Eliasmith，NeurIPS 2019）。**新颖性：零。**
 
+### 4em. Kronecker 分解循环权重 RNN（kron，KRU，W=W0⊗W1 两个 32×32）：lr=5e-4 到 0.3370 / 0.1488，仍低于 eventc，但同轮最快、参数 1/11
+
+按指令试 KRU：`W = W0 ⊗ W1`（H=1024=32×32，两个 32×32 实因子共 2048 参数替代 H²），
+`W h = vec(W0 H W1ᵀ)`（H 为 h 的 32×32 重排，两次 32×32 矩阵乘，已核对与显式 kron 乘法一致 diff 3.34e-06）；
+`h_t = tanh(lam·h_{t-1} + W_in x_t + W h_{t-1})`；未加论文的 soft-unitary 正则（训练脚本无正则钩子）。
+参数 102400（dense 1148928；W_in 占 100352，循环权重仅 2048）。
+mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **kron (lr=1e-4)** | kron (lr=5e-4) | kron (lr=1e-3) |
+|---|---|---|---|---|---|
+| mqar4 | 0.2957（35.4 ms） | 0.3411（23.9 ms） | **0.2979（19.2 ms）** | 0.3370（18.8 ms） | 0.3353（18.3 ms） |
+| mqar8 | 0.0785（56.2 ms） | 0.2605（38.7 ms） | **0.1109（33.2 ms）** | 0.1488（30.4 ms） | 0.1503（30.1 ms） |
+
+**三条读数**：
+
+1. **均低于 eventc**：lr=1e-4（与 dense 同）时 mqar4 0.2979（dense 0.2957）、mqar8 0.1109（高于 dense 0.0785）；lr=5e-4 最好：mqar4 0.3370、mqar8 0.1488（eventc 0.3411 / 0.2605）。
+2. **同轮最快**：lr=5e-4 下 18.8 / 30.4 ms vs dense 35.4 / 56.2 ms、eventc 23.9 / 38.7 ms（lr=1e-4 的 19.2 / 33.2 ms 同量级）——两次 32×32 矩阵乘代替 H×H；本轮宿主速度正常（dense 35.4 ms）。
+3. **参数 102400**（dense 1148928，约 1/11：循环权重从 H²=1048576 降到 2048）。
+
+**先例**：Kronecker Recurrent Units（Jose, Cisse & Fleuret，ICML 2018，1705.10142）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

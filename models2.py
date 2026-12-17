@@ -3862,6 +3862,44 @@ class LMUNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class KronRNN(nn.Module):
+    """Kronecker 分解循环权重 RNN（§4em，KRU，Jose, Cisse & Fleuret 2018）。
+
+    W = W0 ⊗ W1（H=1024=32×32，两个 32×32 实因子，共 2048 参数替代 H²）；
+    (W h) 用两次 32×32 矩阵乘完成：h 视为 32×32 矩阵 H，W h = vec(W0 H W1ᵀ)。
+    没有加 soft-unitary 正则（训练脚本无正则钩子，此处只测结构本身）。
+    h_t = tanh(lam·h_{t-1} + W_in x_t + W h_{t-1})。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.8, side=None):
+        super().__init__()
+        if side is None:
+            side = int(round(math.sqrt(H)))
+        self.H, self.lam, self.side = H, float(lam), int(side)
+        assert self.side * self.side == H
+        self.W_in = nn.Linear(n_in, H)
+        sc = math.sqrt(1.2 / self.side)
+        self.W0 = nn.Parameter(torch.randn(self.side, self.side) * sc)
+        self.W1 = nn.Parameter(torch.randn(self.side, self.side) * sc)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            Hm = h.view(B, self.side, self.side)
+            tmp = torch.matmul(self.W0, Hm)
+            kh = torch.matmul(tmp, self.W1.t()).reshape(B, self.H)
+            h = torch.tanh(self.lam * h + self.W_in(x[:, t]) + kh)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -3926,6 +3964,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("kron"):
+        return KronRNN(n_in, H, **kw), "rnn"
     if name.startswith("lmu"):
         return LMUNet(n_in, H, **kw), "rnn"
     if name.startswith("nested"):

@@ -1,0 +1,34 @@
+{
+ "H": 1024,
+ "steps": 600,
+ "rows": [
+  {
+   "task": "mqar4",
+   "arm": "kron@1e-3",
+   "ms": 18.29,
+   "acc": 0.3353,
+   "params": 102400
+  },
+  {
+   "task": "mqar4",
+   "arm": "kron@5e-4",
+   "ms": 18.8,
+   "acc": 0.337,
+   "params": 102400
+  },
+  {
+   "task": "mqar8",
+   "arm": "kron@1e-3",
+   "ms": 30.12,
+   "acc": 0.1503,
+   "params": 102400
+  },
+  {
+   "task": "mqar8",
+   "arm": "kron@5e-4",
+   "ms": 30.43,
+   "acc": 0.1488,
+   "params": 102400
+  }
+ ]
+}
