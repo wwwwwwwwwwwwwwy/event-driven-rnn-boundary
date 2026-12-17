@@ -7439,6 +7439,51 @@ class OmegaNetLite(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class SinkhornAttention(nn.Module):
+    """Sinkhorn 注意力（§4hp，Tay et al. 2020，2002.11296 "Sparse Sinkhorn Attention" 的简化无排序版）：
+
+    8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；logits = q·k/√128，因果 mask（未来 -inf）；
+    M = exp(logits − rowmax)（因果 mask 外为 0）；做 3 轮 Sinkhorn 交替归一化（行归一化 → 列归一化，均只在下三角非零项内），
+    最后再行归一化使每行和为 1；att @ V → 拼接 → W_o。
+    （说明：列归一化会用到行 i≥j 的 query——都是 ≤ 当前读出的最后一个位置的 token；只读出最后一个位置时无未来信息，但中间位置的表示不是严格因果的。
+      原论文的 block 排序网络 / 分块 Sinkhorn 未实现，只保留「Sinkhorn 归一化」本身。）
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8, iters=3):
+        super().__init__()
+        self.H, self.heads, self.iters = H, int(heads), int(iters)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        q = self.Wq(x).view(B, T, hh, dd)
+        k = self.Wk(x).view(B, T, hh, dd)
+        v = self.Wv(x).view(B, T, hh, dd)
+        logits = torch.einsum("bihd,bjhd->bhij", q, k) / math.sqrt(dd)
+        mask = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1)
+        logits = logits.masked_fill(mask[None, None, :, :], float("-inf"))
+        mx = logits.max(dim=-1, keepdim=True).values
+        M = torch.exp(logits - mx)
+        M = M.masked_fill(mask[None, None, :, :], 0.0)
+        for _ in range(self.iters):
+            M = M / (M.sum(dim=-1, keepdim=True) + 1e-9)
+            M = M / (M.sum(dim=-2, keepdim=True) + 1e-9)
+        att = M / (M.sum(dim=-1, keepdim=True) + 1e-9)
+        o = torch.einsum("bhij,bjhd->bihd", att, v).reshape(B, T, self.H)
+        y = self.Wo(o)
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -7503,6 +7548,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("sinkhorn"):
+        return SinkhornAttention(n_in, H, **kw), "conv"
     if name.startswith("omega"):
         return OmegaNetLite(n_in, H, **kw), "rnn"
     if name.startswith("sigmoidattn"):

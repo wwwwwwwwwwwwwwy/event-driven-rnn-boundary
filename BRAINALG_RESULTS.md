@@ -6074,6 +6074,23 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：ATLAS: Learning to Optimally Memorize the Context at Test Time（Behrouz, Li, Kacham, Daliri, Deng, Zhong, Razaviyayn & Mirrokni 2025，arXiv:2505.23735）的 Omega 规则与窗口记忆优化；OmegaNet（同论文 §3.2）。**新颖性：零。**
 
+### 4hp. Sinkhorn 注意力（sinkhorn，Tay et al. 2020，2002.11296 的简化无排序版）：因果掩码下的行/列交替 Sinkhorn 归一化，mqar4 0.2970（≈dense）/ mqar8 0.1904，远低于 eventc；参数 1350656
+
+按 Sinkhorn attention 实现（简化）：8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；logits = q·k/√128，因果 mask（未来 -inf）；M = exp(logits − rowmax)（因果 mask 外为 0）；做 3 轮 Sinkhorn 交替归一化（行归一化 → 列归一化，均只在下三角非零项内），最后再行归一化使每行和为 1；att @ V → 拼接 → W_o。（说明：列归一化会用到行 i≥j 的 query——都是 ≤ 当前读出的最后一个位置的 token；只读出最后一个位置时无未来信息，但中间位置的表示不是严格因果的。原论文的 block 排序网络 / 分块 Sinkhorn 未实现，只保留「Sinkhorn 归一化」本身。）参数 1350656（dense 1148928 的约 1.18 倍）。H=1024，600 步，1 seed（lr=1e-3；dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **sinkhorn** |
+|---|---|---|---|
+| mqar4 | 0.2957（34.4 ms） | 0.3411（27.9 ms） | **0.2970（42.5 ms）** |
+| mqar8 | 0.0785（56.6 ms） | 0.2605（37.5 ms） | **0.1904（61.1 ms）** |
+
+**三条读数**：
+
+1. **远低于 eventc**：mqar4 0.2970 vs eventc 0.3411（-0.0441）、vs dense 0.2957（+0.0013，几乎持平）；mqar8 0.1904 vs eventc 0.2605（-0.0701）、vs dense 0.0785（+0.1119）。
+2. **列归一化把尖锐注意力抹平了**：Sinkhorn 的列归一化要求每个 key 分到的总权重与行归一化平衡，等价于把「某个 query 只看 1 个配对 key」的尖锐 softmax 压成更均匀的分布；MQAR 的精确召回恰好依赖尖锐 softmax → mqar4 掉到 dense 水平（0.2970，vs softmax 档 0.332~0.340），mqar8 0.1904 同 §4hk bigbird 档。
+3. **时间与参数**：seed 0 时 42.5 / 61.1 ms vs dense 34.4 / 56.6 ms、eventc 27.9 / 37.5 ms（约 1.24 / 1.08 倍 dense、1.52 / 1.63 倍 eventc；本轮宿主正常，dense 34.4 ms）；参数 1350656（dense 的约 1.18 倍）。
+
+**先例**：Sparse Sinkhorn Attention（Tay, Bahri, Metzler, Juan, Zhao & Zheng 2020，arXiv:2002.11296，ICML 2020）的 Sinkhorn 归一化注意力。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
