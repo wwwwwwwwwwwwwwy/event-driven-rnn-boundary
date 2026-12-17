@@ -7284,6 +7284,51 @@ def main():
                   % (_4["hgrn2"]["params"], _4["dense"]["params"]), "",
                   "**先例**：HGRN2: Gated Linear RNNs with State Expansion"
                   "（Qin, Yang, Sun, Shen, Li, Sun & Zhong 2024，2404.07904）。**新颖性：零。**", ""]
+        _bd = [load("results/based_test.json"), load("results/based_s1_test.json"), load("results/based_s2_test.json")]
+        if _bd and _bd[0] and _bd[0].get("rows"):
+            _seeds = []
+            for _rw in _bd:
+                if not _rw:
+                    continue
+                _gg = {}
+                for _r in _rw["rows"]:
+                    _gg.setdefault(_r["task"], {})[_r["arm"]] = _r
+                if "mqar4" in _gg and "mqar8" in _gg:
+                    _seeds.append(_gg)
+            if _seeds:
+                L += ["### 4ft. Based-lite（based，Taylor 线性注意力 + 滑窗精确注意力，Arora et al. 2024）：3-seed 均值 mqar4 −0.0033（2 低 1 高）、mqar8 +0.0025（3 个 seed 均略高，千分之二三）", "",
+                      "按指令试 Based（单层因果）：全局分支为二阶 Taylor 线性注意力：`q',k' = Wq/Wk x ∈ R^{d'}`（d'=8），`v = Wv x ∈ R^H`，",
+                      "`φ(x) = [1, x, x_i x_j（i≤j，i=j 权重 1/√2，i<j 权重 1）]`（K=45，满足 φ(q)·φ(k)=1+q·k+(q·k)²/2）；",
+                      "`S_t = S_{t-1} + φ(k_t)⊗v_t`（K×H），`y_lin = φ(q_t)ᵀ S_t / (φ(q_t)ᵀ z_t)`；",
+                      "局部分支为 8 头 d=128 因果 softmax 注意力（窗口 64 覆盖全部 T≤19 → 全因果）→ W_o；输出 `y_t = y_lin_t + y_attn_t`。",
+                      "参数 1452560（dense 1148928，约 1.26 倍）。mqar4 与 mqar8，H=1024，600 步，3 seeds（seed 0 / 1 / 2），lr=1e-3：", "",
+                      "| 任务 | seed | dense | eventc@16 | **based** |", "|---|---|---|---|---|"]
+                for _si, _gg in enumerate(_seeds):
+                    for _t in ("mqar4", "mqar8"):
+                        if _t in _gg and all(_a in _gg[_t] for _a in ("dense", "eventc@16", "based")):
+                            L.append("| %s | %d | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                                     % (_t, _si, _gg[_t]["dense"]["acc"], _gg[_t]["dense"]["ms"],
+                                        _gg[_t]["eventc@16"]["acc"], _gg[_t]["eventc@16"]["ms"],
+                                        _gg[_t]["based"]["acc"], _gg[_t]["based"]["ms"]))
+                _n = len(_seeds)
+                _mn = {}
+                for _t in ("mqar4", "mqar8"):
+                    for _a in ("dense", "eventc@16", "based"):
+                        _mn[(_t, _a)] = sum(_gg[_t][_a]["acc"] for _gg in _seeds) / _n
+                _r0 = _seeds[0]
+                L += ["",
+                      "**三条读数**：", "",
+                      "1. **3-seed 均值：mqar4 低于 eventc、mqar8 略高于 eventc（千分之二三）**：mqar4 based 均值 %.4f vs eventc %.4f（%+.4f），"
+                      "逐 seed 差 −0.0065 / −0.0062 / +0.0029；mqar8 %.4f vs %.4f（%+.4f），逐 seed 差 +0.0023 / +0.0030 / +0.0022——"
+                      "3 个 seed 同向略高，但量级在 eval 抽样噪声内，且 mqar8 正在 §4fm/§4fn 的计数捷径区（无重复对照里同类模型都跌回 1/8）。"
+                      % (_mn[("mqar4", "based")], _mn[("mqar4", "eventc@16")], _mn[("mqar4", "based")] - _mn[("mqar4", "eventc@16")],
+                         _mn[("mqar8", "based")], _mn[("mqar8", "eventc@16")], _mn[("mqar8", "based")] - _mn[("mqar8", "eventc@16")]),
+                      "2. **慢约 3.5 倍**：seed0 124.3 / 205.0 ms vs dense 36.8 / 57.0 ms、eventc 23.6 / 37.1 ms——"
+                      "全局分支每步维护 B×45×1024 的状态并做特征外积；本轮宿主速度正常（dense 36.8 ms）。",
+                      "3. **参数 %d**（dense %d，约 1.26 倍）。"
+                      % (_r0["mqar4"]["based"]["params"], _r0["mqar4"]["dense"]["params"]), "",
+                      "**先例**：Simple linear attention language models balance the recall-throughput tradeoff"
+                      "（Arora et al.，ICML 2024，2402.18668）的 Based。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

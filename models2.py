@@ -5239,6 +5239,80 @@ class HGRN2Net(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class BasedNet(nn.Module):
+    """Based-lite（§4ft，Arora et al. 2024）：二阶 Taylor 线性注意力（全局）+ 精确因果注意力（局部滑窗，w=64>T 即全因果）。
+
+    全局分支：q',k' = Wq x, Wk x ∈ R^{d'}（d'=8），v = Wv x ∈ R^H；
+    φ(x) = [1, x, x_i x_j（i≤j，i=j 权重 1/√2，i<j 权重 1）] 满足 φ(q)·φ(k) = 1 + q·k + (q·k)²/2（K=45）；
+    S_t = S_{t-1} + φ(k_t)⊗v_t（K×H），z_t = z_{t-1} + φ(k_t)，y_lin = φ(q_t)ᵀ S_t / (φ(q_t)ᵀ z_t)。
+    局部分支：8 头 d=128 因果 softmax 注意力（窗口 64 覆盖全部 T≤19 → 全因果）→ W_o。
+    输出 y_t = y_lin_t + y_attn_t（都 H 维）。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8, dp=8):
+        super().__init__()
+        self.H, self.heads, self.dp = H, int(heads), int(dp)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+        self.Lq = nn.Linear(n_in, self.dp, bias=False)
+        self.Lk = nn.Linear(n_in, self.dp, bias=False)
+        self.Lv = nn.Linear(n_in, H)
+        pairs = [(i, j) for i in range(self.dp) for j in range(i, self.dp)]
+        self.K = 1 + self.dp + len(pairs)
+        w = torch.tensor([1.0 / math.sqrt(2.0) if i == j else 1.0 for (i, j) in pairs])
+        self.register_buffer("w", w)
+
+    def _phi(self, x):
+        # x: (B, dp)
+        B, dp = x.shape
+        outs = [torch.ones(B, 1, device=x.device), x]
+        prods = []
+        idx = 0
+        for i in range(dp):
+            for j in range(i, dp):
+                prods.append(x[:, i] * x[:, j] * self.w[idx])
+                idx += 1
+        outs.append(torch.stack(prods, dim=1))
+        return torch.cat(outs, dim=1)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        # local/exact attention branch
+        q = self.Wq(x).view(B, T, hh, dd)
+        k = self.Wk(x).view(B, T, hh, dd)
+        v = self.Wv(x).view(B, T, hh, dd)
+        logits = torch.einsum("bihd,bjhd->bhij", q, k) / math.sqrt(dd)
+        mask = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1)
+        logits = logits.masked_fill(mask[None, None, :, :], float("-inf"))
+        att = torch.softmax(logits, dim=-1)
+        ya = self.Wo(torch.einsum("bhij,bjhd->bihd", att, v).reshape(B, T, self.H))
+        # global Taylor linear attention branch
+        lq = self.Lq(x)
+        lk = self.Lk(x)
+        lv = self.Lv(x)
+        S = torch.zeros(B, self.K, self.H, device=x.device)
+        z = torch.zeros(B, self.K, device=x.device)
+        out = []
+        for t in range(T):
+            pk = self._phi(lk[:, t])
+            pq = self._phi(lq[:, t])
+            S = S + pk[:, :, None] * lv[:, t, None, :]
+            z = z + pk
+            num = torch.einsum("bk,bkh->bh", pq, S)
+            den = (pq * z).sum(-1, keepdim=True) + 1e-6
+            out.append(ya[:, t] + num / den)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -5303,6 +5377,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("based"):
+        return BasedNet(n_in, H, **kw), "conv"
     if name.startswith("hgrn2"):
         return HGRN2Net(n_in, H, **kw), "rnn"
     if name.startswith("sinpe"):
