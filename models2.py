@@ -7099,6 +7099,51 @@ class ExpireSpanAttention(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class AdaptiveSpanAttention(nn.Module):
+    """Adaptive Attention Span（§4hi，Sukhbaatar et al. 2019，1905.10650）：每头学一个注意力跨度，距离越远权重线性衰减。
+
+    8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；logits = q·k/√128；
+    每头一个可学习跨度 s_h = S·σ(a_h) ∈ [0, S]（S=32，a_h 初值 0 → s_h=16）；
+    距离 d = t − i 的软掩码 m_{t,i} = clamp(1 − d/s_h, 0, 1)；a'_{t,i} ∝ m_{t,i}·exp(logits_{t,i})（m=0 置 -inf），因果 mask 同前；
+    o_t = Σ a' v_i → 拼接 → W_o。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8, S=32.0):
+        super().__init__()
+        self.H, self.heads, self.S = H, int(heads), float(S)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+        self.span_logit = nn.Parameter(torch.zeros(self.heads))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        q = self.Wq(x).view(B, T, hh, dd)
+        k = self.Wk(x).view(B, T, hh, dd)
+        v = self.Wv(x).view(B, T, hh, dd)
+        logits = torch.einsum("bihd,bjhd->bhij", q, k) / math.sqrt(dd)
+        s = self.S * torch.sigmoid(self.span_logit)               # (hh,)
+        idx = torch.arange(T, device=x.device)
+        dist = (idx[:, None] - idx[None, :]).float()              # (t, key)
+        m = torch.clamp(1.0 - dist[None, :, :] / s[:, None, None], min=0.0, max=1.0)  # (hh,t,key)
+        mlog = torch.log(m + 1e-8).masked_fill(m <= 0.0, float("-inf"))
+        logits = logits + mlog[None, :, :, :]
+        causal = idx[None, :] > idx[:, None]
+        logits = logits.masked_fill(causal[None, None, :, :], float("-inf"))
+        att = torch.softmax(logits, dim=-1)
+        o = torch.einsum("bhij,bjhd->bihd", att, v).reshape(B, T, self.H)
+        y = self.Wo(o)
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -7163,6 +7208,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("attspan"):
+        return AdaptiveSpanAttention(n_in, H, **kw), "conv"
     if name.startswith("expirespan"):
         return ExpireSpanAttention(n_in, H, **kw), "conv"
     if name.startswith("dynconv"):

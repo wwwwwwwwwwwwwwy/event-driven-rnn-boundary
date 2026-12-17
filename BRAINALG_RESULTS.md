@@ -5946,6 +5946,23 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：Not All Memories are Created Equal: Learning to Forget by Expiring（Sukhbaatar, Ju, Poff, Roller, Szlam, Weston & Fan 2021，arXiv:2105.06548，ICML 2021）的 Expire-Span。**新颖性：零。**
 
+### 4hi. Adaptive Attention Span（attspan，Sukhbaatar et al. 2019，1905.10650）：每头学一个注意力跨度 + 距离线性衰减，mqar4 0.3405（贴近 −0.0006）/ mqar8 0.2329（低于 −0.0276）；参数 1350664
+
+按 Adaptive Attention Span 实现：8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；logits = q·k/√128；每头一个可学习跨度 s_h = S·σ(a_h) ∈ [0, S]（S=32，a_h 初值 0 → s_h=16）；距离 d = t − i 的软掩码 m_{t,i} = clamp(1 − d/s_h, 0, 1)；a'_{t,i} ∝ m_{t,i}·exp(logits_{t,i})（m=0 置 -inf），因果 mask 同前；o_t = Σ a' v_i → 拼接 → W_o。参数 1350664（dense 1148928 的约 1.18 倍）。H=1024，600 步，1 seed（lr=1e-3；dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **attspan** |
+|---|---|---|---|
+| mqar4 | 0.2957（40.2 ms） | 0.3411（29.7 ms） | **0.3405（37.6 ms）** |
+| mqar8 | 0.0785（61.4 ms） | 0.2605（43.5 ms） | **0.2329（59.1 ms）** |
+
+**三条读数**：
+
+1. **mqar4 贴近、mqar8 明显低于**：mqar4 0.3405 vs eventc 0.3411（-0.0006）、vs dense 0.2957（+0.0448）；mqar8 0.2329 vs eventc 0.2605（-0.0276）、vs dense 0.0785（+0.1544）。
+2. **跨度衰减在长序列上砍掉了远距离 key**：mqar4 T=11 的距离 ≤10 < 初始跨度 16，掩码只是线性缩小但没到 0，所以还能到 0.3405；mqar8 T=19 需要看 18 个 token 之前的配对，初始跨度 16 的软掩码把最远的 key 权重压到 ≈0（1−18/16<0 → 0），直接丢信息 → 0.2329（−0.0276）。与 §4hh Expire-Span 的结论一致：MQAR 不允许遗忘最老的 key→value 对。
+3. **时间与参数**：seed 0 时 37.6 / 59.1 ms vs dense 40.2 / 61.4 ms、eventc 29.7 / 43.5 ms（约 0.94 / 0.96 倍 dense、1.27 / 1.36 倍 eventc；本轮宿主正常，dense 40.2 ms）；参数 1350664（dense 的约 1.18 倍）。
+
+**先例**：Adaptive Attention Span in Transformers（Sukhbaatar, Grave, Bojanowski & Joulin 2019，arXiv:1905.10650，ACL 2019）的 learned attention span。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
