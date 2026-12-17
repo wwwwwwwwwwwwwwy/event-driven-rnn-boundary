@@ -5437,9 +5437,9 @@ class MegaNet(nn.Module):
 
     fam = "conv"
 
-    def __init__(self, n_in, H, lam=None, z=128, maxT=64):
+    def __init__(self, n_in, H, lam=None, z=128, maxT=64, mode="full"):
         super().__init__()
-        self.H, self.z, self.maxT = H, int(z), int(maxT)
+        self.H, self.z, self.maxT, self.mode = H, int(z), int(maxT), mode
         self.We = nn.Linear(n_in, H)
         self.Wz = nn.Linear(H, self.z)
         self.kq = nn.Parameter(torch.ones(self.z))
@@ -5467,22 +5467,30 @@ class MegaNet(nn.Module):
             y = a * X[:, t] + dec * y
             Xp_l.append(y)
         Xp = torch.stack(Xp_l, dim=1)
+        if self.mode == "noema":
+            Xp = X
         Z = torch.nn.functional.silu(self.Wz(Xp))
         Q = self.kq * Z + self.mq
         K = self.kk * Z + self.mk
         V = torch.nn.functional.silu(self.Wv(X))
         logits = torch.einsum("biz,bjz->bij", Q, K) / math.sqrt(self.z)
-        idx = torch.arange(T, device=x.device)
-        rel_idx = (idx[None, :] - idx[:, None]).clamp(-(self.maxT - 1), self.maxT - 1) + (self.maxT - 1)
-        logits = logits + self.rel[rel_idx][None, :, :]
+        if self.mode != "norel":
+            idx = torch.arange(T, device=x.device)
+            rel_idx = (idx[None, :] - idx[:, None]).clamp(-(self.maxT - 1), self.maxT - 1) + (self.maxT - 1)
+            logits = logits + self.rel[rel_idx][None, :, :]
         mask = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1)
         logits = logits.masked_fill(mask[None, :, :], float("-inf"))
         att = torch.softmax(logits, dim=-1)
         O = torch.einsum("bij,bjv->biv", att, V)
         gamma = torch.nn.functional.silu(self.Wg(Xp))
+        if self.mode == "nogamma":
+            gamma = torch.ones_like(gamma)
         phi_g = torch.sigmoid(self.Wp(Xp))
         Hhat = torch.nn.functional.silu(self.Wh(Xp) + self.Uh(gamma * O))
-        Y = phi_g * Hhat + (1.0 - phi_g) * X
+        if self.mode == "noupdate":
+            Y = Hhat
+        else:
+            Y = phi_g * Hhat + (1.0 - phi_g) * X
         return [Y[:, t] for t in range(T)]
 
     def extra(self):
@@ -5553,6 +5561,14 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("mega_noema"):
+        return MegaNet(n_in, H, mode="noema", **kw), "conv"
+    if name.startswith("mega_norel"):
+        return MegaNet(n_in, H, mode="norel", **kw), "conv"
+    if name.startswith("mega_nogamma"):
+        return MegaNet(n_in, H, mode="nogamma", **kw), "conv"
+    if name.startswith("mega_noupdate"):
+        return MegaNet(n_in, H, mode="noupdate", **kw), "conv"
     if name.startswith("mega"):
         return MegaNet(n_in, H, **kw), "conv"
     if name.startswith("gqa"):

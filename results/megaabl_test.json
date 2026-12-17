@@ -1,0 +1,76 @@
+{
+ "H": 1024,
+ "steps": 600,
+ "rows": [
+  {
+   "task": "mqar4",
+   "arm": "mega",
+   "ms": 112.55,
+   "acc": 0.3493,
+   "params": 5481215
+  },
+  {
+   "task": "mqar4",
+   "arm": "mega_noema",
+   "ms": 111.6,
+   "acc": 0.3212,
+   "params": 5481215
+  },
+  {
+   "task": "mqar4",
+   "arm": "mega_norel",
+   "ms": 112.78,
+   "acc": 0.343,
+   "params": 5481215
+  },
+  {
+   "task": "mqar4",
+   "arm": "mega_nogamma",
+   "ms": 100.66,
+   "acc": 0.3628,
+   "params": 5481215
+  },
+  {
+   "task": "mqar4",
+   "arm": "mega_noupdate",
+   "ms": 102.0,
+   "acc": 0.3678,
+   "params": 5481215
+  },
+  {
+   "task": "mqar8",
+   "arm": "mega",
+   "ms": 186.9,
+   "acc": 0.2975,
+   "params": 5481215
+  },
+  {
+   "task": "mqar8",
+   "arm": "mega_noema",
+   "ms": 177.04,
+   "acc": 0.2302,
+   "params": 5481215
+  },
+  {
+   "task": "mqar8",
+   "arm": "mega_norel",
+   "ms": 191.81,
+   "acc": 0.2919,
+   "params": 5481215
+  },
+  {
+   "task": "mqar8",
+   "arm": "mega_nogamma",
+   "ms": 167.56,
+   "acc": 0.309,
+   "params": 5481215
+  },
+  {
+   "task": "mqar8",
+   "arm": "mega_noupdate",
+   "ms": 161.09,
+   "acc": 0.3063,
+   "params": 5481215
+  }
+ ]
+}
