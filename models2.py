@@ -5021,6 +5021,40 @@ class SynthRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class InputDropRNN(nn.Module):
+    """输入 dropout RNN（§4fn，Srivastava et al. 2014；Zaremba et al. 2014 输入 dropout）：训练时对输入特征做 dropout。
+
+    训练时每个 forward 对输入 x（B,T,n_in）逐元素采样 mask ~ Bernoulli(keep=0.9)，x_drop = x ⊙ mask / keep；
+    eval 时关闭。动力学同 DenseRNN：h_t = tanh(lam·h_{t-1} + W_in x_drop,t + h_{t-1} Wᵀ)。
+    参数同 dense（1148928）。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.8, p=0.1):
+        super().__init__()
+        self.H, self.lam, self.p = H, float(lam), float(p)
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        if self.training and self.p > 0:
+            keep = 1.0 - self.p
+            xin = x * (torch.rand_like(x) < keep).float() / keep
+        else:
+            xin = x
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            h = torch.tanh(self.lam * h + self.W_in(xin[:, t]) + h @ self.W.t())
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -5085,6 +5119,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("idrop"):
+        return InputDropRNN(n_in, H, **kw), "rnn"
     if name.startswith("synth"):
         return SynthRNN(n_in, H, **kw), "conv"
     if name.startswith("alibi"):

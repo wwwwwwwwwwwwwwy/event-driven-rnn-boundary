@@ -93,9 +93,40 @@ class DelayedMatch:
         return x, y
 
 
+class MQARUnique(MQAR):
+    """同 MQAR 但 value 无放回抽样（n_pairs ≤ V）：检验 §4fm 的重复值计数捷径。
+
+    无重复时 count-max 只能随机破平 → 机会率 1/V。
+    """
+
+    def __init__(self, n_pairs=4, n_queries=2, n_keys=32, n_vals=16):
+        super().__init__(n_keys=n_keys, n_vals=n_vals, n_pairs=n_pairs, n_queries=n_queries)
+        self.name = "mqaru"
+
+    def make_batch(self, n, rng):
+        x = torch.zeros(n, self.seq_len, self.n_in)
+        y = torch.zeros(n, self.n_out, dtype=torch.long)
+        for i in range(n):
+            keys = rng.choice(self.K, size=self.n_pairs, replace=False)
+            vals = rng.choice(self.V, size=self.n_pairs, replace=False)
+            t = 0
+            for kk, vv in zip(keys, vals):
+                x[i, t, kk] = 1.0
+                x[i, t + 1, self.K + vv] = 1.0
+                t += 2
+            qs = rng.choice(self.n_pairs, size=self.n_queries, replace=False)
+            for qi, q in enumerate(qs):
+                x[i, t + qi, keys[q]] = 1.0
+            x[i, -1, 2 * self.K + self.V] = 1.0
+            y[i, 0] = int(vals[qs[0]])
+        return x, y
+
+
 TASKS = {
     "mqar4": lambda: MQAR(n_pairs=4),
     "mqar8": lambda: MQAR(n_pairs=8),
+    "mqar4u": lambda: MQARUnique(n_pairs=4),
+    "mqar8u": lambda: MQARUnique(n_pairs=8),
     "copy8": lambda: Copy(L=8),
     "copy16": lambda: Copy(L=16),
     "dmts": lambda: DelayedMatch(),

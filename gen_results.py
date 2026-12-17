@@ -7061,6 +7061,68 @@ def main():
                   "不代表完成了键值联想检索；dense 的 mqar8 0.078 是连捷径都没学到。全篇 mqar 数字都应带这条注脚。", "",
                   "**先例**：Synthesizer: Rethinking Self-Attention for Transformer Models（Tay et al.，ICML 2021，2005.00743）的 Factorized Random Synthesizer。",
                   "**新颖性：零。**", ""]
+        _mu = load("results/mqaru_test.json")
+        if _mu and _mu.get("rows"):
+            _g = {}
+            for _r in _mu["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4fn. 无重复值 MQAR 对照（mqar4u / mqar8u，value 无放回抽样）：验证 §4fm 的「重复值计数」捷径——eventc/synth/linattn 全部掉到 1/n_pairs 水平", "",
+                  "构造 `MQARUnique`（tasks2.py）：与 MQAR 完全相同，只把 value 从 `rng.integers(0, V, n_pairs)`（有放回）改成",
+                  "`rng.choice(V, n_pairs, replace=False)`（无放回），所以每个 value 计数都是 1、重复值计数捷径失效；",
+                  "此时「随机猜一个出现过的 value」= 1/n_pairs（mqar4u 0.25、mqar8u 0.125；实测 countmax 随机破平 0.2506 / 0.1251），全 16 类均匀机会 0.0625。",
+                  "H=1024，600 步，1 seed：", "",
+                  "| 任务 | 1/n_pairs | dense | eventc@16 | synth | linattn |", "|---|---|---|---|---|---|"]
+            _np = {"mqar4u": 0.25, "mqar8u": 0.125}
+            for _t in ("mqar4u", "mqar8u"):
+                if _t in _g:
+                    _r = _g[_t]
+                    L.append("| %s | %.3f | %.4f（%.1f ms） | %.4f（%.1f ms） | %.4f（%.1f ms） | %.4f（%.1f ms） |"
+                             % (_t, _np[_t],
+                                _r["dense"]["acc"], _r["dense"]["ms"],
+                                _r["eventc@16"]["acc"], _r["eventc@16"]["ms"],
+                                _r["synth"]["acc"], _r["synth"]["ms"],
+                                _r["linattn"]["acc"], _r["linattn"]["ms"]))
+            _a = _g["mqar4u"]
+            _b = _g["mqar8u"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **无重复时四个模型都在「随机猜一个出现过的 value」（1/n_pairs）附近**：mqar4u 0.2368~0.2583（1/4=0.25），"
+                  "mqar8u 0.1227~0.1264（1/8=0.125；dense 0.0616 是 1/16 均匀机会本身，连 present-value 都没学到）——没有模型达到按 query key 查 value 应有的水平。",
+                  "2. **与 §4fm 有放回任务对照，全部回落**：eventc mqar8 0.2605→%.4f、synth 0.2616→%.4f、linattn 0.2622→%.4f；"
+                  "mqar4：eventc 0.3411→%.4f、synth 0.3365→%.4f。说明它们在 mqar8 的约 0.26 是重复值计数捷径，不是联想回忆。"
+                  % (_b["eventc@16"]["acc"], _b["synth"]["acc"], _b["linattn"]["acc"],
+                     _a["eventc@16"]["acc"], _a["synth"]["acc"]),
+                  "3. **本轮宿主偏慢**：dense %.1f / %.1f ms vs 正常约 34 / 57。"
+                  % (_a["dense"]["ms"], _b["dense"]["ms"]), ""]
+        _id = load("results/idrop_test.json")
+        if _id and _id.get("rows"):
+            _g = {}
+            for _r in _id["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4fo. 输入 dropout RNN（idrop，Srivastava et al. 2014；Zaremba et al. 2014）：与 dense 持平（mqar4 0.2957、mqar8 0.0753）", "",
+                  "按指令试输入 dropout：训练时每个 forward 对输入 x 逐元素采样 `mask ~ Bernoulli(keep=0.9)`，`x_drop = x ⊙ mask / keep`；",
+                  "eval 关闭；动力学同 DenseRNN：`h_t = tanh(lam·h_{t-1} + W_in x_drop,t + h_{t-1} Wᵀ)`。参数同 dense（1148928）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：", "",
+                  "| 任务 | dense | eventc@16 | **idrop** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["idrop"]["acc"], _g[_t]["idrop"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **与 dense 持平**：mqar4 %.4f = dense %.4f（eventc %.4f）；mqar8 %.4f vs dense %.4f（eventc %.4f）——输入 dropout 对稠密 RNN 没帮助。"
+                  % (_4["idrop"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["idrop"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **速度同 dense**：%.1f / %.1f ms vs dense %.1f / %.1f ms、eventc %.1f / %.1f ms（本轮宿主偏慢，dense %.1f ms vs 正常约 34）。"
+                  % (_4["idrop"]["ms"], _8["idrop"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"],
+                     _4["eventc@16"]["ms"], _8["eventc@16"]["ms"], _4["dense"]["ms"]),
+                  "3. **参数同 dense**（%d）。" % _4["idrop"]["params"], "",
+                  "**先例**：Dropout: A Simple Way to Prevent Neural Networks from Overfitting（Srivastava et al. 2014，JMLR）；"
+                  "Recurrent Neural Network Regularization（Zaremba, Sutskever & Vinyals 2014，1409.2329，输入 dropout）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

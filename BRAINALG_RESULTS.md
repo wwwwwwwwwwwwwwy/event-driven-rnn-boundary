@@ -4899,6 +4899,43 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：
 **先例**：Synthesizer: Rethinking Self-Attention for Transformer Models（Tay et al.，ICML 2021，2005.00743）的 Factorized Random Synthesizer。
 **新颖性：零。**
 
+### 4fn. 无重复值 MQAR 对照（mqar4u / mqar8u，value 无放回抽样）：验证 §4fm 的「重复值计数」捷径——eventc/synth/linattn 全部掉到 1/n_pairs 水平
+
+构造 `MQARUnique`（tasks2.py）：与 MQAR 完全相同，只把 value 从 `rng.integers(0, V, n_pairs)`（有放回）改成
+`rng.choice(V, n_pairs, replace=False)`（无放回），所以每个 value 计数都是 1、重复值计数捷径失效；
+此时「随机猜一个出现过的 value」= 1/n_pairs（mqar4u 0.25、mqar8u 0.125；实测 countmax 随机破平 0.2506 / 0.1251），全 16 类均匀机会 0.0625。
+H=1024，600 步，1 seed：
+
+| 任务 | 1/n_pairs | dense | eventc@16 | synth | linattn |
+|---|---|---|---|---|---|
+| mqar4u | 0.250 | 0.2583（82.5 ms） | 0.2368（51.8 ms） | 0.2422（59.3 ms） | 0.2471（251.2 ms） |
+| mqar8u | 0.125 | 0.0616（134.8 ms） | 0.1227（97.1 ms） | 0.1254（92.0 ms） | 0.1264（381.2 ms） |
+
+**三条读数**：
+
+1. **无重复时四个模型都在「随机猜一个出现过的 value」（1/n_pairs）附近**：mqar4u 0.2368~0.2583（1/4=0.25），mqar8u 0.1227~0.1264（1/8=0.125；dense 0.0616 是 1/16 均匀机会本身，连 present-value 都没学到）——没有模型达到按 query key 查 value 应有的水平。
+2. **与 §4fm 有放回任务对照，全部回落**：eventc mqar8 0.2605→0.1227、synth 0.2616→0.1254、linattn 0.2622→0.1264；mqar4：eventc 0.3411→0.2368、synth 0.3365→0.2422。说明它们在 mqar8 的约 0.26 是重复值计数捷径，不是联想回忆。
+3. **本轮宿主偏慢**：dense 82.5 / 134.8 ms vs 正常约 34 / 57。
+
+### 4fo. 输入 dropout RNN（idrop，Srivastava et al. 2014；Zaremba et al. 2014）：与 dense 持平（mqar4 0.2957、mqar8 0.0753）
+
+按指令试输入 dropout：训练时每个 forward 对输入 x 逐元素采样 `mask ~ Bernoulli(keep=0.9)`，`x_drop = x ⊙ mask / keep`；
+eval 关闭；动力学同 DenseRNN：`h_t = tanh(lam·h_{t-1} + W_in x_drop,t + h_{t-1} Wᵀ)`。参数同 dense（1148928）。
+mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
+
+| 任务 | dense | eventc@16 | **idrop** |
+|---|---|---|---|
+| mqar4 | 0.2957（70.2 ms） | 0.3411（48.2 ms） | **0.2957（71.5 ms）** |
+| mqar8 | 0.0785（118.9 ms） | 0.2605（75.4 ms） | **0.0753（115.9 ms）** |
+
+**三条读数**：
+
+1. **与 dense 持平**：mqar4 0.2957 = dense 0.2957（eventc 0.3411）；mqar8 0.0753 vs dense 0.0785（eventc 0.2605）——输入 dropout 对稠密 RNN 没帮助。
+2. **速度同 dense**：71.5 / 115.9 ms vs dense 70.2 / 118.9 ms、eventc 48.2 / 75.4 ms（本轮宿主偏慢，dense 70.2 ms vs 正常约 34）。
+3. **参数同 dense**（1148928）。
+
+**先例**：Dropout: A Simple Way to Prevent Neural Networks from Overfitting（Srivastava et al. 2014，JMLR）；Recurrent Neural Network Regularization（Zaremba, Sutskever & Vinyals 2014，1409.2329，输入 dropout）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
