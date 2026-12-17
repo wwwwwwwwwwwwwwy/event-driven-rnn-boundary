@@ -7415,6 +7415,49 @@ def main():
                       % (_r0["mqar4"]["mqa"]["params"], _r0["mqar4"]["dense"]["params"]), "",
                       "**先例**：Fast Transformer Decoding: One Write-Head is All You Need（Shazeer 2019，1911.02150）的 MQA。",
                       "**新颖性：零。**", ""]
+        _gq = [load("results/gqa_test.json"), load("results/gqa_s1_test.json"), load("results/gqa_s2_test.json")]
+        if _gq and _gq[0] and _gq[0].get("rows"):
+            _seeds = []
+            for _rw in _gq:
+                if not _rw:
+                    continue
+                _gg = {}
+                for _r in _rw["rows"]:
+                    _gg.setdefault(_r["task"], {})[_r["arm"]] = _r
+                if "mqar4" in _gg and "mqar8" in _gg:
+                    _seeds.append(_gg)
+            if _seeds:
+                L += ["### 4fw. 分组查询注意力 GQA（gqa，Ainslie et al. 2023，8 查询头 / 2 KV 组）：3-seed 均值 mqar4 −0.0022（2 低 1 高）、mqar8 +0.0036（3 个 seed 均略高，千分之三到五）", "",
+                      "按指令试 GQA：`q = Wq x → (B,T,8,128)`；`k = Wk x → (B,T,2,128)`、`v = Wv x → (B,T,2,128)`；",
+                      "repeat_interleave 4 次到 8 头后：`logits_h = q_h·k_g(h)/√128`（j ≤ i 因果 mask）→ softmax → 乘 `v_g(h)` → 拼接 → W_o。",
+                      "参数 1200128（dense 1148928，约 1.04 倍）。mqar4 与 mqar8，H=1024，600 步，3 seeds（seed 0 / 1 / 2），lr=1e-3：", "",
+                      "| 任务 | seed | dense | eventc@16 | **gqa** |", "|---|---|---|---|---|"]
+                for _si, _gg in enumerate(_seeds):
+                    for _t in ("mqar4", "mqar8"):
+                        if _t in _gg and all(_a in _gg[_t] for _a in ("dense", "eventc@16", "gqa")):
+                            L.append("| %s | %d | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                                     % (_t, _si, _gg[_t]["dense"]["acc"], _gg[_t]["dense"]["ms"],
+                                        _gg[_t]["eventc@16"]["acc"], _gg[_t]["eventc@16"]["ms"],
+                                        _gg[_t]["gqa"]["acc"], _gg[_t]["gqa"]["ms"]))
+                _n = len(_seeds)
+                _mn = {}
+                for _t in ("mqar4", "mqar8"):
+                    for _a in ("dense", "eventc@16", "gqa"):
+                        _mn[(_t, _a)] = sum(_gg[_t][_a]["acc"] for _gg in _seeds) / _n
+                _r0 = _seeds[0]
+                L += ["",
+                      "**三条读数**：", "",
+                      "1. **3-seed 均值：mqar4 低于 eventc、mqar8 略高于 eventc（千分之三到五）**：mqar4 gqa 均值 %.4f vs eventc %.4f（%+.4f），"
+                      "逐 seed 差 −0.0063 / −0.0061 / +0.0059；mqar8 %.4f vs %.4f（%+.4f），逐 seed 差 +0.0028 / +0.0055 / +0.0025——"
+                      "3 个 seed 同向略高但幅度 0.3~0.5 个百分点，且 mqar8 正在 §4fm/§4fn 的计数捷径区（无重复对照里同类模型都跌回 1/8）。"
+                      % (_mn[("mqar4", "gqa")], _mn[("mqar4", "eventc@16")], _mn[("mqar4", "gqa")] - _mn[("mqar4", "eventc@16")],
+                         _mn[("mqar8", "gqa")], _mn[("mqar8", "eventc@16")], _mn[("mqar8", "gqa")] - _mn[("mqar8", "eventc@16")]),
+                      "2. **比 dense 略快、比 eventc 慢**：seed0 31.5 / 49.5 ms vs dense 32.9 / 54.2 ms、eventc 23.3 / 37.2 ms；"
+                      "seed1 31.2 / 48.8 ms vs dense 33.4 / 55.1 ms、eventc 22.4 / 37.3 ms——本轮宿主速度正常（dense 32.9 ms）。",
+                      "3. **参数 %d**（dense %d，约 1.04 倍）。"
+                      % (_r0["mqar4"]["gqa"]["params"], _r0["mqar4"]["dense"]["params"]), "",
+                      "**先例**：GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints"
+                      "（Ainslie, Lee-Thorp, de Jong, Zemlyanskiy, Lebrón & Sanghai 2023，2305.13245）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

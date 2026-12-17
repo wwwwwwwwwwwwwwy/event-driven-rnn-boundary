@@ -5389,6 +5389,43 @@ class MQAAttention(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class GQAAttention(nn.Module):
+    """分组查询注意力 GQA（§4fw，Ainslie et al. 2023）：8 个查询头、2 个 KV 组（每组 4 个查询头共享一组 K/V）。
+
+    q = Wq x → (B,T,8,128)；k = Wk x → (B,T,2,128)，v = Wv x → (B,T,2,128)；
+    repeat_interleave 4 次到 8 头后：logits_h = q_h·k_g(h)/√128（j ≤ i 因果 mask）→ softmax → 乘 v_g(h) → 拼接 → W_o。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8, groups=2):
+        super().__init__()
+        self.H, self.heads, self.groups = H, int(heads), int(groups)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, self.groups * self.d)
+        self.Wv = nn.Linear(n_in, self.groups * self.d)
+        self.Wo = nn.Linear(H, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        q = self.Wq(x).view(B, T, hh, dd)
+        rep = hh // self.groups
+        k = self.Wk(x).view(B, T, self.groups, dd).repeat_interleave(rep, dim=2)
+        v = self.Wv(x).view(B, T, self.groups, dd).repeat_interleave(rep, dim=2)
+        logits = torch.einsum("bihd,bjhd->bhij", q, k) / math.sqrt(dd)
+        mask = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1)
+        logits = logits.masked_fill(mask[None, None, :, :], float("-inf"))
+        att = torch.softmax(logits, dim=-1)
+        o = torch.einsum("bhij,bjhd->bihd", att, v).reshape(B, T, self.H)
+        y = self.Wo(o)
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -5453,6 +5490,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("gqa"):
+        return GQAAttention(n_in, H, **kw), "conv"
     if name.startswith("mqa"):
         return MQAAttention(n_in, H, **kw), "conv"
     if name.startswith("mla"):

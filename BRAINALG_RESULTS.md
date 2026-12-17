@@ -5095,6 +5095,29 @@ lr 扫描（seed0）：lr=1e-3 0.3415 / 0.2579、lr=3e-4 0.3389 / 0.2598、lr=3e
 **先例**：Fast Transformer Decoding: One Write-Head is All You Need（Shazeer 2019，1911.02150）的 MQA。
 **新颖性：零。**
 
+### 4fw. 分组查询注意力 GQA（gqa，Ainslie et al. 2023，8 查询头 / 2 KV 组）：3-seed 均值 mqar4 −0.0022（2 低 1 高）、mqar8 +0.0036（3 个 seed 均略高，千分之三到五）
+
+按指令试 GQA：`q = Wq x → (B,T,8,128)`；`k = Wk x → (B,T,2,128)`、`v = Wv x → (B,T,2,128)`；
+repeat_interleave 4 次到 8 头后：`logits_h = q_h·k_g(h)/√128`（j ≤ i 因果 mask）→ softmax → 乘 `v_g(h)` → 拼接 → W_o。
+参数 1200128（dense 1148928，约 1.04 倍）。mqar4 与 mqar8，H=1024，600 步，3 seeds（seed 0 / 1 / 2），lr=1e-3：
+
+| 任务 | seed | dense | eventc@16 | **gqa** |
+|---|---|---|---|---|
+| mqar4 | 0 | 0.2957（32.9 ms） | 0.3411（23.2 ms） | **0.3348（31.5 ms）** |
+| mqar8 | 0 | 0.0785（54.1 ms） | 0.2605（37.2 ms） | **0.2633（49.5 ms）** |
+| mqar4 | 1 | 0.2993（33.4 ms） | 0.3402（22.4 ms） | **0.3341（31.2 ms）** |
+| mqar8 | 1 | 0.0720（55.1 ms） | 0.2617（37.3 ms） | **0.2672（48.8 ms）** |
+| mqar4 | 2 | 0.2939（34.5 ms） | 0.3323（24.1 ms） | **0.3382（31.9 ms）** |
+| mqar8 | 2 | 0.0708（55.8 ms） | 0.2607（37.5 ms） | **0.2632（51.4 ms）** |
+
+**三条读数**：
+
+1. **3-seed 均值：mqar4 低于 eventc、mqar8 略高于 eventc（千分之三到五）**：mqar4 gqa 均值 0.3357 vs eventc 0.3379（-0.0022），逐 seed 差 −0.0063 / −0.0061 / +0.0059；mqar8 0.2646 vs 0.2610（+0.0036），逐 seed 差 +0.0028 / +0.0055 / +0.0025——3 个 seed 同向略高但幅度 0.3~0.5 个百分点，且 mqar8 正在 §4fm/§4fn 的计数捷径区（无重复对照里同类模型都跌回 1/8）。
+2. **比 dense 略快、比 eventc 慢**：seed0 31.5 / 49.5 ms vs dense 32.9 / 54.2 ms、eventc 23.3 / 37.2 ms；seed1 31.2 / 48.8 ms vs dense 33.4 / 55.1 ms、eventc 22.4 / 37.3 ms——本轮宿主速度正常（dense 32.9 ms）。
+3. **参数 1200128**（dense 1148928，约 1.04 倍）。
+
+**先例**：GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints（Ainslie, Lee-Thorp, de Jong, Zemlyanskiy, Lebrón & Sanghai 2023，2305.13245）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
