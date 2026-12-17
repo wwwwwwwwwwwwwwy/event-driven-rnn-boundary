@@ -5100,6 +5100,60 @@ class RelPosAttention(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class ConformerNet(nn.Module):
+    """Conformer-lite（§4fq，Gulati et al. 2020）：因果 MHSA 块 + 卷积模块（GLU + 深度可分离因果卷积）残差串接。
+
+    u = W_in x；z = LayerNorm(u)；8 头因果注意力（无位置偏置）→ W_o → y = u + attn；
+    c = LayerNorm(y)；pointwise 扩 2H 后 GLU（a⊙σ(b)）；因果 depthwise Conv1d(k=4) → Swish → pointwise 回 H；
+    y = y + conv_out。简化：单块、无 Macaron FFN、无相对正余弦编码、无 BN。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8, k=4):
+        super().__init__()
+        self.H, self.heads, self.k = H, int(heads), int(k)
+        self.d = H // self.heads
+        self.Ein = nn.Linear(n_in, H)
+        self.ln1 = nn.LayerNorm(H)
+        self.Wq = nn.Linear(H, H)
+        self.Wk = nn.Linear(H, H)
+        self.Wv = nn.Linear(H, H)
+        self.Wo = nn.Linear(H, H)
+        self.ln2 = nn.LayerNorm(H)
+        self.up = nn.Linear(H, 2 * H)
+        self.dw = nn.Conv1d(H, H, self.k, groups=H)
+        self.Pw = nn.Linear(H, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        u = self.Ein(x)
+        z = self.ln1(u)
+        q = self.Wq(z).view(B, T, hh, dd)
+        k_ = self.Wk(z).view(B, T, hh, dd)
+        v = self.Wv(z).view(B, T, hh, dd)
+        logits = torch.einsum("bihd,bjhd->bhij", q, k_) / math.sqrt(dd)
+        mask = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1)
+        logits = logits.masked_fill(mask[None, None, :, :], float("-inf"))
+        att = torch.softmax(logits, dim=-1)
+        o = torch.einsum("bhij,bjhd->bihd", att, v).reshape(B, T, self.H)
+        y = u + self.Wo(o)
+        c = self.ln2(y)
+        g = self.up(c)
+        a, b = g.chunk(2, dim=-1)
+        g = a * torch.sigmoid(b)
+        gt = g.transpose(1, 2)
+        gp = torch.nn.functional.pad(gt, (self.k - 1, 0))
+        cv = self.dw(gp)[:, :, :T].transpose(1, 2)
+        cv = torch.nn.functional.silu(cv)
+        y = y + self.Pw(cv)
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -5164,6 +5218,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("conformer"):
+        return ConformerNet(n_in, H, **kw), "conv"
     if name.startswith("relpos"):
         return RelPosAttention(n_in, H, **kw), "conv"
     if name.startswith("idrop"):

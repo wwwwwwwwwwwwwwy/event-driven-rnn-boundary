@@ -4961,6 +4961,26 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
 **先例**：Self-Attention with Relative Position Representations（Shaw, Uszkoreit & Vaswani，NAACL 2018，1803.02155）。
 **新颖性：零。**
 
+### 4fq. Conformer-lite（conformer，MHSA + 卷积模块，Gulati et al. 2020）：mqar4 0.2852~0.2986、mqar8 0.1516~0.1573，远低于 eventc，极慢
+
+按指令试 Conformer（单块、因果）：`u = W_in x`；LayerNorm；8 头因果注意力（无位置偏置）→ W_o → `y = u + attn`；LayerNorm；
+pointwise 扩 2H 后 GLU（`a⊙σ(b)`）；因果 depthwise Conv1d(k=4) → Swish → pointwise 回 H；残差相加。
+简化：无 Macaron FFN、无相对正余弦编码、无 BN。参数 7456768（dense 1148928，约 6.5 倍）。
+mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **conformer (lr=1e-3)** | conformer (lr=3e-4) |
+|---|---|---|---|---|
+| mqar4 | 0.2957（39.7 ms） | 0.3411（24.0 ms） | **0.2852（291.6 ms）** | 0.2986（204.3 ms） |
+| mqar8 | 0.0785（109.7 ms） | 0.2605（75.5 ms） | **0.1573（360.7 ms）** | 0.1516（324.3 ms） |
+
+**三条读数**：
+
+1. **都远低于 eventc**：lr=1e-3 时 mqar4 0.2852（甚至低于 dense 0.2957）、mqar8 0.1573；lr=3e-4 时 mqar4 0.2986（≈dense）、mqar8 0.1516（eventc 0.3411 / 0.2605）。
+2. **极慢**：291.6 / 360.7 ms（1e-3）、204.3 / 324.3 ms（3e-4）vs dense 39.7 / 109.7 ms、eventc 24.0 / 75.5 ms——五个 H×H 级投影（Wq/Wk/Wv/Wo/up/Pw）叠 attention + 卷积；本轮宿主 mqar8 偏慢（dense 109.7 ms vs 正常约 57）。
+3. **参数 7456768**（dense 1148928，约 6.5 倍）。
+
+**先例**：Conformer: Convolution-augmented Transformer for Speech Recognition（Gulati et al.，Interspeech 2020，2005.08100）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

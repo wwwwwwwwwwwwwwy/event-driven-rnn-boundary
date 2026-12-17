@@ -1,0 +1,20 @@
+{
+ "H": 1024,
+ "steps": 600,
+ "rows": [
+  {
+   "task": "mqar4",
+   "arm": "conformer@3e-4",
+   "ms": 204.33,
+   "acc": 0.2986,
+   "params": 7456768
+  },
+  {
+   "task": "mqar8",
+   "arm": "conformer@3e-4",
+   "ms": 324.3,
+   "acc": 0.1516,
+   "params": 7456768
+  }
+ ]
+}

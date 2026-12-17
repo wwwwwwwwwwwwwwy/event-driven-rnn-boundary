@@ -7167,6 +7167,48 @@ def main():
                       % (_r0["mqar4"]["relpos"]["params"], _r0["mqar4"]["dense"]["params"]), "",
                       "**先例**：Self-Attention with Relative Position Representations（Shaw, Uszkoreit & Vaswani，NAACL 2018，1803.02155）。",
                       "**新颖性：零。**", ""]
+        _cf = load("results/conformer_test.json")
+        _cl = load("results/conformerlr_test.json")
+        if _cf and _cf.get("rows"):
+            _g = {}
+            for _r in _cf["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            _gg = {}
+            if _cl and _cl.get("rows"):
+                for _r in _cl["rows"]:
+                    _gg.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4fq. Conformer-lite（conformer，MHSA + 卷积模块，Gulati et al. 2020）：mqar4 0.2852~0.2986、mqar8 0.1516~0.1573，远低于 eventc，极慢", "",
+                  "按指令试 Conformer（单块、因果）：`u = W_in x`；LayerNorm；8 头因果注意力（无位置偏置）→ W_o → `y = u + attn`；LayerNorm；",
+                  "pointwise 扩 2H 后 GLU（`a⊙σ(b)`）；因果 depthwise Conv1d(k=4) → Swish → pointwise 回 H；残差相加。",
+                  "简化：无 Macaron FFN、无相对正余弦编码、无 BN。参数 7456768（dense 1148928，约 6.5 倍）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | **conformer (lr=1e-3)** | conformer (lr=3e-4) |", "|---|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    _a = _gg[_t]["conformer@3e-4"] if (_t in _gg and "conformer@3e-4" in _gg[_t]) else None
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** | %s |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["conformer"]["acc"], _g[_t]["conformer"]["ms"],
+                                ("%.4f（%.1f ms）" % (_a["acc"], _a["ms"])) if _a else "—"))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            _a4 = _gg["mqar4"]["conformer@3e-4"]
+            _a8 = _gg["mqar8"]["conformer@3e-4"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **都远低于 eventc**：lr=1e-3 时 mqar4 %.4f（甚至低于 dense %.4f）、mqar8 %.4f；"
+                  "lr=3e-4 时 mqar4 %.4f（≈dense）、mqar8 %.4f（eventc %.4f / %.4f）。"
+                  % (_4["conformer"]["acc"], _4["dense"]["acc"], _8["conformer"]["acc"],
+                     _a4["acc"], _a8["acc"], _4["eventc@16"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **极慢**：%.1f / %.1f ms（1e-3）、%.1f / %.1f ms（3e-4）vs dense %.1f / %.1f ms、eventc %.1f / %.1f ms——"
+                  "五个 H×H 级投影（Wq/Wk/Wv/Wo/up/Pw）叠 attention + 卷积；本轮宿主 mqar8 偏慢（dense %.1f ms vs 正常约 57）。"
+                  % (_4["conformer"]["ms"], _8["conformer"]["ms"], _a4["ms"], _a8["ms"],
+                     _4["dense"]["ms"], _8["dense"]["ms"], _4["eventc@16"]["ms"], _8["eventc@16"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d，约 6.5 倍）。"
+                  % (_4["conformer"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Conformer: Convolution-augmented Transformer for Speech Recognition"
+                  "（Gulati et al.，Interspeech 2020，2005.08100）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
