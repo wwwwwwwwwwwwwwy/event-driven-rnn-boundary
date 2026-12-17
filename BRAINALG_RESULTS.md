@@ -5388,6 +5388,32 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：MoBA: Mixture of Block Attention for Long-Context LLMs（Lu et al. 2025，Moonshot AI，arXiv:2502.13189，NeurIPS 2025）的分块 top-k 路由注意力。**新颖性：零。**
 
+### 4gj. Gated Attention（gatedattn，Qiu et al. 2025，2505.06708）：SDPA 输出乘头专属 sigmoid 门，3-seed 均值 mqar4 0.3344 vs eventc 0.3379（-0.0035，2 低 1 高）、mqar8 0.2627 vs 0.2610（+0.0017，2 高 1 低）——mqar4 低于 eventc、mqar8 噪声内略高
+
+按 Qwen Gated Attention 实现（G1 位置、head-specific、multiplicative、sigmoid）：8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；因果 softmax 注意力得每头输出 o_t ∈ R^{128}；门 g_t = σ(W_gate x_t) ∈ R^{8}（每个头一个标量，per-token、per-head）；o'_t = g_t ⊙ o_t（逐头乘），拼接 → W_o。即论文 Eq. 5 的 Y' = Y ⊙ σ(XW_θ)。参数 1351440（dense 1148928 的约 1.18 倍）。H=1024，600 步，lr=1e-3：
+
+seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **gatedattn** |
+|---|---|---|---|
+| mqar4 | 0.2957（66.7 ms） | 0.3411（21.0 ms） | **0.3329（36.6 ms）** |
+| mqar8 | 0.0785（60.1 ms） | 0.2605（52.2 ms） | **0.2620（77.7 ms）** |
+
+3-seed 复核（seed 1/2 单独补跑，results/gatedattn_s1_test.json、gatedattn_s2_test.json；eventc@16 取同 seed 的 §4fx 三条记录）：
+
+| 任务 | seed 0 | seed 1 | seed 2 | 3-seed 均值 | eventc@16 3-seed 均值 | 差 | 逐 seed 对比 |
+|---|---|---|---|---|---|---|---|
+| mqar4 | 0.3329 | 0.3324 | 0.3378 | 0.3344 | 0.3379 | -0.0035 | 2 低 1 高 |
+| mqar8 | 0.2620 | 0.2664 | 0.2596 | 0.2627 | 0.2610 | +0.0017 | 2 高 1 低 |
+
+**三条读数**：
+
+1. **mqar4 低于 eventc、mqar8 噪声内略高**：mqar4 3-seed 均值 0.3344 vs 0.3379（-0.0035，seed0/1 低、seed2 高）；mqar8 0.2627 vs 0.2610（+0.0017，seed0/1 高、seed2 低）——mqar8 的 +0.0017 与 stick/relpos 同属千分位噪声档，未超过 eventc；整体不如「无门」的 stick/TTT-Linear 贴近。
+2. **时间**：seed 0 时 36.6 / 77.7 ms vs dense 66.7 / 60.1 ms、eventc 21.0 / 52.2 ms（本轮宿主抖动大——dense mqar4 66.7 ms 而 mqar8 60.1 ms——只作同轮相对比较；seed 1/2 的 gatedattn 为 45.0 / 73.3 与 33.5 / 65.0 ms）。
+3. **参数 1351440**（dense 1148928 的约 1.18 倍）。
+
+**先例**：Gated Attention for Large Language Models: Non-linearity, Sparsity, and Attention-Sink-Free（Qiu et al. 2025，arXiv:2505.06708，NeurIPS 2025 最佳论文）的 head-specific sigmoid SDPA output gating。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
