@@ -4608,6 +4608,27 @@ mqar4 与 mqar8，H=1024，600 步，3 seeds（seed 0 / 1 / 2）：
 
 **先例**：Hyena Hierarchy: Towards Larger Convolutional Language Models（Poli et al.，ICML 2023，2302.10866；Hyena 二阶即 H3 的推广）。**新颖性：零。**
 
+### 4fa. 因果 gMLP（gmlp，SGU 空间门控，Liu et al. 2021）：三个 lr 都在随机水平（0.0612~0.0667）
+
+按指令试 gMLP：`Z = gelu(W1 x)`（2H 维）拆成 `Z1, Z2`；`v = LayerNorm(Z2)`；
+`f_sgu` 为跨序列维的线性投影（下三角因果 W，T×T，初始近零、bias 1）：`s = Σ_{t≤s} W[s,t] v_t + b`，
+SGU = `Z1 ⊙ s`；`Y = W2(SGU)`；Ws 为 64×64 参数、用时切片 T×T；无位置编码、无递归。
+参数 1257472（dense 1148928，约 1.09 倍；Ws 仅 4096）。mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **gmlp (lr=1e-3)** | gmlp (lr=2e-4) | gmlp (lr=1e-4) |
+|---|---|---|---|---|---|
+| mqar4 | 0.2957（101.1 ms） | 0.3411（81.9 ms） | **0.0612（78.7 ms）** | 0.0622（56.9 ms） | 0.0622（42.5 ms） |
+| mqar8 | 0.0785（126.3 ms） | 0.2605（79.9 ms） | **0.0667（88.3 ms）** | 0.0650（82.2 ms） | 0.0650（83.5 ms） |
+
+**三条读数**：
+
+1. **三个 lr 都在随机水平（1/16=0.0625 附近）**：mqar4 0.0612 / 0.0622 / 0.0622（dense 0.2957，eventc 0.3411）；mqar8 0.0667 / 0.0650 / 0.0650（dense 0.0785，eventc 0.2605）——静态、与内容无关的跨时间线性混合（SGU）学不会键值检索。
+2. **速度与 dense 同量级或更快**：lr=1e-3 下 78.7 / 88.3 ms vs dense 101.1 / 126.3 ms、eventc 81.9 / 79.9 ms（本轮宿主偏慢且波动：dense 101.1 ms vs 正常约 34）。
+3. **参数 1257472**（dense 1148928，约 1.09 倍）。
+
+**先例**：Pay Attention to MLPs（Liu, Dai, So & Le，NeurIPS 2021，2105.08050）的 gMLP / SGU。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

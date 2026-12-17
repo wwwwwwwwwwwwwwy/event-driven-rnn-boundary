@@ -6516,6 +6516,50 @@ def main():
                       % (_r0["mqar4"]["hyena"]["params"], _r0["mqar4"]["dense"]["params"]), "",
                       "**先例**：Hyena Hierarchy: Towards Larger Convolutional Language Models"
                       "（Poli et al.，ICML 2023，2302.10866；Hyena 二阶即 H3 的推广）。**新颖性：零。**", ""]
+        _gm = load("results/gmlp_test.json")
+        _gl = load("results/gmlplr_test.json")
+        if _gm and _gm.get("rows"):
+            _g = {}
+            for _r in _gm["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            _gg = {}
+            if _gl and _gl.get("rows"):
+                for _r in _gl["rows"]:
+                    _gg.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4fa. 因果 gMLP（gmlp，SGU 空间门控，Liu et al. 2021）：三个 lr 都在随机水平（0.0612~0.0667）", "",
+                  "按指令试 gMLP：`Z = gelu(W1 x)`（2H 维）拆成 `Z1, Z2`；`v = LayerNorm(Z2)`；",
+                  "`f_sgu` 为跨序列维的线性投影（下三角因果 W，T×T，初始近零、bias 1）：`s = Σ_{t≤s} W[s,t] v_t + b`，",
+                  "SGU = `Z1 ⊙ s`；`Y = W2(SGU)`；Ws 为 64×64 参数、用时切片 T×T；无位置编码、无递归。",
+                  "参数 1257472（dense 1148928，约 1.09 倍；Ws 仅 4096）。mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | **gmlp (lr=1e-3)** | gmlp (lr=2e-4) | gmlp (lr=1e-4) |", "|---|---|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    _a = _gg[_t]["gmlp@2e-4"] if (_t in _gg and "gmlp@2e-4" in _gg[_t]) else None
+                    _b = _gg[_t]["gmlp@1e-4"] if (_t in _gg and "gmlp@1e-4" in _gg[_t]) else None
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** | %s | %s |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["gmlp"]["acc"], _g[_t]["gmlp"]["ms"],
+                                ("%.4f（%.1f ms）" % (_a["acc"], _a["ms"])) if _a else "—",
+                                ("%.4f（%.1f ms）" % (_b["acc"], _b["ms"])) if _b else "—"))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **三个 lr 都在随机水平（1/16=0.0625 附近）**：mqar4 %.4f / %.4f / %.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 %.4f / %.4f / %.4f（dense %.4f，eventc %.4f）——静态、与内容无关的跨时间线性混合（SGU）学不会键值检索。"
+                  % (_4["gmlp"]["acc"], _gg["mqar4"]["gmlp@2e-4"]["acc"], _gg["mqar4"]["gmlp@1e-4"]["acc"],
+                     _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["gmlp"]["acc"], _gg["mqar8"]["gmlp@2e-4"]["acc"], _gg["mqar8"]["gmlp@1e-4"]["acc"],
+                     _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **速度与 dense 同量级或更快**：lr=1e-3 下 %.1f / %.1f ms vs dense %.1f / %.1f ms、eventc %.1f / %.1f ms"
+                  "（本轮宿主偏慢且波动：dense %.1f ms vs 正常约 34）。"
+                  % (_4["gmlp"]["ms"], _8["gmlp"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"],
+                     _4["eventc@16"]["ms"], _8["eventc@16"]["ms"], _4["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d，约 1.09 倍）。"
+                  % (_4["gmlp"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Pay Attention to MLPs（Liu, Dai, So & Le，NeurIPS 2021，2105.08050）的 gMLP / SGU。",
+                  "**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

@@ -4522,6 +4522,41 @@ class HyenaNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class CausalGMLP(nn.Module):
+    """因果 gMLP（§4fa，Liu et al. 2021）：无注意力的 MLP token mixer + 空间门控单元 SGU。
+
+    Z = gelu(W1 x)（2H 维）拆成 Z1, Z2；v = LayerNorm(Z2)；
+    f_sgu 为跨序列维的线性投影（下三角因果 W，T×T，初始近零 + bias 1）：
+    s = einsum(B,T,H)×(T,T) 因果 + b，SGU = Z1 ⊙ s；Y = W2(SGU)，输出 y_t。
+    Ws 为 64×64 参数、用时切片 T×T；无位置编码、无递归。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, maxT=64):
+        super().__init__()
+        self.H, self.maxT = H, int(maxT)
+        self.W1 = nn.Linear(n_in, 2 * H)
+        self.W2 = nn.Linear(H, H)
+        self.ln = nn.LayerNorm(H)
+        self.Ws = nn.Parameter(torch.randn(self.maxT, self.maxT) * 0.01)
+        self.b = nn.Parameter(torch.ones(H))
+        self.register_buffer("tril", torch.tril(torch.ones(self.maxT, self.maxT)))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        z = torch.nn.functional.gelu(self.W1(x))
+        z1, z2 = z.chunk(2, dim=-1)
+        v = self.ln(z2)
+        W = self.Ws[:T, :T] * self.tril[:T, :T]
+        s = torch.einsum("bth,ts->bsh", v, W) + self.b
+        y = self.W2(z1 * s)
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -4586,6 +4621,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("gmlp"):
+        return CausalGMLP(n_in, H, **kw), "conv"
     if name.startswith("hyena"):
         return HyenaNet(n_in, H, **kw), "rnn"
     if name.startswith("onlstm"):
