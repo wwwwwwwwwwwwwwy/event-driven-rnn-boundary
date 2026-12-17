@@ -5860,6 +5860,23 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：Compressive Transformers for Long-Range Sequence Modelling（Rae, Potapenko, Jayakumar, Hillier & Lillicrap 2019，arXiv:1911.05507）的段级压缩记忆。**新颖性：零。**
 
+### 4he. Perceiver-lite（perceiver，Jaegle et al. 2021，2103.03206）：因果潜变量瓶颈（8 个 learned latent 逐步交叉注意力），mqar4 0.3395（贴近 −0.0016）/ mqar8 0.2411（低于 −0.0194）；极慢 7.7~9.2 倍
+
+按 Perceiver 实现（因果逐 token 版）：内部宽 512、4 头 d_k=128；e_t = emb(x_t)（Linear n_in→512）；潜变量 Z ∈ R^{8×512}（8 个可学习初始向量）；每步 t：(1) 潜变量更新 Z ← Z + W_o1(CrossAttn(Q=W_q1 Z, K/V=W_k1/W_v1 [Z; e_t]))（潜变量看自身 + 当前输入，严格因果）；(2) 读出 o_t = W_o2(CrossAttn(Q=W_q2 e_t, K/V=W_k2/W_v2 Z))；y_t = W_out(o_t)（512 → 1024）。参数 2680832（dense 1148928 的约 2.33 倍）。H=1024，600 步，1 seed（lr=1e-3；dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **perceiver** |
+|---|---|---|---|
+| mqar4 | 0.2957（35.2 ms） | 0.3411（23.5 ms） | **0.3395（270.2 ms）** |
+| mqar8 | 0.0785（53.5 ms） | 0.2605（34.8 ms） | **0.2411（491.4 ms）** |
+
+**三条读数**：
+
+1. **mqar4 贴近、mqar8 低于**：mqar4 0.3395 vs eventc 0.3411（-0.0016）、vs dense 0.2957（+0.0438）；mqar8 0.2411 vs eventc 0.2605（-0.0194）、vs dense 0.0785（+0.1626）——8 个 512 维 latent 的瓶颈对 mqar8 的 8 对 key→value 精确回忆不够用（比 MoBA 的 −0.0161、feedback 的 −0.0157 还略低）。
+2. **未做 3-seed**：mqar4 的贴近在普通注意力档（0.332~0.340）的 seed 波动内，mqar8 低 0.0194 超过噪声档；且每 seed 约 7.6 分钟（270 / 491 ms 每步）。
+3. **极慢、参数大**：270.2 / 491.4 ms vs dense 35.2 / 53.5 ms、eventc 23.5 / 34.8 ms（约 7.7 / 9.2 倍 dense、11.5 / 14.1 倍 eventc；本轮宿主正常，dense 35.2 ms）——逐 t 循环里两次小注意力（8×9 与 1×8）的 Python/pytorch 开销；参数 2680832（dense 的约 2.33 倍）。
+
+**先例**：Perceiver: General Perception with Iterative Attention（Jaegle et al. 2021，arXiv:2103.03206，ICML 2021）的潜变量瓶颈交叉注意力。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

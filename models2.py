@@ -6954,6 +6954,61 @@ class CompressiveLite(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class PerceiverLite(nn.Module):
+    """Perceiver-lite（§4he，Jaegle et al. 2021，2103.03206）：因果潜变量瓶颈（learned latent array 逐步交叉注意力）。
+
+    内部宽 512、4 头 d_k=128；e_t = emb(x_t)（Linear n_in→512）；潜变量 Z ∈ R^{8×512}（8 个可学习初始向量）；
+    每步 t：
+      (1) 潜变量更新：Z ← Z + W_o1(CrossAttn(Q=W_q1 Z, K/V=W_k1/W_v1 [Z; e_t]))（潜变量看自身 + 当前输入，严格因果）；
+      (2) 读出：y_t = W_out( W_o2(CrossAttn(Q=W_q2 e_t, K/V=W_k2/W_v2 Z)) )（当前输入只看潜变量，512 → 1024）。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, d=512, m=8, heads=4):
+        super().__init__()
+        self.H, self.d, self.m, self.heads = H, int(d), int(m), int(heads)
+        self.hd = self.d // self.heads
+        self.emb = nn.Linear(n_in, self.d)
+        self.Z0 = nn.Parameter(torch.randn(self.m, self.d) * 0.02)
+        self.Wq1 = nn.Linear(self.d, self.d)
+        self.Wk1 = nn.Linear(self.d, self.d)
+        self.Wv1 = nn.Linear(self.d, self.d)
+        self.Wo1 = nn.Linear(self.d, self.d)
+        self.Wq2 = nn.Linear(self.d, self.d)
+        self.Wk2 = nn.Linear(self.d, self.d)
+        self.Wv2 = nn.Linear(self.d, self.d)
+        self.Wo2 = nn.Linear(self.d, self.d)
+        self.Wout = nn.Linear(self.d, H)
+
+    def _attn(self, q, k, v, B, nq, nk):
+        hh, dd = self.heads, self.hd
+        q = q.view(B, nq, hh, dd)
+        k = k.view(B, nk, hh, dd)
+        v = v.view(B, nk, hh, dd)
+        lg = torch.einsum("bihd,bjhd->bhij", q, k) / math.sqrt(dd)
+        at = torch.softmax(lg, dim=-1)
+        return torch.einsum("bhij,bjhd->bihd", at, v).reshape(B, nq, self.d)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        e = self.emb(x)
+        Z = self.Z0[None].expand(B, self.m, self.d)
+        outs = []
+        for t in range(T):
+            et = e[:, t]
+            kv_src = torch.cat([Z, et[:, None]], dim=1)
+            o1 = self._attn(self.Wq1(Z), self.Wk1(kv_src), self.Wv1(kv_src), B, self.m, self.m + 1)
+            Z = Z + self.Wo1(o1)
+            o2 = self._attn(self.Wq2(et)[:, None], self.Wk2(Z), self.Wv2(Z), B, 1, self.m)[:, 0]
+            outs.append(self.Wo2(o2))
+        Y = self.Wout(torch.stack(outs, dim=1))
+        return [Y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -7018,6 +7073,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("perceiver"):
+        return PerceiverLite(n_in, H, **kw), "conv"
     if name.startswith("compressive"):
         return CompressiveLite(n_in, H, **kw), "conv"
     if name.startswith("sinklogit"):
