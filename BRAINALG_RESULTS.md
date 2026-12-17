@@ -4668,6 +4668,25 @@ SGU = `Z1 ⊙ s`；`Y = W2(SGU)`；Ws 为 64×64 参数、用时切片 T×T；�
 
 **先例**：Mogrifier LSTM（Melis, Kočiský & Blunsom，ICLR 2020，1909.01792）。**新颖性：零。**
 
+### 4fd. 权重噪声 RNN（wnoise，Graves 2011 / 2013 §3.4）：与 dense 持平（mqar4 0.2979、mqar8 0.0707）
+
+按指令试权重噪声：训练时每个 forward（一条序列）采样 `W_eff = W + σ·ε`（ε ~ N(0,1)，σ=0.01，W 元素 std≈0.0375），
+整条序列用同一个 W_eff；eval 时 W_eff = W。动力学同 DenseRNN：`h_t = tanh(lam·h_{t-1} + W_in x_t + h_{t-1} W_effᵀ)`。
+参数同 dense（1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：
+
+| 任务 | dense | eventc@16 | **wnoise** |
+|---|---|---|---|
+| mqar4 | 0.2957（58.7 ms） | 0.3411（57.3 ms） | **0.2979（84.6 ms）** |
+| mqar8 | 0.0785（120.4 ms） | 0.2605（84.3 ms） | **0.0707（112.5 ms）** |
+
+**三条读数**：
+
+1. **与 dense 基本持平（都远低于 eventc）**：mqar4 0.2979 vs dense 0.2957（eventc 0.3411）；mqar8 0.0707 vs dense 0.0785（eventc 0.2605）——权重噪声对稠密 RNN 的 mqar8 崩没有帮助。
+2. **速度约同 dense**：84.6 / 112.5 ms vs dense 58.7 / 120.4 ms、eventc 57.3 / 84.3 ms（本轮宿主偏慢：dense 58.7 / 120.4 ms vs 正常约 34 / 57）。
+3. **参数同 dense**（1148928）。
+
+**先例**：Practical Variational Inference for Neural Networks（Graves 2011，NeurIPS 2011）；Speech Recognition with Deep Recurrent Neural Networks（Graves, Mohamed & Hinton 2013，1303.5778，§3.4 权重噪声）；Weight Uncertainty in Neural Networks（Blundell et al. 2015）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

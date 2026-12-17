@@ -6636,6 +6636,38 @@ def main():
                   "3. **参数 %d**（dense %d，约 4.3 倍：LSTM 4H×H 4.2M + Q/R 全秩 0.4M）。"
                   % (_4["mogrify"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Mogrifier LSTM（Melis, Kočiský & Blunsom，ICLR 2020，1909.01792）。**新颖性：零。**", ""]
+        _wn = load("results/wnoise_test.json")
+        if _wn and _wn.get("rows"):
+            _g = {}
+            for _r in _wn["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4fd. 权重噪声 RNN（wnoise，Graves 2011 / 2013 §3.4）：与 dense 持平（mqar4 0.2979、mqar8 0.0707）", "",
+                  "按指令试权重噪声：训练时每个 forward（一条序列）采样 `W_eff = W + σ·ε`（ε ~ N(0,1)，σ=0.01，W 元素 std≈0.0375），",
+                  "整条序列用同一个 W_eff；eval 时 W_eff = W。动力学同 DenseRNN：`h_t = tanh(lam·h_{t-1} + W_in x_t + h_{t-1} W_effᵀ)`。",
+                  "参数同 dense（1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-4）：", "",
+                  "| 任务 | dense | eventc@16 | **wnoise** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["wnoise"]["acc"], _g[_t]["wnoise"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **与 dense 基本持平（都远低于 eventc）**：mqar4 %.4f vs dense %.4f（eventc %.4f）；"
+                  "mqar8 %.4f vs dense %.4f（eventc %.4f）——权重噪声对稠密 RNN 的 mqar8 崩没有帮助。"
+                  % (_4["wnoise"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["wnoise"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **速度约同 dense**：%.1f / %.1f ms vs dense %.1f / %.1f ms、eventc %.1f / %.1f ms"
+                  "（本轮宿主偏慢：dense %.1f / %.1f ms vs 正常约 34 / 57）。"
+                  % (_4["wnoise"]["ms"], _8["wnoise"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"],
+                     _4["eventc@16"]["ms"], _8["eventc@16"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"]),
+                  "3. **参数同 dense**（%d）。" % _4["wnoise"]["params"], "",
+                  "**先例**：Practical Variational Inference for Neural Networks（Graves 2011，NeurIPS 2011）；"
+                  "Speech Recognition with Deep Recurrent Neural Networks（Graves, Mohamed & Hinton 2013，1303.5778，§3.4 权重噪声）；"
+                  "Weight Uncertainty in Neural Networks（Blundell et al. 2015）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

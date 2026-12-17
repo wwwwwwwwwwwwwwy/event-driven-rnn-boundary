@@ -4648,6 +4648,39 @@ class MogrifierLSTMNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class NoisyWeightRNN(nn.Module):
+    """权重噪声 RNN（§4fd，Graves 2011 / Graves 2013 §3.4）：训练时每条序列给循环权重加一次高斯噪声。
+
+    每个 forward（一条序列）采样 W_eff = W + σ·ε（ε ~ N(0,1)，σ=0.01，W 的元素 std≈0.0375），整条序列都用 W_eff；
+    eval 时 W_eff = W。动力学同 DenseRNN：h_t = tanh(lam·h_{t-1} + W_in x_t + h_{t-1} W_effᵀ)。
+    参数同 dense（1148928）。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.8, sigma=0.01):
+        super().__init__()
+        self.H, self.lam, self.sigma = H, float(lam), float(sigma)
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.randn(H, H) * (1.2 / math.sqrt(H)))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        if self.training and self.sigma > 0:
+            Weff = self.W + self.sigma * torch.randn_like(self.W)
+        else:
+            Weff = self.W
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            h = torch.tanh(self.lam * h + self.W_in(x[:, t]) + h @ Weff.t())
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -4712,6 +4745,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("wnoise"):
+        return NoisyWeightRNN(n_in, H, **kw), "rnn"
     if name.startswith("mogrify"):
         return MogrifierLSTMNet(n_in, H, **kw), "rnn"
     if name.startswith("cosformer"):
