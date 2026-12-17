@@ -4901,6 +4901,48 @@ class IRNNNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class GAUNet(nn.Module):
+    """门控注意力单元 GAU（§4fk，Hua, Dai, Liu & Le 2022）：GLU 与单头 relu² 注意力合一。
+
+    U = SiLU(W_u x)，V = SiLU(W_v x)（e=H 维）；Z = W_z x（s=128 维）；
+    q = gq⊙Z + bq，k = gk⊙Z + bk（逐维可学习 scale/offset）；
+    A_ij = relu(q_i·k_j)²（j ≤ i 因果 mask，无 softmax）；V̂ = A V；
+    h = (U ⊙ V̂) W_o（H 维）。无相对位置偏置。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, s_dim=128):
+        super().__init__()
+        self.H, self.sd = H, int(s_dim)
+        self.Wu = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wz = nn.Linear(n_in, self.sd)
+        self.Wo = nn.Linear(H, H)
+        self.gq = nn.Parameter(torch.ones(self.sd))
+        self.bq = nn.Parameter(torch.zeros(self.sd))
+        self.gk = nn.Parameter(torch.ones(self.sd))
+        self.bk = nn.Parameter(torch.zeros(self.sd))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        U = torch.nn.functional.silu(self.Wu(x))
+        V = torch.nn.functional.silu(self.Wv(x))
+        Z = self.Wz(x)
+        q = self.gq * Z + self.bq
+        k = self.gk * Z + self.bk
+        logits = torch.einsum("bid,bjd->bij", q, k)
+        A = torch.relu(logits) ** 2
+        mask = torch.tril(torch.ones(T, T, dtype=torch.bool, device=x.device))
+        A = A.masked_fill(~mask[None, :, :], 0.0)
+        Vh = torch.einsum("bij,bje->bie", A, V)
+        y = self.Wo(U * Vh)
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -4965,6 +5007,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("gau"):
+        return GAUNet(n_in, H, **kw), "conv"
     if name.startswith("irnn"):
         return IRNNNet(n_in, H, **kw), "rnn"
     if name.startswith("moernn"):

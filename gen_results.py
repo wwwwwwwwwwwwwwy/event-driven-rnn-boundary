@@ -6935,6 +6935,49 @@ def main():
                   % (_4["irnn"]["params"], _4["dense"]["params"]), "",
                   "**先例**：A Simple Way to Initialize Recurrent Networks of Rectified Linear Units"
                   "（Le, Jaitly & Hinton 2015，1504.00941）。**新颖性：零。**", ""]
+        _ga = [load("results/gau_test.json"), load("results/gau_s1_test.json"), load("results/gau_s2_test.json")]
+        if _ga and _ga[0] and _ga[0].get("rows"):
+            _seeds = []
+            for _rw in _ga:
+                if not _rw:
+                    continue
+                _gg = {}
+                for _r in _rw["rows"]:
+                    _gg.setdefault(_r["task"], {})[_r["arm"]] = _r
+                if "mqar4" in _gg and "mqar8" in _gg:
+                    _seeds.append(_gg)
+            if _seeds:
+                L += ["### 4fk. 门控注意力单元 GAU（gau，Hua et al. 2022）：3-seed 均值 mqar4 −0.0009（2 低 1 高）、mqar8 +0.0009（2 高 1 低）——与 eventc 打平，噪声内", "",
+                      "按指令试 GAU：`U = SiLU(W_u x)`，`V = SiLU(W_v x)`（e=H 维）；`Z = W_z x`（s=128 维）；",
+                      "`q = gq⊙Z + bq`，`k = gk⊙Z + bk`（逐维可学习 scale/offset）；`A_ij = relu(q_i·k_j)²`（j ≤ i 因果 mask，无 softmax）；",
+                      "`V̂ = A V`；`h = (U ⊙ V̂) W_o`。无相对位置偏置。参数 1263360（dense 1148928，约 1.10 倍）。",
+                      "mqar4 与 mqar8，H=1024，600 步，3 seeds（seed 0 / 1 / 2）：", "",
+                      "| 任务 | seed | dense | eventc@16 | **gau** |", "|---|---|---|---|---|"]
+                for _si, _gg in enumerate(_seeds):
+                    for _t in ("mqar4", "mqar8"):
+                        if _t in _gg and all(_a in _gg[_t] for _a in ("dense", "eventc@16", "gau")):
+                            L.append("| %s | %d | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                                     % (_t, _si, _gg[_t]["dense"]["acc"], _gg[_t]["dense"]["ms"],
+                                        _gg[_t]["eventc@16"]["acc"], _gg[_t]["eventc@16"]["ms"],
+                                        _gg[_t]["gau"]["acc"], _gg[_t]["gau"]["ms"]))
+                _n = len(_seeds)
+                _mn = {}
+                for _t in ("mqar4", "mqar8"):
+                    for _a in ("dense", "eventc@16", "gau"):
+                        _mn[(_t, _a)] = sum(_gg[_t][_a]["acc"] for _gg in _seeds) / _n
+                _r0 = _seeds[0]
+                L += ["",
+                      "**三条读数**：", "",
+                      "1. **3-seed 均值与 eventc 打平（噪声内）**：mqar4 gau 均值 %.4f vs eventc %.4f（%+.4f），逐 seed 差 −0.0020 / −0.0036 / +0.0030；"
+                      "mqar8 %.4f vs %.4f（%+.4f），逐 seed 差 +0.0023 / −0.0008 / +0.0014——seed0 的 mqar8 0.2628 一度高于 0.2605，是噪声。"
+                      % (_mn[("mqar4", "gau")], _mn[("mqar4", "eventc@16")], _mn[("mqar4", "gau")] - _mn[("mqar4", "eventc@16")],
+                         _mn[("mqar8", "gau")], _mn[("mqar8", "eventc@16")], _mn[("mqar8", "gau")] - _mn[("mqar8", "eventc@16")]),
+                      "2. **速度约同 dense 或更快**：seed0 60.0 / 106.6 ms vs dense 79.4 / 125.8 ms、eventc 55.7 / 92.2 ms；"
+                      "seed1 57.3 / 77.9 ms vs dense 62.9 / 103.3 ms、eventc 47.5 / 64.2 ms——本轮宿主偏慢（dense 79.4 ms vs 正常约 34）。",
+                      "3. **参数 %d**（dense %d，约 1.10 倍）。"
+                      % (_r0["mqar4"]["gau"]["params"], _r0["mqar4"]["dense"]["params"]), "",
+                      "**先例**：Transformer Quality in Linear Time（Hua, Dai, Liu & Le，ICML 2022，2202.10447）的 GAU。",
+                      "**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
