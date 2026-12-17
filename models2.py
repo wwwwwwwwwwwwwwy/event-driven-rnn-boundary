@@ -7592,6 +7592,37 @@ class GatedQueryAttention(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class ConvMixerLite(nn.Module):
+    """ConvMixer-lite（§4hu，Trockman & Kolter 2022，2201.09792）：深度可分离因果卷积 mix 空间 + 逐点卷积 mix 通道。
+
+    X = emb(x)（Linear n_in→1024）；因果深度卷积 Conv1d(1024→1024, k=20, groups=1024)（padding 左补 k−1）→ GELU → + X（残差）；
+    逐点混合：Linear(1024→1024) → GELU；y_t = Z_t（1024 维）。参数 1171456（dense 1148928 的约 1.02 倍）。
+    （简化：无 BatchNorm；k=20 以覆盖 T≤19。）
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, k=20):
+        super().__init__()
+        self.H, self.k = H, int(k)
+        self.emb = nn.Linear(n_in, H)
+        self.dw = nn.Conv1d(H, H, self.k, groups=H)
+        self.pw = nn.Linear(H, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        X = self.emb(x)
+        u = X.transpose(1, 2)
+        up = torch.nn.functional.pad(u, (self.k - 1, 0))
+        c = self.dw(up)[:, :, :T].transpose(1, 2)
+        y1 = torch.nn.functional.gelu(c) + X
+        z = torch.nn.functional.gelu(self.pw(y1))
+        return [z[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -7656,6 +7687,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("convmixer"):
+        return ConvMixerLite(n_in, H, **kw), "conv"
     if name.startswith("gatedq"):
         return GatedQueryAttention(n_in, H, **kw), "conv"
     if name.startswith("poolformer"):

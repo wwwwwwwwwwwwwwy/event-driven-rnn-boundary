@@ -1,0 +1,20 @@
+{
+ "H": 1024,
+ "steps": 600,
+ "rows": [
+  {
+   "task": "mqar4u",
+   "arm": "convmixer",
+   "ms": 61.88,
+   "acc": 0.248,
+   "params": 1171456
+  },
+  {
+   "task": "mqar8u",
+   "arm": "convmixer",
+   "ms": 85.87,
+   "acc": 0.1266,
+   "params": 1171456
+  }
+ ]
+}

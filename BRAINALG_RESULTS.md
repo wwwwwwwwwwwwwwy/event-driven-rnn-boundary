@@ -6194,6 +6194,39 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：Gated Attention for Large Language Models（Qiu et al. 2025，arXiv:2505.06708，NeurIPS 2025）的 Q-gating。**新颖性：零。**
 
+### 4hu. ConvMixer-lite（convmixer，Trockman & Kolter 2022，2201.09792）：深度可分离因果卷积 + 逐点卷积，3-seed 均值 mqar4 0.3388 vs eventc 0.3379（+0.0009，2 高 1 低）、mqar8 0.2620 vs 0.2610（+0.0010，2 高 1 低）——与 eventc 打平、噪声内；单 seed mqar4 0.3449 的 +0.0038 到 3-seed 缩到 +0.0009；无重复 mqar4u/8u 掉到随机
+
+按 ConvMixer 实现（因果 1D 简化）：X = emb(x)（Linear n_in→1024）；因果深度卷积 Conv1d(1024→1024, k=20, groups=1024)（左补 k−1）→ GELU → + X（残差）；逐点混合：Linear(1024→1024) → GELU；y_t = Z_t。（简化：无 BatchNorm；k=20 以覆盖 T≤19。）参数 1171456（dense 1148928 的约 1.02 倍）。H=1024，600 步，lr=1e-3：
+
+seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **convmixer** |
+|---|---|---|---|
+| mqar4 | 0.2957（40.3 ms） | 0.3411（27.7 ms） | **0.3449（66.7 ms）** |
+| mqar8 | 0.0785（171.5 ms） | 0.2605（39.4 ms） | **0.2629（79.7 ms）** |
+
+3-seed 复核（seed 1/2 单独补跑，results/convmixer_s1_test.json、convmixer_s2_test.json；eventc@16 取同 seed 的 §4fx 三条记录）：
+
+| 任务 | seed 0 | seed 1 | seed 2 | 3-seed 均值 | eventc@16 3-seed 均值 | 差 | 逐 seed 对比 |
+|---|---|---|---|---|---|---|---|
+| mqar4 | 0.3449 | 0.3349 | 0.3365 | 0.3388 | 0.3379 | +0.0009 | 2 高 1 低 |
+| mqar8 | 0.2629 | 0.2615 | 0.2616 | 0.2620 | 0.2610 | +0.0010 | 2 高 1 低 |
+
+**无重复值 MQAR 对照（mqar4u / mqar8u，seed 0，results/convmixer_u_test.json；1/n_pairs = 0.25 / 0.125）：**
+
+| 任务 | convmixer | 随机猜出现过的值（1/n_pairs） |
+|---|---|---|
+| mqar4u | 0.2480 | 0.25 |
+| mqar8u | 0.1266 | 0.125 |
+
+**三条读数**：
+
+1. **3-seed 与 eventc 打平在噪声内**：mqar4 3-seed 均值 0.3388 vs 0.3379（+0.0009，seed0 高、seed1/2 低）；mqar8 0.2620 vs 0.2610（+0.0010，seed0/2 高、seed1 低）。seed0 时 mqar4 0.3449 一度高于 eventc 0.3411（+0.0038），补 seed 后均值只高 +0.0009——又是有利 seed，未稳定超过 eventc。
+2. **无重复对照掉回随机**：mqar4u 0.2480（≈0.25）、mqar8u 0.1266（≈0.125）——和 §4hs 的 6 个模型一样，标准 MQAR 的 0.34/0.26 来自重复值计数捷径；大核深度卷积可以按位置加权历史 value 计数（k=20 覆盖全序列），但不能按 query 内容寻址。
+3. **时间与参数**：seed 0 时 66.7 / 79.7 ms（注意本轮 dense mqar8 计时 171.5 ms 异常偏慢，故只作同轮相对参考）；参数 1171456（dense 的约 1.02 倍）。
+
+**先例**：Patches Are All You Need?（Trockman & Kolter 2022，arXiv:2201.09792，TMLR 2023）的 ConvMixer（深度卷积 + 逐点卷积）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
