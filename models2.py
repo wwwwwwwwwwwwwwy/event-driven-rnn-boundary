@@ -5426,6 +5426,69 @@ class GQAAttention(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class MegaNet(nn.Module):
+    """Mega-lite（§4fx，Ma et al. 2022）：阻尼 EMA + 单头门控注意力 + GRU 式更新门。
+
+    X = W_e x（H 维）；阻尼 EMA：y_t = α⊙X_t + (1−α⊙δ)⊙y_{t-1}（α,δ 逐维 sigmoid 可学习）得 X'；
+    Z = SiLU(W_z X')（z=128），Q = κ_q⊙Z+μ_q，K = κ_k⊙Z+μ_k，V = SiLU(W_v X)；
+    logits = QKᵀ/√z + b_rel(i−j)（每个相对距离一个可学习标量），因果 softmax → O = att·V；
+    γ = SiLU(W_γ X')，φ = σ(W_φ X')，Ĥ = SiLU(W_h X' + U_h(γ⊙O))，Y = φ⊙Ĥ + (1−φ)⊙X。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, z=128, maxT=64):
+        super().__init__()
+        self.H, self.z, self.maxT = H, int(z), int(maxT)
+        self.We = nn.Linear(n_in, H)
+        self.Wz = nn.Linear(H, self.z)
+        self.kq = nn.Parameter(torch.ones(self.z))
+        self.mq = nn.Parameter(torch.zeros(self.z))
+        self.kk = nn.Parameter(torch.ones(self.z))
+        self.mk = nn.Parameter(torch.zeros(self.z))
+        self.Wv = nn.Linear(H, H)
+        self.a_p = nn.Parameter(torch.zeros(H))
+        self.d_p = nn.Parameter(torch.zeros(H))
+        self.rel = nn.Parameter(torch.zeros(2 * self.maxT - 1))
+        self.Wg = nn.Linear(H, H)
+        self.Wh = nn.Linear(H, H)
+        self.Uh = nn.Linear(H, H, bias=False)
+        self.Wp = nn.Linear(H, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        X = self.We(x)
+        a = torch.sigmoid(self.a_p)
+        d = torch.sigmoid(self.d_p)
+        dec = 1.0 - a * d
+        y = torch.zeros(B, self.H, device=x.device)
+        Xp_l = []
+        for t in range(T):
+            y = a * X[:, t] + dec * y
+            Xp_l.append(y)
+        Xp = torch.stack(Xp_l, dim=1)
+        Z = torch.nn.functional.silu(self.Wz(Xp))
+        Q = self.kq * Z + self.mq
+        K = self.kk * Z + self.mk
+        V = torch.nn.functional.silu(self.Wv(X))
+        logits = torch.einsum("biz,bjz->bij", Q, K) / math.sqrt(self.z)
+        idx = torch.arange(T, device=x.device)
+        rel_idx = (idx[None, :] - idx[:, None]).clamp(-(self.maxT - 1), self.maxT - 1) + (self.maxT - 1)
+        logits = logits + self.rel[rel_idx][None, :, :]
+        mask = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1)
+        logits = logits.masked_fill(mask[None, :, :], float("-inf"))
+        att = torch.softmax(logits, dim=-1)
+        O = torch.einsum("bij,bjv->biv", att, V)
+        gamma = torch.nn.functional.silu(self.Wg(Xp))
+        phi_g = torch.sigmoid(self.Wp(Xp))
+        Hhat = torch.nn.functional.silu(self.Wh(Xp) + self.Uh(gamma * O))
+        Y = phi_g * Hhat + (1.0 - phi_g) * X
+        return [Y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -5490,6 +5553,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("mega"):
+        return MegaNet(n_in, H, **kw), "conv"
     if name.startswith("gqa"):
         return GQAAttention(n_in, H, **kw), "conv"
     if name.startswith("mqa"):

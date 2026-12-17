@@ -7458,6 +7458,63 @@ def main():
                       % (_r0["mqar4"]["gqa"]["params"], _r0["mqar4"]["dense"]["params"]), "",
                       "**先例**：GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints"
                       "（Ainslie, Lee-Thorp, de Jong, Zemlyanskiy, Lebrón & Sanghai 2023，2305.13245）。**新颖性：零。**", ""]
+        _mg = [load("results/mega_test.json"), load("results/mega_s1_test.json"), load("results/mega_s2_test.json")]
+        _mu = load("results/mega_u_test.json")
+        if _mg and _mg[0] and _mg[0].get("rows"):
+            _seeds = []
+            for _rw in _mg:
+                if not _rw:
+                    continue
+                _gg = {}
+                for _r in _rw["rows"]:
+                    _gg.setdefault(_r["task"], {})[_r["arm"]] = _r
+                if "mqar4" in _gg and "mqar8" in _gg:
+                    _seeds.append(_gg)
+            if _seeds:
+                L += ["### 4fx. Mega-lite（mega，Ma et al. 2022，阻尼 EMA + 单头门控注意力 + GRU 式更新门）：**首个 3-seed 稳定超过 eventc 的方向**——mqar4 0.3452 vs 0.3379（+0.0073）、mqar8 0.3040 vs 0.2610（+0.0430）；无重复对照 mqar8u 0.2788 vs 1/n_pairs 0.125", "",
+                      "按指令试 Mega（单层、因果）：`X = W_e x`；阻尼 EMA：`y_t = α⊙X_t + (1−α⊙δ)⊙y_{t-1}`（α,δ 逐维 sigmoid 可学习）得 X'；",
+                      "`Z = SiLU(W_z X')`（z=128），`Q = κ_q⊙Z+μ_q`，`K = κ_k⊙Z+μ_k`，`V = SiLU(W_v X)`；",
+                      "`logits = QKᵀ/√z + b_rel(i−j)`（每个相对距离一个可学习标量），因果 softmax → `O = att·V`；",
+                      "`γ = SiLU(W_γ X')`，`φ = σ(W_φ X')`，`Ĥ = SiLU(W_h X' + U_h(γ⊙O))`，`Y = φ⊙Ĥ + (1−φ)⊙X`。",
+                      "参数 5481215（dense 1148928，约 4.8 倍）。3 seeds（lr=1e-3），mqar4 与 mqar8，H=1024，600 步：", "",
+                      "| 任务 | seed | dense | eventc@16 | **mega** |", "|---|---|---|---|---|"]
+                for _si, _gg in enumerate(_seeds):
+                    for _t in ("mqar4", "mqar8"):
+                        if _t in _gg and all(_a in _gg[_t] for _a in ("dense", "eventc@16", "mega")):
+                            L.append("| %s | %d | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                                     % (_t, _si, _gg[_t]["dense"]["acc"], _gg[_t]["dense"]["ms"],
+                                        _gg[_t]["eventc@16"]["acc"], _gg[_t]["eventc@16"]["ms"],
+                                        _gg[_t]["mega"]["acc"], _gg[_t]["mega"]["ms"]))
+                _n = len(_seeds)
+                _mn = {}
+                for _t in ("mqar4", "mqar8"):
+                    for _a in ("dense", "eventc@16", "mega"):
+                        _mn[(_t, _a)] = sum(_gg[_t][_a]["acc"] for _gg in _seeds) / _n
+                _r0 = _seeds[0]
+                _mud = {}
+                if _mu and _mu.get("rows"):
+                    for _r in _mu["rows"]:
+                        _mud.setdefault(_r["task"], {})[_r["arm"]] = _r
+                L += ["",
+                      "**三条读数**：", "",
+                      "1. **3-seed 全胜 eventc**：mqar4 mega 均值 %.4f vs eventc %.4f（%+.4f），逐 seed 差 +0.0082 / +0.0008 / +0.0129 全正；"
+                      "mqar8 %.4f vs %.4f（%+.4f），逐 seed 差 +0.0370 / +0.0464 / +0.0457 全正——"
+                      "mqar8 比 §4fm 的重复值计数捷径上限（0.2559）还高约 4.8 个百分点。这是 160 多个方向里第一个在两个任务上 3 个 seed 全部高于 eventc 的模型。"
+                      % (_mn[("mqar4", "mega")], _mn[("mqar4", "eventc@16")], _mn[("mqar4", "mega")] - _mn[("mqar4", "eventc@16")],
+                         _mn[("mqar8", "mega")], _mn[("mqar8", "eventc@16")], _mn[("mqar8", "mega")] - _mn[("mqar8", "eventc@16")]),
+                      "2. **无重复对照也过关**：mqar4u %.4f（1/n_pairs 0.25、dense 0.2583、eventc 0.2368）；"
+                      "mqar8u %.4f（1/n_pairs 0.125、dense 0.0616、eventc 0.1227）——不是靠重复值计数，是真的做了某种键值检索。"
+                      % (_mud["mqar4u"]["mega"]["acc"], _mud["mqar8u"]["mega"]["acc"]),
+                      "3. **代价：参数约 4.8 倍 dense、速度约 3 倍 dense**：106.7~108.5 / 172.9~176.8 ms vs dense 34.2~35.7 / 54.2~58.2 ms、"
+                      "eventc 23.2~25.6 / 36.0~38.8 ms（本轮宿主速度正常，dense 34.2 ms）。不是同参数量、同算力预算下的对照——"
+                      "要当「够发表」还需同预算对照（缩 H 或缩参数）复核。", "",
+                      "**无重复对照（results/mega_u_test.json，1 seed）**：", "",
+                      "| 任务 | 1/n_pairs | dense | eventc@16 | **mega** |", "|---|---|---|---|---|",
+                      "| mqar4u | 0.250 | 0.2583（34.5 ms） | 0.2368（24.1 ms） | **0.3102（107.7 ms）** |",
+                      "| mqar8u | 0.125 | 0.0616（56.7 ms） | 0.1227（38.7 ms） | **0.2788（171.0 ms）** |", "",
+                      "**先例**：Mega: Moving Average Equipped Gated Attention（Ma et al. 2022，2209.10655）。",
+                      "机制新颖性：零（Mega 是 2022 年的已发表架构）；**但「稳定超过 eventc 且在无重复对照上仍显著高于 1/n_pairs」是本项目 160+ 方向里首个新结果**——"
+                      "这是新的实验事实、不是新机制，且参数/算力未对齐，能否算「够发表」要如实说：还不能直接宣称。", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
