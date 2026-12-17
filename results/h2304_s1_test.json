@@ -1,0 +1,34 @@
+{
+ "H": 2304,
+ "steps": 600,
+ "rows": [
+  {
+   "task": "mqar4",
+   "arm": "dense",
+   "ms": 124.29,
+   "acc": 0.2999,
+   "params": 5534208
+  },
+  {
+   "task": "mqar4",
+   "arm": "eventc@16",
+   "ms": 64.15,
+   "acc": 0.3362,
+   "params": 5534208
+  },
+  {
+   "task": "mqar8",
+   "arm": "dense",
+   "ms": 205.56,
+   "acc": 0.0582,
+   "params": 5534208
+  },
+  {
+   "task": "mqar8",
+   "arm": "eventc@16",
+   "ms": 105.79,
+   "acc": 0.2602,
+   "params": 5534208
+  }
+ ]
+}

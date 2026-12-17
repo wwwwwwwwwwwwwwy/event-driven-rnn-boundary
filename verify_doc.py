@@ -944,7 +944,12 @@ def main():
                "results/mqa_s2_test.json", "results/gqa_test.json",
                "results/gqa_s1_test.json", "results/gqa_s2_test.json",
                "results/mega_test.json", "results/mega_s1_test.json",
-               "results/mega_s2_test.json", "results/mega_u_test.json"):
+               "results/mega_s2_test.json", "results/mega_u_test.json",
+               "results/mega_u_s1_test.json", "results/mega_u_s2_test.json",
+               "results/mega448_test.json", "results/mega448_s1_test.json",
+               "results/mega448_s2_test.json", "results/mega448_u_test.json",
+               "results/h2304_test.json", "results/h2304_s1_test.json",
+               "results/h2304_s2_test.json"):
         _dd = load(_p)
         if _dd:
             _walk_num(_dd)
