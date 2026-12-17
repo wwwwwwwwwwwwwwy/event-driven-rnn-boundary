@@ -995,7 +995,9 @@ def main():
                "results/uniqueprobe_test.json", "results/gatedq_test.json",
                "results/gatedq_s1_test.json", "results/gatedq_s2_test.json",
                "results/convmixer_test.json", "results/convmixer_s1_test.json",
-               "results/convmixer_s2_test.json", "results/convmixer_u_test.json"):
+               "results/convmixer_s2_test.json", "results/convmixer_u_test.json",
+               "results/gatedk_test.json", "results/gatedk_s1_test.json",
+               "results/gatedk_s2_test.json"):
         _dd = load(_p)
         if _dd:
             _walk_num(_dd)

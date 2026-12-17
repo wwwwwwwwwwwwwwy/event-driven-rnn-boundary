@@ -7623,6 +7623,46 @@ class ConvMixerLite(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class GatedKeyAttention(nn.Module):
+    """Gated Attention 的 K-gate 变体（§4hv，Qiu et al. 2025，2505.06708）：门乘在 key 上（进点积前）。
+
+    8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；门 g_t = σ(W_gate x_t) ∈ (0,1)^{1024}（逐通道，即每头 128 个元素级门）；
+    k'_t = g_t ⊙ k_t；因果 softmax 注意力用 q 与 k' 做点积（logits = q·k'/√128）→ V → 拼接 → W_o。
+    即 Qiu et al. 2025 Eq. 5 的「K 位置、elementwise、multiplicative、sigmoid」（§4gj 测 G1 SDPA 输出门、§4hq 测 G2 value 门、§4ht 测 Q 门）。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8):
+        super().__init__()
+        self.H, self.heads = H, int(heads)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wgate = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        q = self.Wq(x).view(B, T, hh, dd)
+        k = self.Wk(x).view(B, T, hh, dd)
+        v = self.Wv(x).view(B, T, hh, dd)
+        g = torch.sigmoid(self.Wgate(x)).view(B, T, hh, dd)
+        k = k * g
+        logits = torch.einsum("bihd,bjhd->bhij", q, k) / math.sqrt(dd)
+        mask = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1)
+        logits = logits.masked_fill(mask[None, None, :, :], float("-inf"))
+        att = torch.softmax(logits, dim=-1)
+        o = torch.einsum("bhij,bjhd->bihd", att, v).reshape(B, T, self.H)
+        y = self.Wo(o)
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -7687,6 +7727,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("gatedk"):
+        return GatedKeyAttention(n_in, H, **kw), "conv"
     if name.startswith("convmixer"):
         return ConvMixerLite(n_in, H, **kw), "conv"
     if name.startswith("gatedq"):

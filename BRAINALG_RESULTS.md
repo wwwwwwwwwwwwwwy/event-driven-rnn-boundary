@@ -6227,6 +6227,32 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：Patches Are All You Need?（Trockman & Kolter 2022，arXiv:2201.09792，TMLR 2023）的 ConvMixer（深度卷积 + 逐点卷积）。**新颖性：零。**
 
+### 4hv. Gated Attention 的 K-gate 变体（gatedk，Qiu et al. 2025，2505.06708）：门乘在 key 上（进点积前）；3-seed 均值 mqar4 0.3349 vs eventc 0.3379（-0.0030，2 低 1 高）、mqar8 0.2633 vs 0.2610（+0.0023，2 高 1 平）——与 eventc 打平、噪声内；G1/G2/Q/K 四种门位置全同档
+
+按 Qiu et al. 2025 的 K 门位置实现：8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；门 g_t = σ(W_gate x_t) ∈ (0,1)^{1024}（逐通道，即每头 128 个元素级门）；k'_t = g_t ⊙ k_t；因果 softmax 注意力用 q 与 k' 做点积（logits = q·k'/√128）→ V → 拼接 → W_o。即 Eq. 5 的「K 位置、elementwise、multiplicative、sigmoid」（§4gj G1、§4hq G2、§4ht Q 门）。参数 1451008（dense 1148928 的约 1.26 倍）。H=1024，600 步，lr=1e-3：
+
+seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **gatedk** |
+|---|---|---|---|
+| mqar4 | 0.2957（79.2 ms） | 0.3411（35.1 ms） | **0.3326（45.4 ms）** |
+| mqar8 | 0.0785（57.1 ms） | 0.2605（38.6 ms） | **0.2645（62.2 ms）** |
+
+3-seed 复核（seed 1/2 单独补跑，results/gatedk_s1_test.json、gatedk_s2_test.json；eventc@16 取同 seed 的 §4fx 三条记录）：
+
+| 任务 | seed 0 | seed 1 | seed 2 | 3-seed 均值 | eventc@16 3-seed 均值 | 差 | 逐 seed 对比 |
+|---|---|---|---|---|---|---|---|
+| mqar4 | 0.3326 | 0.3346 | 0.3375 | 0.3349 | 0.3379 | -0.0030 | 2 低 1 高 |
+| mqar8 | 0.2645 | 0.2646 | 0.2607 | 0.2633 | 0.2610 | +0.0023 | 2 高 1 平 |
+
+**三条读数**：
+
+1. **与 eventc 打平在噪声内**：mqar4 3-seed 均值 0.3349 vs 0.3379（-0.0030，seed0/1 低、seed2 高）；mqar8 0.2633 vs 0.2610（+0.0023，seed0/1 高、seed2 平 0.2607）——未超过 eventc。
+2. **G1（0.3344/0.2627）、G2（0.3353/0.2630）、Q（0.3349/0.2632）、K（0.3349/0.2633）四种门位置完全同档**：在 MQAR 600 步小预算下把门放在 SDPA 输出、value、query、key 哪一处都没有可测差异——门只是小幅调制了 logits/值幅值；Qiu et al. 的 G1/G2 增益体现在大模型语言建模稳定性上，不是这种小任务上的表达力来源。
+3. **时间与参数**：seed 0 时 45.4 / 62.2 ms vs dense 79.2 / 57.1 ms、eventc 35.1 / 38.6 ms（本轮 dense mqar4 计时 79.2 ms 异常偏慢，只作同轮相对参考）；参数 1451008（dense 的约 1.26 倍）。
+
+**先例**：Gated Attention for Large Language Models（Qiu et al. 2025，arXiv:2505.06708，NeurIPS 2025）的 K-gating。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
