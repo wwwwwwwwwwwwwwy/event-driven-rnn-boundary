@@ -5464,6 +5464,32 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：Query-Key Normalization for Transformers（Henry, Dachapally, Pawar & Chen 2020，arXiv:2010.04245）的 L2 QKNorm；Scaling Vision Transformers to 22 Billion Parameters（Dehghani et al. 2023，arXiv:2302.05442）的 QK-Norm。**新颖性：零。**
 
+### 4gm. Sparsemax 注意力（sparsemax，Martins & Astudillo 2016，1602.02068）：softmax 换成 sparse 投影，3-seed 均值 mqar4 0.3350 vs eventc 0.3379（-0.0029，2 低 1 高）、mqar8 0.2616 vs 0.2610（+0.0006，2 高 1 低）——单 seed 的 mqar8 +0.0030 到 3-seed 缩到噪声级
+
+按 Sparsemax 实现：8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；logits = q·k/√128，因果 mask（未来位置置 -1e9）；att = sparsemax(logits)（沿 key 维做欧氏投影到概率单纯形：排序 → 找支撑集 k_z → τ = (cumsum[k_z]−1)/k_z → max(z−τ, 0)，精确含零的稀疏权重，行和 1）；o = att @ V → 拼接 → W_o。参数 1350656（dense 1148928 的约 1.18 倍）。H=1024，600 步，lr=1e-3：
+
+seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **sparsemax** |
+|---|---|---|---|
+| mqar4 | 0.2957（33.9 ms） | 0.3411（24.1 ms） | **0.3346（36.0 ms）** |
+| mqar8 | 0.0785（56.1 ms） | 0.2605（35.8 ms） | **0.2635（60.7 ms）** |
+
+3-seed 复核（seed 1/2 单独补跑，results/sparsemax_s1_test.json、sparsemax_s2_test.json；eventc@16 取同 seed 的 §4fx 三条记录）：
+
+| 任务 | seed 0 | seed 1 | seed 2 | 3-seed 均值 | eventc@16 3-seed 均值 | 差 | 逐 seed 对比 |
+|---|---|---|---|---|---|---|---|
+| mqar4 | 0.3346 | 0.3339 | 0.3365 | 0.3350 | 0.3379 | -0.0029 | 2 低 1 高 |
+| mqar8 | 0.2635 | 0.2595 | 0.2618 | 0.2616 | 0.2610 | +0.0006 | 2 高 1 低 |
+
+**三条读数**：
+
+1. **与 eventc 打平在噪声内**：mqar4 3-seed 均值 0.3350 vs 0.3379（-0.0029，seed0/1 低、seed2 高）；mqar8 0.2616 vs 0.2610（+0.0006，seed0 高 +0.0030、seed1 低 −0.0022、seed2 高 +0.0011）——单 seed 看起来 mqar8 超过 eventc，3-seed 缩到噪声级，未超过。
+2. **Sparsemax 的硬稀疏在 mqar4 反而略伤**：mqar4 3-seed −0.0029（2 低 1 高），三个 seed 的 mqar4 都 ≤ 0.3365，低于 stick/TTT-Linear/loglin 的 0.3372~0.3359 一档——可能因为稀疏支撑把「多个候选值」的归一化证据直接裁掉。
+3. **时间与参数**：seed 0 时 36.0 / 60.7 ms vs dense 33.9 / 56.1 ms、eventc 24.1 / 35.8 ms（本轮宿主正常，dense 33.9 ms）；参数 1350656（dense 的约 1.18 倍）。
+
+**先例**：From Softmax to Sparsemax: A Sparse Model of Attention and Multi-Label Classification（Martins & Astudillo 2016，ICML 2016，arXiv:1602.02068）；α-entmax（Peters, Niculae & Martins 2019，arXiv:1905.05702）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

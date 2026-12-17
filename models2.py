@@ -6059,6 +6059,56 @@ class QKNormAttention(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+def _sparsemax(logits, dim=-1):
+    """Sparsemax（Martins & Astudillo 2016）：欧氏投影到概率单纯形，输出精确含零的稀疏权重。"""
+    z_sorted, _ = torch.sort(logits, dim=dim, descending=True)
+    z_cumsum = torch.cumsum(z_sorted, dim=dim)
+    k = torch.arange(1, logits.shape[dim] + 1, device=logits.device, dtype=logits.dtype)
+    shape = [1] * logits.dim()
+    shape[dim] = -1
+    k = k.view(shape)
+    support = 1.0 + k * z_sorted > z_cumsum
+    k_z = support.sum(dim=dim, keepdim=True).to(logits.dtype)
+    tau = (z_cumsum.gather(dim, (k_z - 1).long()) - 1.0) / k_z
+    return torch.clamp(logits - tau, min=0.0)
+
+
+class SparsemaxAttention(nn.Module):
+    """Sparsemax 注意力（§4gm，Martins & Astudillo 2016，1602.02068）：把 softmax 换成 sparsemax。
+
+    8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；logits = q·k/√128，因果 mask（未来位置置 -1e9）；
+    att = sparsemax(logits)（沿 key 维，精确为零的稀疏概率，行和 = 1）；o = att @ V → 拼接 → W_o。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8):
+        super().__init__()
+        self.H, self.heads = H, int(heads)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        q = self.Wq(x).view(B, T, hh, dd)
+        k = self.Wk(x).view(B, T, hh, dd)
+        v = self.Wv(x).view(B, T, hh, dd)
+        logits = torch.einsum("bihd,bjhd->bhij", q, k) / math.sqrt(dd)
+        mask = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1)
+        logits = logits.masked_fill(mask[None, None, :, :], -1e9)
+        att = _sparsemax(logits, dim=-1)
+        o = torch.einsum("bhij,bjhd->bihd", att, v).reshape(B, T, self.H)
+        y = self.Wo(o)
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -6123,6 +6173,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("sparsemax"):
+        return SparsemaxAttention(n_in, H, **kw), "conv"
     if name.startswith("qknorm"):
         return QKNormAttention(n_in, H, **kw), "conv"
     if name.startswith("loglin"):
