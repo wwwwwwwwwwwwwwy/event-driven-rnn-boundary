@@ -1,0 +1,20 @@
+{
+ "H": 1024,
+ "steps": 600,
+ "rows": [
+  {
+   "task": "mqar4",
+   "arm": "loglin",
+   "ms": 32.24,
+   "acc": 0.3337,
+   "params": 170316
+  },
+  {
+   "task": "mqar8",
+   "arm": "loglin",
+   "ms": 49.29,
+   "acc": 0.2635,
+   "params": 170316
+  }
+ ]
+}

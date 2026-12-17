@@ -5414,6 +5414,32 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：Gated Attention for Large Language Models: Non-linearity, Sparsity, and Attention-Sink-Free（Qiu et al. 2025，arXiv:2505.06708，NeurIPS 2025 最佳论文）的 head-specific sigmoid SDPA output gating。**新颖性：零。**
 
+### 4gk. Log-Linear Attention（loglin，Guo, Yang et al. 2025，2506.04761）：Fenwick 分桶 O(log T) 状态 + 数据依赖桶权重，3-seed 均值 mqar4 0.3372 vs eventc 0.3379（-0.0006，2 低 1 高）、mqar8 0.2625 vs 0.2610（+0.0016，3 个 seed 均高）——与 eventc 打平、噪声内；参数仅 170316
+
+按 Log-Linear Attention 实现：d=128；q,k,v = Wq/Wk/Wv x；前缀 [0,t] 按 (t+1) 的二进制位分解为大小 2^ℓ 的桶（Fenwick 树），每级维护一个 d×d 状态 S^{(ℓ)} = Σ_{s∈桶ℓ} v_s k_sᵀ：新 token 进 level 0，与已有桶逐级 carry 相加合并；输出权重 λ_t^{(ℓ)} = softplus(W_λ x_t) ≥ 0（数据依赖、每级一个标量）；o_t = Σ_ℓ λ_t^{(ℓ)} S^{(ℓ)} q_t；y_t = W_o o_t。T≤19 最高 level 4（桶 16），L=6。参数 170316（dense 1148928 的约 1/6.7，与 TTT-Linear 同量级）。H=1024，600 步，lr=1e-3：
+
+seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **loglin** |
+|---|---|---|---|
+| mqar4 | 0.2957（70.6 ms） | 0.3411（47.0 ms） | **0.3398（50.6 ms）** |
+| mqar8 | 0.0785（77.5 ms） | 0.2605（42.8 ms） | **0.2608（51.9 ms）** |
+
+3-seed 复核（seed 1/2 单独补跑，results/loglin_s1_test.json、loglin_s2_test.json；eventc@16 取同 seed 的 §4fx 三条记录）：
+
+| 任务 | seed 0 | seed 1 | seed 2 | 3-seed 均值 | eventc@16 3-seed 均值 | 差 | 逐 seed 对比 |
+|---|---|---|---|---|---|---|---|
+| mqar4 | 0.3398 | 0.3337 | 0.3382 | 0.3372 | 0.3379 | -0.0006 | 2 低 1 高 |
+| mqar8 | 0.2608 | 0.2635 | 0.2633 | 0.2625 | 0.2610 | +0.0016 | 3 高 |
+
+**三条读数**：
+
+1. **与 eventc 打平在噪声内**：mqar4 3-seed 均值 0.3372 vs 0.3379（-0.0006，seed0/1 低、seed2 高）；mqar8 0.2625 vs 0.2610（+0.0016，3 个 seed 均略高，幅度 +0.0003 / +0.0018 / +0.0026）——与 stick/Based/GQA 同一档千分位差异，未超过 eventc。
+2. **参数极小**：170316（dense 1148928 的约 1/6.7），与 TTT-Linear（169728）同量级——又一个「参数不到 dense 1/6 却贴近 eventc」的结构。
+3. **时间**：seed 0 时 50.6 / 51.9 ms vs dense 70.6 / 77.5 ms、eventc 47.0 / 42.8 ms（本轮宿主明显偏慢且抖——dense mqar4 70.6 ms、mqar8 77.5 ms——只作同轮相对比较；seed 1/2 的 loglin 为 32.2 / 49.3 与 28.7 / 47.4 ms）。
+
+**先例**：Log-Linear Attention（Guo, Yang, Goel, Xing, Dao & Kim 2025，arXiv:2506.04761，ICLR 2026）的 Fenwick 分桶分层状态与数据依赖桶权重。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

@@ -5973,6 +5973,53 @@ class GatedAttentionNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class LogLinearAttn(nn.Module):
+    """Log-Linear Attention-lite（§4gk，Guo, Yang et al. 2025，2506.04761）：Fenwick 分桶的 O(log T) 线性注意力状态。
+
+    d=128；q,k,v = Wq/Wk/Wv x；前缀 [0,t] 按 (t+1) 的二进制位分解为大小 2^ℓ 的桶（Fenwick 树），
+    每级维护一个 d×d 状态 S^{(ℓ)} = Σ_{s∈桶ℓ} v_s k_sᵀ：新 token 进 level 0，与已有桶逐级 carry 相加（合并成 2^{ℓ+1} 桶）；
+    输出权重 λ_t^{(ℓ)} = softplus(W_λ x_t) ≥ 0（数据依赖、每级一个标量），o_t = Σ_ℓ λ_t^{(ℓ)} S^{(ℓ)} q_t；y_t = W_o o_t。
+    T≤19 时最高 level 4（桶 16），L=6。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None, d=128, L=6):
+        super().__init__()
+        self.H, self.d, self.L = H, int(d), int(L)
+        self.Wq = nn.Linear(n_in, self.d)
+        self.Wk = nn.Linear(n_in, self.d)
+        self.Wv = nn.Linear(n_in, self.d)
+        self.Wlam = nn.Linear(n_in, self.L)
+        self.Wo = nn.Linear(self.d, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        q = self.Wq(x)
+        k = self.Wk(x)
+        v = self.Wv(x)
+        lam = torch.nn.functional.softplus(self.Wlam(x))  # (B,T,L)
+        S = [None] * self.L
+        out = []
+        for t in range(T):
+            newS = torch.einsum("bi,bj->bij", v[:, t], k[:, t])
+            lvl = 0
+            while S[lvl] is not None:
+                newS = S[lvl] + newS
+                S[lvl] = None
+                lvl += 1
+            S[lvl] = newS
+            o = torch.zeros(B, self.d, device=x.device)
+            for j in range(self.L):
+                if S[j] is not None:
+                    o = o + lam[:, t, j:j + 1] * torch.einsum("bij,bj->bi", S[j], q[:, t])
+            out.append(self.Wo(o))
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -6037,6 +6084,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("loglin"):
+        return LogLinearAttn(n_in, H, **kw), "rnn"
     if name.startswith("gatedattn"):
         return GatedAttentionNet(n_in, H, **kw), "conv"
     if name.startswith("moba"):
