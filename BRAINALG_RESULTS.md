@@ -5671,6 +5671,23 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：It's All Connected: A Journey Through Test-Time Memorization, Attentional Bias, Retention, and Online Optimization（Behrouz et al. 2025，arXiv:2504.13173，ICLR 2026）的 Miras 框架与 Yaad 实例（Huber 注意偏置 + retention 门，式 15/24/26）。**新颖性：零。**
 
+### 4gv. Kimi Delta Attention / KDA 极简版（kda，Kimi Team 2025，2510.26692）：对角门控 delta 规则多头矩阵状态，mqar4 0.3383（贴近 eventc −0.0028）/ mqar8 0.1845（远低 −0.0760）；慢 13~15 倍
+
+按 KDA 实现：8 头、每头 d_k=d_v=128；q,k,v = W_q/W_k/W_v x；α_t = σ(W_α x_t) ∈ (0,1)^{8×128}（逐头逐 key 通道对角衰减），β_t = σ(W_β x_t) ∈ (0,1)^8（逐头每 token 学习率）；状态 S ∈ R^{128×128}（初值 0）；论文 Eq. 1：S_t = (I − β_t k_t k_tᵀ) Diag(α_t) S_{t−1} + β_t k_t v_tᵀ，按 O(d²) 展开：u = α⊙_{行}S，S_t = u + β_t k_t (v_t − k_tᵀ u)ᵀ；o_t = S_tᵀ q_t，拼接各头 → W_o。参数 1451792（dense 1148928 的约 1.26 倍）。H=1024，600 步，1 seed（lr=1e-3；dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **kda** |
+|---|---|---|---|
+| mqar4 | 0.2957（35.8 ms） | 0.3411（23.8 ms） | **0.3383（454.1 ms）** |
+| mqar8 | 0.0785（54.6 ms） | 0.2605（36.4 ms） | **0.1845（803.8 ms）** |
+
+**三条读数**：
+
+1. **mqar4 贴近、mqar8 远低**：mqar4 0.3383 vs eventc 0.3411（-0.0028）、vs dense 0.2957（+0.0426）；mqar8 0.1845 vs eventc 0.2605（-0.0760）、vs dense 0.0785（+0.1060）——与 §4gd TTT-Linear online（0.3405 / 0.2565）不同，KDA 在 mqar8 上没跟上，差 0.076；mqar4 的贴近只是单 seed 现象。
+2. **未做 3-seed**：KDA 每步 454 / 804 ms（约 13 / 15 倍 dense、19 / 22 倍 eventc），单 seed 已 ~15 分钟；mqar8 明确差 0.076，不构成「接近 eventc」的候选，故如实只报 1 seed。
+3. **慢的原因**：8 头 × 128×128 矩阵状态，每步 3 个 (B,8,128,128) 的张量乘加，逐 t 循环 11 / 19 次；参数 1451792（dense 的约 1.26 倍）。
+
+**先例**：Kimi Linear: An Expressive, Efficient Attention Architecture（Kimi Team 2025，arXiv:2510.26692）的 Kimi Delta Attention（对角门控 delta 规则，Eq. 1）；Gated DeltaNet（Yang et al. 2024）标量门版本。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

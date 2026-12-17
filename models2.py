@@ -6540,6 +6540,54 @@ class MirasYaad(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class KDANet(nn.Module):
+    """Kimi Delta Attention / KDA 极简版（§4gv，Kimi Team 2025，2510.26692）：对角门控的 delta 规则多头矩阵状态。
+
+    8 头、每头 d_k=d_v=128；q,k,v = W_q/W_k/W_v x；
+    α_t = σ(W_α x_t) ∈ (0,1)^{8×128}（逐头、逐 key 通道的对角衰减，细粒度门）；
+    β_t = σ(W_β x_t) ∈ (0,1)^{8}（逐头、逐 token 的学习率标量）；
+    状态 S ∈ R^{128×128}（初值 0），论文 Eq. 1：
+    S_t = (I − β_t k_t k_tᵀ) Diag(α_t) S_{t−1} + β_t k_t v_tᵀ，按 O(d²) 展开：u = α⊙_{行} S；S_t = u + β k (v − kᵀu)ᵀ；
+    o_t = S_tᵀ q_t（128 维/头），拼接各头 → W_o。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None, heads=8):
+        super().__init__()
+        self.H, self.heads = H, int(heads)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wa = nn.Linear(n_in, H)
+        self.Wb = nn.Linear(n_in, self.heads)
+        self.Wo = nn.Linear(H, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        q = self.Wq(x).view(B, T, hh, dd)
+        k = self.Wk(x).view(B, T, hh, dd)
+        v = self.Wv(x).view(B, T, hh, dd)
+        alpha = torch.sigmoid(self.Wa(x)).view(B, T, hh, dd)
+        beta = torch.sigmoid(self.Wb(x))  # (B,T,hh)
+        S = torch.zeros(B, hh, dd, dd, device=x.device)
+        out = []
+        for t in range(T):
+            kt = k[:, t]
+            u = alpha[:, t, :, :, None] * S
+            pred = torch.einsum("bhd,bhde->bhe", kt, u)
+            delta = v[:, t] - pred
+            S = u + beta[:, t, :, None, None] * torch.einsum("bhd,bhe->bhde", kt, delta)
+            o = torch.einsum("bhde,bhd->bhe", S, q[:, t]).reshape(B, self.H)
+            out.append(self.Wo(o))
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -6604,6 +6652,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("kda"):
+        return KDANet(n_in, H, **kw), "rnn"
     if name.startswith("miras"):
         return MirasYaad(n_in, H, **kw), "rnn"
     if name.startswith("softcap"):
