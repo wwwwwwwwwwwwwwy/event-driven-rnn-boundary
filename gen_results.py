@@ -6605,6 +6605,37 @@ def main():
                   % (_4["cosformer"]["params"], _4["dense"]["params"]), "",
                   "**先例**：cosFormer: Rethinking Softmax in Attention"
                   "（Qin, Sun, Deng, Li, Wei, Lv, Yan, Kong & Zhong，ICLR 2022，2202.08791）。**新颖性：零。**", ""]
+        _mg = load("results/mogrify_test.json")
+        if _mg and _mg.get("rows"):
+            _g = {}
+            for _r in _mg["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4fc. Mogrifier LSTM（mogrify，Melis et al. 2019，x 与 h 交替互相门控 r=4 轮）：mqar4 0.3168、mqar8 0.2424，均低于 eventc，约慢 3 倍", "",
+                  "按指令试 Mogrifier LSTM：`x^i = 2σ(Q^i h^{i-1}) ⊙ x^{i-2}`（奇数 i），`h^i = 2σ(R^i x^{i-1}) ⊙ h^{i-2}`（偶数 i）；",
+                  "`x^{-1}=x_t`，`h^0=h_{t-1}`；`Q^i: H→n_in`，`R^i: n_in→H`（全秩，非低秩分解）；之后标准 LSTM cell；r=4（2 轮互相门控）。",
+                  "参数 4993024（dense 1148928，约 4.3 倍）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：", "",
+                  "| 任务 | dense | eventc@16 | **mogrify** |", "|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["mogrify"]["acc"], _g[_t]["mogrify"]["ms"]))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **均低于 eventc、高于 dense**：mqar4 %.4f（dense %.4f，eventc %.4f）；"
+                  "mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  % (_4["mogrify"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["mogrify"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"]),
+                  "2. **约 3 倍慢于 dense**：%.1f / %.1f ms vs dense %.1f / %.1f ms、eventc %.1f / %.1f ms——"
+                  "4 轮小矩阵门控 + LSTM 4H×H；本轮宿主偏慢（dense %.1f ms vs 正常约 34）。"
+                  % (_4["mogrify"]["ms"], _8["mogrify"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"],
+                     _4["eventc@16"]["ms"], _8["eventc@16"]["ms"], _4["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d，约 4.3 倍：LSTM 4H×H 4.2M + Q/R 全秩 0.4M）。"
+                  % (_4["mogrify"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Mogrifier LSTM（Melis, Kočiský & Blunsom，ICLR 2020，1909.01792）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

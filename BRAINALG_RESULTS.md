@@ -4649,6 +4649,25 @@ SGU = `Z1 ⊙ s`；`Y = W2(SGU)`；Ws 为 64×64 参数、用时切片 T×T；�
 
 **先例**：cosFormer: Rethinking Softmax in Attention（Qin, Sun, Deng, Li, Wei, Lv, Yan, Kong & Zhong，ICLR 2022，2202.08791）。**新颖性：零。**
 
+### 4fc. Mogrifier LSTM（mogrify，Melis et al. 2019，x 与 h 交替互相门控 r=4 轮）：mqar4 0.3168、mqar8 0.2424，均低于 eventc，约慢 3 倍
+
+按指令试 Mogrifier LSTM：`x^i = 2σ(Q^i h^{i-1}) ⊙ x^{i-2}`（奇数 i），`h^i = 2σ(R^i x^{i-1}) ⊙ h^{i-2}`（偶数 i）；
+`x^{-1}=x_t`，`h^0=h_{t-1}`；`Q^i: H→n_in`，`R^i: n_in→H`（全秩，非低秩分解）；之后标准 LSTM cell；r=4（2 轮互相门控）。
+参数 4993024（dense 1148928，约 4.3 倍）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：
+
+| 任务 | dense | eventc@16 | **mogrify** |
+|---|---|---|---|
+| mqar4 | 0.2957（69.5 ms） | 0.3411（48.1 ms） | **0.3168（219.2 ms）** |
+| mqar8 | 0.0785（78.7 ms） | 0.2605（53.1 ms） | **0.2424（371.6 ms）** |
+
+**三条读数**：
+
+1. **均低于 eventc、高于 dense**：mqar4 0.3168（dense 0.2957，eventc 0.3411）；mqar8 0.2424（dense 0.0785，eventc 0.2605）。
+2. **约 3 倍慢于 dense**：219.2 / 371.6 ms vs dense 69.5 / 78.7 ms、eventc 48.1 / 53.1 ms——4 轮小矩阵门控 + LSTM 4H×H；本轮宿主偏慢（dense 69.5 ms vs 正常约 34）。
+3. **参数 4993024**（dense 1148928，约 4.3 倍：LSTM 4H×H 4.2M + Q/R 全秩 0.4M）。
+
+**先例**：Mogrifier LSTM（Melis, Kočiský & Blunsom，ICLR 2020，1909.01792）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

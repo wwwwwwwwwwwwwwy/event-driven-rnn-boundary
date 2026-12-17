@@ -4598,6 +4598,56 @@ class CosFormerNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class MogrifierLSTMNet(nn.Module):
+    """Mogrifier LSTM（§4fc，Melis et al. 2019）：送入 LSTM 前 x 与 h 交替互相门控 r 轮。
+
+    x^i = 2σ(Q^i h^{i-1}) ⊙ x^{i-2}（奇数 i），h^i = 2σ(R^i x^{i-1}) ⊙ h^{i-2}（偶数 i）；
+    x^{-1}=x_t，h^0=h_{t-1}；Q^i: H→n_in，R^i: n_in→H（全秩，非低秩分解）；
+    之后标准 LSTM cell：g = W_x x^↑ + U_h h^↑ → i,f,ĝ,o → c,h。r=4（2 轮互相门控）。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None, r=4):
+        super().__init__()
+        self.H, self.r, self.n_in = H, int(r), n_in
+        self.Wx = nn.Linear(n_in, 4 * H)
+        self.Uh = nn.Linear(H, 4 * H, bias=False)
+        self.Q = nn.ModuleList([nn.Linear(H, n_in, bias=False) for _ in range((self.r + 1) // 2)])
+        self.Rs = nn.ModuleList([nn.Linear(n_in, H, bias=False) for _ in range(self.r // 2)])
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        c = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            xl = x[:, t]
+            hl = h
+            qk = 0
+            rk = 0
+            for i in range(1, self.r + 1):
+                if i % 2 == 1:
+                    xl = 2.0 * torch.sigmoid(self.Q[qk](hl)) * xl
+                    qk += 1
+                else:
+                    hl = 2.0 * torch.sigmoid(self.Rs[rk](xl)) * hl
+                    rk += 1
+            g = self.Wx(xl) + self.Uh(hl)
+            gi, gf, gg, go = g.chunk(4, dim=1)
+            i_g = torch.sigmoid(gi)
+            f_g = torch.sigmoid(gf)
+            gg = torch.tanh(gg)
+            o_g = torch.sigmoid(go)
+            c = f_g * c + i_g * gg
+            h = o_g * torch.tanh(c)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -4662,6 +4712,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("mogrify"):
+        return MogrifierLSTMNet(n_in, H, **kw), "rnn"
     if name.startswith("cosformer"):
         return CosFormerNet(n_in, H, **kw), "conv"
     if name.startswith("gmlp"):
