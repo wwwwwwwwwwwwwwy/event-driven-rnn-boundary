@@ -5602,6 +5602,32 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：Attention Is All You Need（Vaswani et al. 2017）；GLU Variants Improve Transformer（Shazeer 2020，arXiv:2002.05202）的 SwiGLU；Root Mean Square Layer Normalization（Zhang & Sennrich 2019，arXiv:1910.07467）；LLaMA（Touvron et al. 2023，arXiv:2302.13971）的 Pre-RMSNorm + SwiGLU 组合。**新颖性：零。**
 
+### 4gs. Hedgehog 可学习线性注意力（hedgehog，Zhang et al. 2024，2402.04347）：每头可训练 softmax 特征图，3-seed 均值 mqar4 0.3346 vs eventc 0.3379（-0.0033，2 低 1 高）、mqar8 0.2634 vs 0.2610（+0.0024，3 个 seed 均高）——mqar4 略低、mqar8 千分位略高，整体噪声内
+
+按 Hedgehog 实现：16 头、每头 d=64；q,k,v = W_q/W_k/W_v x；每头一个可训练特征图 φ(x) = softmax(W_feat x + b)（向量长 d'=64，按输出维 softmax，论文 Eq. 5 稳定版）；S_t = S_{t−1} + φ(k_t) v_tᵀ（64×64），z_t = z_{t−1} + φ(k_t)；o_t = φ(q_t)ᵀ S_t / (φ(q_t)ᵀ z_t)；拼接各头 → W_o。无 decay、无门控。参数 1417216（dense 1148928 的约 1.23 倍）。H=1024，600 步，lr=1e-3：
+
+seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **hedgehog** |
+|---|---|---|---|
+| mqar4 | 0.2957（33.3 ms） | 0.3411（21.6 ms） | **0.3331（100.0 ms）** |
+| mqar8 | 0.0785（54.7 ms） | 0.2605（33.7 ms） | **0.2615（180.0 ms）** |
+
+3-seed 复核（seed 1/2 单独补跑，results/hedgehog_s1_test.json、hedgehog_s2_test.json；eventc@16 取同 seed 的 §4fx 三条记录）：
+
+| 任务 | seed 0 | seed 1 | seed 2 | 3-seed 均值 | eventc@16 3-seed 均值 | 差 | 逐 seed 对比 |
+|---|---|---|---|---|---|---|---|
+| mqar4 | 0.3331 | 0.3359 | 0.3348 | 0.3346 | 0.3379 | -0.0033 | 2 低 1 高 |
+| mqar8 | 0.2615 | 0.2646 | 0.2641 | 0.2634 | 0.2610 | +0.0024 | 3 高 |
+
+**三条读数**：
+
+1. **mqar4 略低、mqar8 千分位略高**：mqar4 3-seed 均值 0.3346 vs 0.3379（-0.0033，seed0/1 低、seed2 高）；mqar8 0.2634 vs 0.2610（+0.0024，3 个 seed 均略高：+0.0010 / +0.0029 / +0.0034）——mqar8 的 3/3 方向一致且幅度 ~0.0024，但仍在千分位噪声档（与 relpos +0.0023、GQA +0.0036 同量级），且 mqar4 掉 0.0033，整体未超过 eventc。
+2. **可学习特征图与固定 elu+1 线性注意力（§4et：0.3377 / 0.2622 均值）同档**：Hedgehog 的 softmax-MLP 特征图没有带来超过线性注意力基线 + eventc 的净增益，倒是参数多了 ~66k。
+3. **时间与参数**：seed 0 时 100.0 / 180.0 ms vs dense 33.3 / 54.7 ms、eventc 21.6 / 33.7 ms（约 3.0 / 3.3 倍 dense、4.6 / 5.3 倍 eventc；本轮宿主正常，dense 33.3 ms）——逐 t 循环 + 16 头小张量 einsum 的开销；参数 1417216（dense 的约 1.23 倍）。
+
+**先例**：The Hedgehog & the Porcupine: Expressive Linear Attentions with Softmax Mimicry（Zhang et al. 2024，arXiv:2402.04347，ICLR 2024）的可学习 MLP 特征图线性注意力。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

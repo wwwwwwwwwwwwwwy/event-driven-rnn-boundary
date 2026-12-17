@@ -6403,6 +6403,56 @@ class TransformerBlockLite(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class HedgehogNet(nn.Module):
+    """Hedgehog 可学习线性注意力（§4gs，Zhang et al. 2024，2402.04347）：可训练 MLP 特征图模仿 softmax 的尖峰注意力。
+
+    16 头、每头 d=64；q,k,v = W_q/W_k/W_v x；每头一个可训练特征图 φ(x) = softmax(W_feat x + b)（向量长 d'=64，按输出维 softmax，论文 Eq. 5 稳定版）；
+    S_t = S_{t−1} + φ(k_t) v_tᵀ（d'×d），z_t = z_{t−1} + φ(k_t)；
+    o_t = φ(q_t)ᵀ S_t / (φ(q_t)ᵀ z_t)；拼接各头 → W_o。无 decay、无门控。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None, heads=16):
+        super().__init__()
+        self.H, self.heads = H, int(heads)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+        self.Wfeat = nn.Parameter(torch.randn(self.heads, self.d, self.d) / math.sqrt(self.d))
+        self.bfeat = nn.Parameter(torch.zeros(self.heads, self.d))
+
+    def _phi(self, z):
+        u = torch.einsum("bhd,hde->bhe", z, self.Wfeat) + self.bfeat[None]
+        return torch.softmax(u, dim=-1)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        S = torch.zeros(B, hh, dd, dd, device=x.device)
+        zsum = torch.zeros(B, hh, dd, device=x.device)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            q = self.Wq(xt).view(B, hh, dd)
+            k = self.Wk(xt).view(B, hh, dd)
+            v = self.Wv(xt).view(B, hh, dd)
+            pq = self._phi(q)
+            pk = self._phi(k)
+            S = S + pk[..., :, None] * v[..., None, :]
+            zsum = zsum + pk
+            num = torch.einsum("bhd,bhde->bhe", pq, S)
+            den = (pq * zsum).sum(-1, keepdim=True) + 1e-6
+            o = (num / den).reshape(B, self.H)
+            out.append(self.Wo(o))
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -6467,6 +6517,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("hedgehog"):
+        return HedgehogNet(n_in, H, **kw), "rnn"
     if name.startswith("transblock"):
         return TransformerBlockLite(n_in, H, **kw), "conv"
     if name.startswith("rwkv7"):

@@ -966,7 +966,9 @@ def main():
                "results/hymba_s2_test.json", "results/samba_test.json",
                "results/entmax_test.json", "results/entmax_s1_test.json",
                "results/entmax_s2_test.json", "results/rwkv7_test.json",
-               "results/transblock_test.json", "results/transblock_lr_test.json"):
+               "results/transblock_test.json", "results/transblock_lr_test.json",
+               "results/hedgehog_test.json", "results/hedgehog_s1_test.json",
+               "results/hedgehog_s2_test.json"):
         _dd = load(_p)
         if _dd:
             _walk_num(_dd)
