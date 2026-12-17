@@ -4807,6 +4807,39 @@ class JANETNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class AntisymRNN(nn.Module):
+    """AntisymmetricRNN（§4fh，Chang et al. 2019）：反称矩阵 ODE 的前向 Euler + 扩散项。
+
+    ODE ḣ = tanh((W_h − W_hᵀ − γI) h + V_h x + b_h)；
+    h_t = h_{t-1} + ε·tanh((W_h − W_hᵀ − γI) h_{t-1} + V_h x_t + b_h)，h_0=0。
+    W_h 存满、前向乘严格上三角掩码（W_h − W_hᵀ 反称，自由度 n(n−1)/2）；ε=0.1，γ=0.01，σ_w=1。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None, eps=0.1, gamma=0.01, sigma_w=1.0):
+        super().__init__()
+        self.H, self.eps, self.gamma = H, float(eps), float(gamma)
+        self.V = nn.Linear(n_in, H)
+        self.b = nn.Parameter(torch.zeros(H))
+        self.Wh = nn.Parameter(torch.randn(H, H) * (sigma_w / math.sqrt(H)))
+        self.register_buffer("mask", torch.triu(torch.ones(H, H), diagonal=1))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        W = self.Wh * self.mask
+        M = (W - W.t()) - self.gamma * torch.eye(self.H, device=x.device)
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            h = h + self.eps * torch.tanh(h @ M.t() + self.V(x[:, t]) + self.b)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -4871,6 +4904,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("antisym"):
+        return AntisymRNN(n_in, H, **kw), "rnn"
     if name.startswith("janet"):
         return JANETNet(n_in, H, **kw), "rnn"
     if name.startswith("performer"):

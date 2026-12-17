@@ -6818,6 +6818,49 @@ def main():
                   % (_r0["mqar4"]["janet"]["params"], _r0["mqar4"]["dense"]["params"]), "",
                   "**先例**：The unreasonable effectiveness of the forget gate"
                   "（van der Westhuizen & Lasenby 2018，1804.04849）。**新颖性：零。**", ""]
+        _an = load("results/antisym_test.json")
+        _al = load("results/antisyml_test.json")
+        if _an and _an.get("rows"):
+            _g = {}
+            for _r in _an["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            _gg = {}
+            if _al and _al.get("rows"):
+                for _r in _al["rows"]:
+                    _gg.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4fh. AntisymmetricRNN（antisym，Chang et al. 2019，反称矩阵 ODE 的前向 Euler + 扩散项）：lr=3e-4 时 mqar4 0.3401、mqar8 0.2579，接近但低于 eventc", "",
+                  "按指令试 AntisymmetricRNN：ODE `ḣ = tanh((W_h − W_hᵀ − γI) h + V_h x + b_h)`；",
+                  "`h_t = h_{t-1} + ε·tanh((W_h − W_hᵀ − γI) h_{t-1} + V_h x_t + b_h)`，h_0=0；",
+                  "W_h 存满、前向乘严格上三角掩码（W_h − W_hᵀ 反称，有效自由度 n(n−1)/2）；ε=0.1，γ=0.01，σ_w=1。",
+                  "参数 1149952（dense 1148928，同量级）。mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | **antisym (lr=1e-3)** | antisym (lr=3e-4) |", "|---|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    _a = _gg[_t]["antisym@3e-4"] if (_t in _gg and "antisym@3e-4" in _gg[_t]) else None
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** | %s |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["antisym"]["acc"], _g[_t]["antisym"]["ms"],
+                                ("%.4f（%.1f ms）" % (_a["acc"], _a["ms"])) if _a else "—"))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            _a4 = _gg["mqar4"]["antisym@3e-4"]
+            _a8 = _gg["mqar8"]["antisym@3e-4"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **两个 lr 都接近但低于 eventc**：lr=3e-4 时 mqar4 %.4f（eventc %.4f，差 0.0010）、mqar8 %.4f（eventc %.4f，差 0.0026）；"
+                  "lr=1e-3 时 %.4f / %.4f；都远高于 dense（%.4f / %.4f）。"
+                  % (_a4["acc"], _4["eventc@16"]["acc"], _a8["acc"], _8["eventc@16"]["acc"],
+                     _4["antisym"]["acc"], _8["antisym"]["acc"], _4["dense"]["acc"], _8["dense"]["acc"]),
+                  "2. **略慢于 dense**：1e-3 下 %.1f / %.1f ms、3e-4 下 %.1f / %.1f ms vs dense %.1f / %.1f ms、eventc %.1f / %.1f ms——"
+                  "本轮宿主偏慢（dense %.1f ms vs 正常约 34）。"
+                  % (_4["antisym"]["ms"], _8["antisym"]["ms"], _a4["ms"], _a8["ms"],
+                     _4["dense"]["ms"], _8["dense"]["ms"], _4["eventc@16"]["ms"], _8["eventc@16"]["ms"], _4["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d，同量级；W_h 虽存满但前向只用严格上三角 → n(n−1)/2 自由度）。"
+                  % (_4["antisym"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：AntisymmetricRNN: A Dynamical System View on Recurrent Neural Networks"
+                  "（Chang, Chen, Haber & Chi，ICML 2019，1902.09689）。与 §4bt skewrnn 的区别：skewrnn 把斜对称权重放进 `tanh(lam h + W_in x + h W_skewᵀ)` 的整态压缩映射，",
+                  "这里是残差 Euler 步 `h + ε·tanh(...)` 加 γI 扩散项。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

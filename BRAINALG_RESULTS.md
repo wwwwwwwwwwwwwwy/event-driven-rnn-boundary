@@ -4759,6 +4759,27 @@ lr=3e-4 与 seeds 0 / 1 / 2（seed0 的 dense/eventc 取 lr 扫描同轮）：
 
 **先例**：The unreasonable effectiveness of the forget gate（van der Westhuizen & Lasenby 2018，1804.04849）。**新颖性：零。**
 
+### 4fh. AntisymmetricRNN（antisym，Chang et al. 2019，反称矩阵 ODE 的前向 Euler + 扩散项）：lr=3e-4 时 mqar4 0.3401、mqar8 0.2579，接近但低于 eventc
+
+按指令试 AntisymmetricRNN：ODE `ḣ = tanh((W_h − W_hᵀ − γI) h + V_h x + b_h)`；
+`h_t = h_{t-1} + ε·tanh((W_h − W_hᵀ − γI) h_{t-1} + V_h x_t + b_h)`，h_0=0；
+W_h 存满、前向乘严格上三角掩码（W_h − W_hᵀ 反称，有效自由度 n(n−1)/2）；ε=0.1，γ=0.01，σ_w=1。
+参数 1149952（dense 1148928，同量级）。mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **antisym (lr=1e-3)** | antisym (lr=3e-4) |
+|---|---|---|---|---|
+| mqar4 | 0.2957（52.7 ms） | 0.3411（38.3 ms） | **0.3374（61.4 ms）** | 0.3401（66.0 ms） |
+| mqar8 | 0.0785（97.1 ms） | 0.2605（62.9 ms） | **0.2510（109.8 ms）** | 0.2579（99.6 ms） |
+
+**三条读数**：
+
+1. **两个 lr 都接近但低于 eventc**：lr=3e-4 时 mqar4 0.3401（eventc 0.3411，差 0.0010）、mqar8 0.2579（eventc 0.2605，差 0.0026）；lr=1e-3 时 0.3374 / 0.2510；都远高于 dense（0.2957 / 0.0785）。
+2. **略慢于 dense**：1e-3 下 61.4 / 109.8 ms、3e-4 下 66.0 / 99.6 ms vs dense 52.7 / 97.1 ms、eventc 38.3 / 62.9 ms——本轮宿主偏慢（dense 52.7 ms vs 正常约 34）。
+3. **参数 1149952**（dense 1148928，同量级；W_h 虽存满但前向只用严格上三角 → n(n−1)/2 自由度）。
+
+**先例**：AntisymmetricRNN: A Dynamical System View on Recurrent Neural Networks（Chang, Chen, Haber & Chi，ICML 2019，1902.09689）。与 §4bt skewrnn 的区别：skewrnn 把斜对称权重放进 `tanh(lam h + W_in x + h W_skewᵀ)` 的整态压缩映射，
+这里是残差 Euler 步 `h + ε·tanh(...)` 加 γI 扩散项。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
