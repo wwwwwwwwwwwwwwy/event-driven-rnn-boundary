@@ -970,7 +970,9 @@ def main():
                "results/hedgehog_test.json", "results/hedgehog_s1_test.json",
                "results/hedgehog_s2_test.json", "results/softcap_test.json",
                "results/softcap_s1_test.json", "results/softcap_s2_test.json",
-               "results/miras_test.json", "results/kda_test.json"):
+               "results/miras_test.json", "results/kda_test.json",
+               "results/feedback_test.json", "results/feedback_s1_test.json",
+               "results/feedback_s2_test.json"):
         _dd = load(_p)
         if _dd:
             _walk_num(_dd)

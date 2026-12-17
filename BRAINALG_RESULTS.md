@@ -5688,6 +5688,32 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：Kimi Linear: An Expressive, Efficient Attention Architecture（Kimi Team 2025，arXiv:2510.26692）的 Kimi Delta Attention（对角门控 delta 规则，Eq. 1）；Gated DeltaNet（Yang et al. 2024）标量门版本。**新颖性：零。**
 
+### 4gw. Feedback Transformer-lite（feedback，Fan et al. 2020，2002.09402）：注意力 key/value 来自过去步的反馈记忆 m_{<t}；seed 0 mqar4 0.3409 几乎平 eventc，但 3-seed 均值 mqar4 0.3322 vs 0.3379（-0.0056，3 低）、mqar8 0.2453 vs 0.2610（-0.0157，3 低）
+
+按 Feedback Transformer 单层简化实现：内部宽 512、4 头 d=128；e_t = emb(x_t)（Linear n_in→512）；m_t = a0·e_t + a1·h_t，(a0,a1) = softmax(w)（2 个可学习标量，论文 Eq. 1 的 L=1 简化）；第 t 步：q_t = W_q e_t，K/V = W_k m_s / W_v m_s（s < t，严格过去、不含自身），h_t = e_t + W_o(softmax(q_t Kᵀ/√128)V)；t=0 无记忆 → h_0 = e_0；y_t = W_out h_t（512 → 1024）。参数 1626114（dense 1148928 的约 1.42 倍）。H=1024，600 步，lr=1e-3：
+
+seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **feedback** |
+|---|---|---|---|
+| mqar4 | 0.2957（32.8 ms） | 0.3411（21.2 ms） | **0.3409（86.5 ms）** |
+| mqar8 | 0.0785（49.3 ms） | 0.2605（33.2 ms） | **0.2475（202.9 ms）** |
+
+3-seed 复核（seed 1/2 单独补跑，results/feedback_s1_test.json、feedback_s2_test.json；eventc@16 取同 seed 的 §4fx 三条记录）：
+
+| 任务 | seed 0 | seed 1 | seed 2 | 3-seed 均值 | eventc@16 3-seed 均值 | 差 | 逐 seed 对比 |
+|---|---|---|---|---|---|---|---|
+| mqar4 | 0.3409 | 0.3298 | 0.3260 | 0.3322 | 0.3379 | -0.0056 | 3 低 |
+| mqar8 | 0.2475 | 0.2495 | 0.2388 | 0.2453 | 0.2610 | -0.0157 | 3 低 |
+
+**三条读数**：
+
+1. **seed 0 的 mqar4 打平是噪声**：seed 0 mqar4 0.3409 vs eventc 0.3411（差 0.0002），但 seed 1 得 0.3298、seed 2 得 0.3260，3-seed 均值 0.3322 vs 0.3379（-0.0056，3 个 seed 全低）；mqar8 三个 seed 0.2388~0.2495，均值 0.2453 vs 0.2610（-0.0157，3 低）。
+2. **反馈记忆（key/value 来自过去输出 h 的记忆 m）没带来增益**：3-seed mqar4 0.3322 与 stick/gatedattn/entmax/sparsemax 的 0.334~0.336 同档略低，mqar8 0.2453 低于 0.26 档——单层 + 严格过去注意力（不含自身）＋记忆混合（软 max 只在 e 和 h 之间二选一）不如直接自注意力。
+3. **时间与参数**：seed 0 时 86.5 / 202.9 ms vs dense 32.8 / 49.3 ms、eventc 21.2 / 33.2 ms（约 2.6 / 4.1 倍 dense、4.1 / 6.1 倍 eventc；本轮宿主正常，dense 32.8 ms）；参数 1626114（dense 的约 1.42 倍）。
+
+**先例**：Addressing Some Limitations of Transformers with Feedback Memory（Fan, Grave, Joulin & Sukhbaatar 2020，arXiv:2002.09402）的 Feedback Transformer。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

@@ -6588,6 +6588,58 @@ class KDANet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class FeedbackTransformerLite(nn.Module):
+    """Feedback Transformer-lite（§4gw，Fan et al. 2020，2002.09402）：注意力 key/value 来自过去步的“反馈记忆” m_{<t}。
+
+    内部宽 512，4 头 d=128；e_t = emb(x_t)（Linear n_in→512）；
+    m_t = a0·e_t + a1·h_t，(a0, a1) = softmax(w)（2 个可学习标量，Eq. 1 的 L=1 简化）；
+    第 t 步：q_t = W_q e_t，K/V = W_k m_s / W_v m_s（s < t，严格过去，不含自身），h_t = e_t + W_o(softmax(q_t Kᵀ/√128) V)；
+    t=0 无记忆 → h_0 = e_0；y_t = W_out h_t（512 → H）。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, d=512, heads=4):
+        super().__init__()
+        self.H, self.d, self.heads = H, int(d), int(heads)
+        self.hd = self.d // self.heads
+        self.emb = nn.Linear(n_in, self.d)
+        self.Wq = nn.Linear(self.d, self.d)
+        self.Wk = nn.Linear(self.d, self.d)
+        self.Wv = nn.Linear(self.d, self.d)
+        self.Wo = nn.Linear(self.d, self.d)
+        self.Wout = nn.Linear(self.d, H)
+        self.wlog = nn.Parameter(torch.zeros(2))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.hd
+        e = self.emb(x)
+        a = torch.softmax(self.wlog, dim=0)
+        mem = []
+        outs = []
+        for t in range(T):
+            et = e[:, t]
+            if t == 0:
+                ht = et
+            else:
+                M = torch.stack(mem, dim=1)                       # (B,t,512)
+                q = self.Wq(et).view(B, hh, dd)
+                k = self.Wk(M).view(B, t, hh, dd)
+                v = self.Wv(M).view(B, t, hh, dd)
+                logits = torch.einsum("bhd,bthd->bht", q, k) / math.sqrt(dd)
+                att = torch.softmax(logits, dim=-1)
+                o = torch.einsum("bht,bthd->bhd", att, v).reshape(B, self.d)
+                ht = et + self.Wo(o)
+            mem.append(a[0] * et + a[1] * ht)
+            outs.append(ht)
+        Y = self.Wout(torch.stack(outs, dim=1))
+        return [Y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -6652,6 +6704,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("feedback"):
+        return FeedbackTransformerLite(n_in, H, **kw), "conv"
     if name.startswith("kda"):
         return KDANet(n_in, H, **kw), "rnn"
     if name.startswith("miras"):
