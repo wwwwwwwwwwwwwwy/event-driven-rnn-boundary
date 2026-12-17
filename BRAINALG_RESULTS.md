@@ -5371,6 +5371,23 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：Native Sparse Attention: Hardware-Aligned and Natively Trainable Sparse Attention（Yuan et al. 2025，DeepSeek-AI，arXiv:2502.11089，ACL 2025）的 compressed / selected / sliding-window 三分支与门控。**新颖性：零。**
 
+### 4gi. MoBA-lite（moba，Lu et al. 2025，2502.13189）：分块 + top-k 块路由，mqar4 0.3323 / mqar8 0.2444，明显低于 eventc（−0.0088 / −0.0161）；参数 1350656、慢约 2 倍
+
+按 MoBA 实现（B=4、top-k=2、8 头 d=128）：q,k,v = Wq/Wk/Wv x；对 query t（当前块 b=⌊t/4⌋）：历史块重要度 s_i = q_t·mean_pool(K[块 i])（i<b），每头取 top-2 历史块；当前块 b 必选（块内因果 mask，只看 ≤t 的 token）；q_t 只对「选中历史块的全部 token + 当前块 ≤t 的 token」做 softmax 注意力；y_t = W_o o_t。参数 1350656（dense 1148928 的约 1.18 倍）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3；dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **moba** |
+|---|---|---|---|
+| mqar4 | 0.2957（48.7 ms） | 0.3411（39.6 ms） | **0.3323（103.7 ms）** |
+| mqar8 | 0.0785（89.8 ms） | 0.2605（53.7 ms） | **0.2444（171.3 ms）** |
+
+**三条读数**：
+
+1. **明显低于 eventc**：mqar4 0.3323 vs eventc 0.3411（-0.0088）、vs dense 0.2957（+0.0366）；mqar8 0.2444 vs eventc 0.2605（-0.0161）、vs dense 0.0785（+0.1659）——比 stick/TTT-Linear/NSA 那批「贴近 eventc」的注意力差一档（mqar8 −0.0161）。
+2. **时间**：103.7 / 171.3 ms vs dense 48.7 / 89.8 ms、eventc 39.6 / 53.7 ms（约 2.1 / 1.9 倍 dense、2.6 / 3.2 倍 eventc；本轮宿主明显偏慢，dense 48.7 ms，只作同轮相对比较）。
+3. **参数 1350656**（dense 1148928 的约 1.18 倍）。
+
+**先例**：MoBA: Mixture of Block Attention for Long-Context LLMs（Lu et al. 2025，Moonshot AI，arXiv:2502.13189，NeurIPS 2025）的分块 top-k 路由注意力。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

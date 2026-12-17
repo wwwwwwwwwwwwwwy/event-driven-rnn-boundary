@@ -5878,6 +5878,61 @@ class NativeSparseAttn(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class MoBAAttention(nn.Module):
+    """MoBA-lite（§4gi，Lu et al. 2025，2502.13189）：分块 + top-k 块路由的因果注意力。
+
+    8 头、每头 d=128；B=4，top-k=2；q,k,v = Wq/Wk/Wv x；
+    对 query t（当前块 b=⌊t/4⌋）：历史块重要度 s_i = q_t · mean_pool(K[块 i])（i<b），取 top-2 历史块；
+    当前块 b 必选（块内因果 mask，只看 ≤ t）；q_t 只对「选中历史块的全部 token + 当前块 ≤t 的 token」做 softmax 注意力；y_t = W_o o_t。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8, blk=4, topk=2):
+        super().__init__()
+        self.H, self.heads = H, int(heads)
+        self.d = H // self.heads
+        self.blk, self.topk = int(blk), int(topk)
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd, blk = self.heads, self.d, self.blk
+        sc = 1.0 / math.sqrt(dd)
+        q = self.Wq(x).view(B, T, hh, dd)
+        k = self.Wk(x).view(B, T, hh, dd)
+        v = self.Wv(x).view(B, T, hh, dd)
+        outs = []
+        for t in range(T):
+            qt = q[:, t]
+            bt = t // blk
+            if bt > 0:
+                kbar = k[:, :bt * blk].reshape(B, bt, blk, hh, dd).mean(dim=2)
+                s = torch.einsum("bhd,bnhd->bhn", qt, kbar)
+                tk = min(self.topk, bt)
+                top = torch.topk(s, tk, dim=-1).indices
+                bmask = torch.zeros(B, hh, bt, dtype=torch.bool, device=x.device)
+                bmask.scatter_(-1, top, True)
+                tmask = bmask.repeat_interleave(blk, dim=-1)
+                cur = torch.ones(B, hh, t + 1 - bt * blk, dtype=torch.bool, device=x.device)
+                mask = torch.cat([tmask, cur], dim=-1)
+            else:
+                mask = torch.ones(B, hh, t + 1, dtype=torch.bool, device=x.device)
+            lg = torch.einsum("bhd,blhd->bhl", qt, k[:, :t + 1]) * sc
+            lg = lg.masked_fill(~mask, float("-inf"))
+            att = torch.softmax(lg, dim=-1)
+            o = torch.einsum("bhl,blhd->bhd", att, v[:, :t + 1])
+            outs.append(o.reshape(B, self.H))
+        y = self.Wo(torch.stack(outs, dim=1))
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -5942,6 +5997,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("moba"):
+        return MoBAAttention(n_in, H, **kw), "conv"
     if name.startswith("nsa"):
         return NativeSparseAttn(n_in, H, **kw), "conv"
     if name.startswith("stick"):
