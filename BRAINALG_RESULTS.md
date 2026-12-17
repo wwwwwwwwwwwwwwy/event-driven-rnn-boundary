@@ -5963,6 +5963,23 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：Adaptive Attention Span in Transformers（Sukhbaatar, Grave, Bojanowski & Joulin 2019，arXiv:1905.10650，ACL 2019）的 learned attention span。**新颖性：零。**
 
+### 4hj. LSH 局部敏感哈希注意力（lsh，Kitaev, Kaiser & Levskaya 2020，2001.04451 的 Reformer LSH attention）：只对同哈希桶内的 key 做注意力，mqar4 0.3380（接近）/ mqar8 0.2426（低于 −0.0179）；参数 1350656
+
+按 Reformer 的 LSH attention 实现：8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；每头随机超平面哈希 h(x) = argmax([x·R, −x·R]) ∈ {0..b−1}（b=4，R 为固定随机 d×b/2 矩阵，seed=1234）；query t 只 attend 与自身哈希相同的 key i（i≤t 因果；自身 key 始终允许以防空桶）；logits = q·k/√128，其余位置 −inf，softmax → V → 拼接 → W_o。参数 1350656（dense 1148928 的约 1.18 倍）。H=1024，600 步，1 seed（lr=1e-3；dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **lsh** |
+|---|---|---|---|
+| mqar4 | 0.2957（39.1 ms） | 0.3411（27.6 ms） | **0.3380（38.2 ms）** |
+| mqar8 | 0.0785（61.5 ms） | 0.2605（44.5 ms） | **0.2426（62.4 ms）** |
+
+**三条读数**：
+
+1. **低于 eventc**：mqar4 0.3380 vs eventc 0.3411（-0.0031）、vs dense 0.2957（+0.0423）；mqar8 0.2426 vs eventc 0.2605（-0.0179）、vs dense 0.0785（+0.1641）。
+2. **哈希分桶把召回率砍到 1/b**：每个 query 只看同桶（约 1/4）的 key，MQAR 只给 1 个配对 key，落在别桶就永远看不到；学习到的 q/k 可以把配对 key 的哈希对齐（所以 mqar4 还能到 0.3380），但 mqar8 有 8 对 key→value 竞争 4 个桶，桶碰撞 + 因果截断让 0.2426 低于全注意力档。与 §4gi MoBA（−0.0161）、§4he Perceiver（−0.0194）同档。
+3. **时间与参数**：seed 0 时 38.2 / 62.4 ms vs dense 39.1 / 61.5 ms、eventc 27.6 / 44.5 ms（约 0.98 / 1.02 倍 dense、1.38 / 1.40 倍 eventc；本轮宿主正常，dense 39.1 ms）；参数 1350656（dense 的约 1.18 倍）。
+
+**先例**：Reformer: The Efficient Transformer（Kitaev, Kaiser & Levskaya 2020，arXiv:2001.04451，ICLR 2020）的 LSH attention。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

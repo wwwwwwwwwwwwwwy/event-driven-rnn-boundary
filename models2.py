@@ -7144,6 +7144,58 @@ class AdaptiveSpanAttention(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class LSHAttention(nn.Module):
+    """LSH 局部敏感哈希注意力（§4hj，Kitaev, Kaiser & Levskaya 2020，2001.04451 的 Reformer LSH attention）：只对同哈希桶内的 key 做注意力。
+
+    8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；每头随机超平面哈希：h(x) = argmax([x·R, −x·R]) ∈ {0..b−1}（b=4，R 固定随机 d×b/2 矩阵）；
+    query t 只 attend 与自身哈希相同的 key i（且 i≤t 因果；自身 key 始终允许以防空桶）；
+    logits = q·k/√128，mask 其余 -inf，softmax → V → 拼接 → W_o。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8, buckets=4, seed=1234):
+        super().__init__()
+        self.H, self.heads, self.buckets = H, int(heads), int(buckets)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+        gen = torch.Generator().manual_seed(seed)
+        R = torch.randn(self.heads, self.d, self.buckets // 2, generator=gen)
+        self.register_buffer("R", R)
+
+    def _hash(self, z):
+        # z: (B,T,hh,dd) -> (B,hh,T) bucket ids
+        u = torch.einsum("bthd,hdc->bthc", z, self.R)
+        h = torch.cat([u, -u], dim=-1)
+        return h.argmax(dim=-1).permute(0, 2, 1)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        q = self.Wq(x).view(B, T, hh, dd)
+        k = self.Wk(x).view(B, T, hh, dd)
+        v = self.Wv(x).view(B, T, hh, dd)
+        hq = self._hash(q)
+        hk = self._hash(k)
+        same = hq[:, :, :, None] == hk[:, :, None, :]        # (B,hh,Tq,Tk)
+        idx = torch.arange(T, device=x.device)
+        causal = idx[None, :] <= idx[:, None]
+        eye = torch.eye(T, dtype=torch.bool, device=x.device)
+        allow = (same & causal[None, None]) | eye[None, None]
+        logits = torch.einsum("bihd,bjhd->bhij", q, k) / math.sqrt(dd)
+        logits = logits.masked_fill(~allow, float("-inf"))
+        att = torch.softmax(logits, dim=-1)
+        o = torch.einsum("bhij,bjhd->bihd", att, v).reshape(B, T, self.H)
+        y = self.Wo(o)
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -7208,6 +7260,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("lsh"):
+        return LSHAttention(n_in, H, **kw), "conv"
     if name.startswith("attspan"):
         return AdaptiveSpanAttention(n_in, H, **kw), "conv"
     if name.startswith("expirespan"):
