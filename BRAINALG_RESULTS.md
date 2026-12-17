@@ -5654,6 +5654,23 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：Gemma 2: Improving Open Language Models at a Practical Size（Team Gemma 2024，arXiv:2408.00118）的 logit soft-capping；Gemma 2 引用 Bello et al. 2016。**新颖性：零。**
 
+### 4gu. Miras-Yaad 测试时记忆（miras，Behrouz et al. 2025，2504.13173）：Huber 注意偏置 + 数据依赖 retention 门，mqar4 0.2980 / mqar8 0.1823，远低于 eventc；参数 182468（约 1/6.3 dense）
+
+按 Miras 的 Yaad 实例实现：线性记忆 W ∈ R^{128×128}（行=value 维、列=key 维，初值 0）；k_t = W_K x_t，v_t = W_V x_t，q_t = W_Q x_t；注意偏置 ℓ(W; k_t, v_t) = Huber(||W k_t − v_t||₂)（论文式 15/24 的向量形式）：r_t = W_{t−1}k_t − v_t，若 ||r_t||₂ ≤ δ_t 则 g_t = r_t，否则 g_t = δ_t·r_t/||r_t||₂（δ_t = σ(W_δ x_t)）；更新（论文式 26）：W_t = α_t⊙_{行} W_{t−1} − η_t·g_t k_tᵀ，α_t = σ(W_α x_t) ∈ (0,1)^128（逐 value 行 retention 门）、η_t = σ(W_η x_t)（标量学习率）；输出 o_t = W_t q_t，y_t = W_O o_t。参数 182468（dense 1148928 的约 1/6.3）。H=1024，600 步，1 seed（lr=1e-3；dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **miras** |
+|---|---|---|---|
+| mqar4 | 0.2957（34.6 ms） | 0.3411（22.4 ms） | **0.2980（52.0 ms）** |
+| mqar8 | 0.0785（56.4 ms） | 0.2605（34.6 ms） | **0.1823（87.9 ms）** |
+
+**三条读数**：
+
+1. **远低于 eventc**：mqar4 0.2980 vs eventc 0.3411（-0.0431）、vs dense 0.2957（+0.0023，几乎持平）；mqar8 0.1823 vs eventc 0.2605（-0.0782）、vs dense 0.0785（+0.1038）。
+2. **与 Titans/TTT-Linear 同类的 d=128 快权重矩阵都卡在 mqar8 ~0.18~0.26**：Miras-Yaad 的 Huber 裁剪 + 逐行 retention 门没有帮到 mqar4（0.2980 只比 dense 高 0.0023），mqar8 0.1823 与 Titans（0.2083）、RWKV-7（0.1999）、TTT-Linear（0.2565）同属「小状态、未扩宽度/多头」的水平；δ_t 的裁剪还可能在初期抑制了梯度。
+3. **时间与参数**：52.0 / 87.9 ms vs dense 34.6 / 56.4 ms、eventc 22.4 / 34.6 ms（约 1.5 倍 dense、2.3 倍 eventc；本轮宿主正常，dense 34.6 ms）；参数 182468（dense 的约 1/6.3）。
+
+**先例**：It's All Connected: A Journey Through Test-Time Memorization, Attentional Bias, Retention, and Online Optimization（Behrouz et al. 2025，arXiv:2504.13173，ICLR 2026）的 Miras 框架与 Yaad 实例（Huber 注意偏置 + retention 门，式 15/24/26）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

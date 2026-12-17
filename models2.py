@@ -6490,6 +6490,56 @@ class SoftCapAttention(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class MirasYaad(nn.Module):
+    """Miras-Yaad 测试时记忆（§4gu，Behrouz et al. 2025，2504.13173）：Huber 注意偏置 + 数据依赖 retention 门。
+
+    线性记忆 W ∈ R^{128×128}（行=value 维、列=key 维，初值 0），d=128；
+    k_t = W_K x_t，v_t = W_V x_t，q_t = W_Q x_t；
+    注意偏置 ℓ(W; k_t, v_t) = Huber(||W k_t − v_t||₂)（论文式 15/24 的向量形式）：
+    r_t = W_{t−1} k_t − v_t；若 ||r_t||₂ ≤ δ_t 则 g_t = r_t，否则 g_t = δ_t·r_t/||r_t||₂（δ_t = σ(W_δ x_t)）；
+    更新（论文式 26）：W_t = α_t ⊙_{行} W_{t−1} − η_t · g_t k_tᵀ，α_t = σ(W_α x_t) ∈ (0,1)^d（逐 value 行 retention 门）、η_t = σ(W_η x_t)（标量学习率）；
+    输出 o_t = W_t q_t，y_t = W_O o_t。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None, d=128):
+        super().__init__()
+        self.H, self.d = H, int(d)
+        self.WK = nn.Linear(n_in, self.d)
+        self.WV = nn.Linear(n_in, self.d)
+        self.WQ = nn.Linear(n_in, self.d)
+        self.WA = nn.Linear(n_in, self.d)
+        self.Weta = nn.Linear(n_in, 1)
+        self.Wdel = nn.Linear(n_in, 1)
+        self.WO = nn.Linear(self.d, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        d = self.d
+        k = self.WK(x)
+        v = self.WV(x)
+        q = self.WQ(x)
+        alpha = torch.sigmoid(self.WA(x))          # (B,T,d)
+        eta = torch.sigmoid(self.Weta(x))          # (B,T,1)
+        delta = torch.sigmoid(self.Wdel(x))        # (B,T,1)
+        W = torch.zeros(B, d, d, device=x.device)
+        out = []
+        for t in range(T):
+            kt, vt, qt = k[:, t], v[:, t], q[:, t]
+            r = torch.einsum("bij,bj->bi", W, kt) - vt
+            rn = r.norm(dim=-1, keepdim=True) + 1e-6
+            scale = torch.clamp(delta[:, t] / rn, max=1.0)
+            g = r * scale
+            W = alpha[:, t, :, None] * W - eta[:, t, :, None] * torch.einsum("bi,bj->bij", g, kt)
+            o = torch.einsum("bij,bj->bi", W, qt)
+            out.append(self.WO(o))
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -6554,6 +6604,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("miras"):
+        return MirasYaad(n_in, H, **kw), "rnn"
     if name.startswith("softcap"):
         return SoftCapAttention(n_in, H, **kw), "conv"
     if name.startswith("hedgehog"):
