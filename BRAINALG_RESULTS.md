@@ -5817,6 +5817,32 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：Closed-form Continuous-time Neural Networks（Hasani, Lechner, Amini, Liebenwein, Ray, Tschaikowski, Teschl & Rus 2021，arXiv:2106.13898；Nature Machine Intelligence 2022）的 CfC；Liquid Time-Constant Networks（Hasani et al. 2021）。**新颖性：零。**
 
+### 4hc. 注意力 sink logit（sinklogit，Miller 2023 "Attention Is Off By One"；Xiao et al. 2023 attention sinks）：每头一个可学习零选项 logit，3-seed 均值 mqar4 0.3350 vs eventc 0.3379（-0.0029，2 低 1 高）、mqar8 0.2632 vs 0.2610（+0.0023，3 个 seed 均高）——与 eventc 打平、噪声内
+
+按可学习 sink logit 实现：8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；logits = q·k/√128（因果 mask，未来位置 -inf）；每头加一个可学习标量 b_h（初值 0）：在 key 维末尾拼一列 b_h 后做 softmax（等价分母加 exp(b_h)，即 SoftMax-off-by-one 的可学习版），该列对应 value=0；o_t = Σ_{s≤t} p_{t,s} v_s（sink 列的权重不进输出）；拼接各头 → W_o。参数 1350664（dense 1148928 的约 1.18 倍）。H=1024，600 步，lr=1e-3：
+
+seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **sinklogit** |
+|---|---|---|---|
+| mqar4 | 0.2957（35.1 ms） | 0.3411（25.1 ms） | **0.3328（33.8 ms）** |
+| mqar8 | 0.0785（54.4 ms） | 0.2605（37.0 ms） | **0.2637（58.9 ms）** |
+
+3-seed 复核（seed 1/2 单独补跑，results/sinklogit_s1_test.json、sinklogit_s2_test.json；eventc@16 取同 seed 的 §4fx 三条记录）：
+
+| 任务 | seed 0 | seed 1 | seed 2 | 3-seed 均值 | eventc@16 3-seed 均值 | 差 | 逐 seed 对比 |
+|---|---|---|---|---|---|---|---|
+| mqar4 | 0.3328 | 0.3340 | 0.3382 | 0.3350 | 0.3379 | -0.0029 | 2 低 1 高 |
+| mqar8 | 0.2637 | 0.2651 | 0.2609 | 0.2632 | 0.2610 | +0.0023 | 3 高 |
+
+**三条读数**：
+
+1. **与 eventc 打平在噪声内**：mqar4 3-seed 均值 0.3350 vs 0.3379（-0.0029，seed0/1 低、seed2 高）；mqar8 0.2632 vs 0.2610（+0.0023，3 个 seed 均略高：+0.0032 / +0.0034 / +0.0002）——与 hedgehog/softcap/AFT 同一档千分位差异，未超过 eventc。
+2. **零选项不是瓶颈**：MQAR 的查询 token 通常确实要挑一个配对的 value，没有「什么都不看」的需求，所以给每头一个可学习 abstain logit 仅相当于微调了 softmax 温度/归一化常数——与不带 sink 的普通 softmax 注意力同档（entmax 0.3348/0.2621、softcap 0.3348/0.2630）。
+3. **时间与参数**：seed 0 时 33.8 / 58.9 ms vs dense 35.1 / 54.4 ms、eventc 25.1 / 37.0 ms（约 0.96 / 1.08 倍 dense、1.35 / 1.59 倍 eventc；本轮宿主正常，dense 35.1 ms）；参数 1350664（dense 的约 1.18 倍）。
+
+**先例**：Attention Is Off By One（Miller 2023，SoftMax-off-by-One）；Efficient Streaming Language Models with Attention Sinks（Xiao et al. 2023，arXiv:2309.17453）；gpt-oss 的每头可学习 sink logit（OpenAI 2025）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

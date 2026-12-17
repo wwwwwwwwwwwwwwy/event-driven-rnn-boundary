@@ -1,0 +1,20 @@
+{
+ "H": 1024,
+ "steps": 600,
+ "rows": [
+  {
+   "task": "mqar4",
+   "arm": "sinklogit",
+   "ms": 34.11,
+   "acc": 0.334,
+   "params": 1350664
+  },
+  {
+   "task": "mqar8",
+   "arm": "sinklogit",
+   "ms": 52.82,
+   "acc": 0.2651,
+   "params": 1350664
+  }
+ ]
+}

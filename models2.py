@@ -6856,6 +6856,46 @@ class CfCNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class SinkAttention(nn.Module):
+    """注意力 sink logit 注意力（§4hc，Miller 2023 "Attention Is Off By One"；Xiao et al. 2023 attention sinks；gpt-oss 2025）：每头一个可学习零选项 logit。
+
+    8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；logits = q·k/√128（因果 mask，未来位置 -inf）；
+    每头加一个可学习标量 b_h（初值 0）：在 key 维末尾拼一列 b_h 后做 softmax（等价分母加 exp(b_h)），该列对应 value=0；
+    o_t = Σ_{s≤t} p_{t,s} v_s（sink 列的权重不进输出）；拼接各头 → W_o。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8):
+        super().__init__()
+        self.H, self.heads = H, int(heads)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+        self.sink = nn.Parameter(torch.zeros(self.heads))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        q = self.Wq(x).view(B, T, hh, dd)
+        k = self.Wk(x).view(B, T, hh, dd)
+        v = self.Wv(x).view(B, T, hh, dd)
+        logits = torch.einsum("bihd,bjhd->bhij", q, k) / math.sqrt(dd)
+        mask = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1)
+        logits = logits.masked_fill(mask[None, None, :, :], float("-inf"))
+        sink_col = self.sink[None, :, None, None].expand(B, hh, T, 1)
+        ext = torch.cat([logits, sink_col], dim=-1)             # (B,hh,T,T+1)
+        att = torch.softmax(ext, dim=-1)[..., :T]               # drop sink column
+        o = torch.einsum("bhij,bjhd->bihd", att, v).reshape(B, T, self.H)
+        y = self.Wo(o)
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -6920,6 +6960,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("sinklogit"):
+        return SinkAttention(n_in, H, **kw), "conv"
     if name.startswith("cfc"):
         return CfCNet(n_in, H, **kw), "rnn"
     if name.startswith("s5"):
