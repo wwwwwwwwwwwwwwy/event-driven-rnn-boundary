@@ -5311,6 +5311,23 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3；dense 1e-4、eventc@16 5
 
 **先例**：Titans: Learning to Memorize at Test Time（Behrouz, Zhong & Mirrokni 2024，arXiv:2501.00663，NeurIPS 2025）的长期记忆模块（surprise + momentum + weight decay）。**新颖性：零。**
 
+### 4gf. Monarch 结构循环 RNN（monarch，Fu et al. 2023，2310.12109）：循环矩阵取二阶 Monarch（M = P L P R P）后与 dense 持平（0.2964~0.2971 / 0.0855~0.0897），远低于 eventc；循环参数省 16 倍
+
+按 Monarch 矩阵实现循环 RNN：H=1024 分成 32 块 × 32；循环矩阵 M = P L P R P，其中 L、R 为块对角（各 32 个 32×32），P 为固定置换（把 32×32 转置后展平，P²=I）；h_t = tanh(0.8·h_{t−1} + W_in x_t + M h_{t−1})，与 dense 同形式，只是循环矩阵换成 Monarch。循环矩阵参数 65536（dense 循环矩阵 1048576 的 1/16），总参数 165888（dense 1148928 的约 1/6.9）。mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **monarch（lr 1e-4）** | **monarch（lr 3e-4）** |
+|---|---|---|---|---|
+| mqar4 | 0.2957（39.5 ms） | 0.3411（28.7 ms） | **0.2964（32.3 ms）** | **0.2971（33.8 ms）** |
+| mqar8 | 0.0785（64.9 ms） | 0.2605（46.1 ms） | **0.0897（56.9 ms）** | **0.0855（57.2 ms）** |
+
+**三条读数**：
+
+1. **与 dense 持平、远低于 eventc**：mqar4 lr=1e-4 得 0.2964 vs dense 0.2957（+0.0007）、vs eventc 0.3411（-0.0447）；lr=3e-4 得 0.2971（-0.0440 vs eventc）。mqar8 lr=1e-4 得 0.0897 vs dense 0.0785（+0.0112）、vs eventc 0.2605（-0.1708）；lr=3e-4 得 0.0855。
+2. **结构化循环矩阵没有带来表达力增益**：Monarch 把循环矩阵参数压到 1/16，但 acc 与 dense 同水平（0.2964 vs 0.2957 / 0.0897 vs 0.0785）——瓶颈在循环形式本身而非参数预算。
+3. **轻且快**：总参数 165888（约 1/6.9 dense）；lr=1e-4 时 32.3 / 56.9 ms，略快于 dense（39.5 / 64.9 ms）、慢于 eventc（28.7 / 46.1 ms）（本轮宿主略慢，dense 39.5 ms）。
+
+**先例**：Monarch Mixer: A Simple Sub-Quadratic GEMM-Based Architecture（Fu et al. 2023，arXiv:2310.12109，NeurIPS 2023）的 Monarch 矩阵；Monarch: Expressive Structured Matrices for Efficient and Accurate Training（Dao, Chen, Saha, Gu & Ré 2022，arXiv:2204.00595）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

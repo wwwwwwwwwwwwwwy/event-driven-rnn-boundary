@@ -5716,6 +5716,49 @@ class TitansNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class MonarchRNN(nn.Module):
+    """Monarch 结构循环 RNN（§4gf，Fu et al. 2023，2310.12109）：循环矩阵是二阶 Monarch 矩阵 M = P L P R P。
+
+    H=1024 分成 nb=32 块 × bs=32；R、L 为块对角（各 32 个 32×32），P 为 (32,32)→转置→展平 的固定置换（P²=I）。
+    h_t = tanh(lam·h_{t−1} + W_in x_t + M h_{t−1})，lam=0.8；M 参数 65536（dense 循环矩阵 1048576 的 1/16）。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=0.8, nb=32):
+        super().__init__()
+        self.H, self.nb, self.lam = H, int(nb), lam
+        self.bs = H // self.nb
+        self.W_in = nn.Linear(n_in, H)
+        sc = 1.2 / math.sqrt(self.bs)
+        self.R = nn.Parameter(torch.randn(self.nb, self.bs, self.bs) * sc)
+        self.L = nn.Parameter(torch.randn(self.nb, self.bs, self.bs) * sc)
+        perm = torch.arange(H).view(self.nb, self.bs).t().reshape(-1)
+        self.register_buffer("perm", perm)
+
+    def _mix(self, h):
+        B = h.shape[0]
+        nb, bs = self.nb, self.bs
+        x = h[:, self.perm]
+        x = torch.einsum("bnj,njk->bnk", x.view(B, nb, bs), self.R).reshape(B, self.H)
+        x = x[:, self.perm]
+        x = torch.einsum("bnj,njk->bnk", x.view(B, nb, bs), self.L).reshape(B, self.H)
+        x = x[:, self.perm]
+        return x
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            h = torch.tanh(self.lam * h + self.W_in(x[:, t]) + self._mix(h))
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -5780,6 +5823,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("monarch"):
+        return MonarchRNN(n_in, H, **kw), "rnn"
     if name.startswith("titans"):
         return TitansNet(n_in, H, **kw), "rnn"
     if name.startswith("tttlin_mb"):
