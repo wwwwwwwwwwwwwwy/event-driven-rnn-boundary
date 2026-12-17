@@ -4799,6 +4799,25 @@ W_h 存满、前向乘严格上三角掩码（W_h − W_hᵀ 反称，有效自�
 
 **先例**：Outrageously Large Neural Networks: The Sparsely-Gated Mixture-of-Experts Layer（Shazeer et al. 2017，ICLR 2017，1701.06538；MoE 卷积式插在堆叠 LSTM 之间）。**新颖性：零。**
 
+### 4fj. IRNN（irnn，ReLU + 单位阵初始化的循环权重，Le et al. 2015）：mqar4 0.3391、mqar8 0.2467，接近但低于 eventc
+
+按指令试 IRNN：`h_t = ReLU(W_rec h_{t-1} + W_in x_t + b)`；W_rec 初值 = I（单位阵，可训练）；
+无 lam 衰减、无 tanh 饱和。参数 1149952（dense 1148928，同量级）。
+mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **irnn (lr=1e-4)** | irnn (lr=1e-3) |
+|---|---|---|---|---|
+| mqar4 | 0.2957（67.5 ms） | 0.3411（48.2 ms） | **0.3391（65.1 ms）** | 0.3285（68.0 ms） |
+| mqar8 | 0.0785（104.4 ms） | 0.2605（80.1 ms） | **0.2467（128.7 ms）** | 0.2363（126.4 ms） |
+
+**三条读数**：
+
+1. **lr=1e-4 最好，接近但低于 eventc**：mqar4 0.3391（eventc 0.3411，差 0.0020）、mqar8 0.2467（eventc 0.2605，差 0.0138）；lr=1e-3 时 0.3285 / 0.2363；都远高于 dense（0.2957 / 0.0785）。对比 §4av ReLU-Elman（随机初始化 0.065 → 0.130）：单位阵初始化把 ReLU RNN 拉到接近 eventc。
+2. **速度约同 dense**：65.1 / 128.7 ms vs dense 67.5 / 104.4 ms、eventc 48.2 / 80.1 ms——本轮宿主偏慢（dense 67.5 ms vs 正常约 34）。
+3. **参数 1149952**（dense 1148928，同量级）。
+
+**先例**：A Simple Way to Initialize Recurrent Networks of Rectified Linear Units（Le, Jaitly & Hinton 2015，1504.00941）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

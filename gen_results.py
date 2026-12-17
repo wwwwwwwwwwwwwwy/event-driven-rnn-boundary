@@ -6893,6 +6893,48 @@ def main():
                   % (_4["moernn"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Outrageously Large Neural Networks: The Sparsely-Gated Mixture-of-Experts Layer"
                   "（Shazeer et al. 2017，ICLR 2017，1701.06538；MoE 卷积式插在堆叠 LSTM 之间）。**新颖性：零。**", ""]
+        _ir = load("results/irnn_test.json")
+        _il = load("results/irnnlr_test.json")
+        if _ir and _ir.get("rows"):
+            _g = {}
+            for _r in _ir["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            _gg = {}
+            if _il and _il.get("rows"):
+                for _r in _il["rows"]:
+                    _gg.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4fj. IRNN（irnn，ReLU + 单位阵初始化的循环权重，Le et al. 2015）：mqar4 0.3391、mqar8 0.2467，接近但低于 eventc", "",
+                  "按指令试 IRNN：`h_t = ReLU(W_rec h_{t-1} + W_in x_t + b)`；W_rec 初值 = I（单位阵，可训练）；",
+                  "无 lam 衰减、无 tanh 饱和。参数 1149952（dense 1148928，同量级）。",
+                  "mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | **irnn (lr=1e-4)** | irnn (lr=1e-3) |", "|---|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    _a = _gg[_t]["irnn@1e-3"] if (_t in _gg and "irnn@1e-3" in _gg[_t]) else None
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** | %s |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["irnn"]["acc"], _g[_t]["irnn"]["ms"],
+                                ("%.4f（%.1f ms）" % (_a["acc"], _a["ms"])) if _a else "—"))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            _a4 = _gg["mqar4"]["irnn@1e-3"]
+            _a8 = _gg["mqar8"]["irnn@1e-3"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **lr=1e-4 最好，接近但低于 eventc**：mqar4 %.4f（eventc %.4f，差 0.0020）、mqar8 %.4f（eventc %.4f，差 0.0138）；"
+                  "lr=1e-3 时 %.4f / %.4f；都远高于 dense（%.4f / %.4f）。对比 §4av ReLU-Elman（随机初始化 0.065 → 0.130）："
+                  "单位阵初始化把 ReLU RNN 拉到接近 eventc。"
+                  % (_4["irnn"]["acc"], _4["eventc@16"]["acc"], _8["irnn"]["acc"], _8["eventc@16"]["acc"],
+                     _a4["acc"], _a8["acc"], _4["dense"]["acc"], _8["dense"]["acc"]),
+                  "2. **速度约同 dense**：%.1f / %.1f ms vs dense %.1f / %.1f ms、eventc %.1f / %.1f ms——"
+                  "本轮宿主偏慢（dense %.1f ms vs 正常约 34）。"
+                  % (_4["irnn"]["ms"], _8["irnn"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"],
+                     _4["eventc@16"]["ms"], _8["eventc@16"]["ms"], _4["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d，同量级）。"
+                  % (_4["irnn"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：A Simple Way to Initialize Recurrent Networks of Rectified Linear Units"
+                  "（Le, Jaitly & Hinton 2015，1504.00941）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

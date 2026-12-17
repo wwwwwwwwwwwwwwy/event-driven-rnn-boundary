@@ -4872,6 +4872,35 @@ class MoERNNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class IRNNNet(nn.Module):
+    """IRNN（§4fj，Le, Jaitly & Hinton 2015）：ReLU 循环网络 + 循环权重初始化为单位阵。
+
+    h_t = ReLU(W_rec h_{t-1} + W_in x_t + b)；W_rec 初值 = I（单位阵，可训练）。
+    无 lam 衰减、无 tanh 饱和。参数 H² + n_in·H + 2H ≈ 1.15M（同 dense）。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None):
+        super().__init__()
+        self.H = H
+        self.W_in = nn.Linear(n_in, H)
+        self.W = nn.Parameter(torch.eye(H))
+        self.b = nn.Parameter(torch.zeros(H))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            h = torch.relu(h @ self.W.t() + self.W_in(x[:, t]) + self.b)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -4936,6 +4965,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("irnn"):
+        return IRNNNet(n_in, H, **kw), "rnn"
     if name.startswith("moernn"):
         return MoERNNet(n_in, H, **kw), "rnn"
     if name.startswith("antisym"):
