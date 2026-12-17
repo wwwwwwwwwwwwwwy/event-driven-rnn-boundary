@@ -991,7 +991,8 @@ def main():
                "results/sinkhorn_test.json", "results/gatedv_test.json",
                "results/gatedv_s1_test.json", "results/gatedv_s2_test.json",
                "results/poolformer_test.json", "results/poolformer_s1_test.json",
-               "results/poolformer_s2_test.json", "results/poolformer_u_test.json"):
+               "results/poolformer_s2_test.json", "results/poolformer_u_test.json",
+               "results/uniqueprobe_test.json"):
         _dd = load(_p)
         if _dd:
             _walk_num(_dd)
