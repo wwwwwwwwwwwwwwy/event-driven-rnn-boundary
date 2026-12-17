@@ -5802,6 +5802,82 @@ class StickBreakAttention(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class NativeSparseAttn(nn.Module):
+    """Native Sparse Attention-lite（§4gh，Yuan et al. 2025，2502.11089）：压缩 + 选择 + 滑窗三分支，门控相加。
+
+    8 头、每头 d=128；三分支各自独立的 K/V 投影（kc,vc / ks,vs / kw,vw），共享 q = Wq x；
+    每块 l=4 个 token：
+    - cmp：对 [0, t] 内完整块（⌊(t+1)/4⌋ 个）做均值压缩 k̃_c、ṽ_c（φ 取块内均值，非 MLP），q_t 对这组压缩 key 做 softmax 注意力；
+    - slc：用 cmp 分支的 softmax 权重 p_c 作为块重要度，每头取 top-n=2 块，q_t 对选中块内原始 token（slc 分支的 k/v）做 softmax 注意力；
+    - win：q_t 对最近 w=4 个 token（含自身，win 分支的 k/v）做 softmax 注意力；
+    o_t = g_cmp·o_cmp + g_slc·o_slc + g_win·o_win，g = sigmoid(W_gate x_t) ∈ (0,1)^{3}（每头 3 个标量门）；
+    y_t = W_o o_t。没有完整块时 cmp/slc 分支输出 0。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8, blk=4, topn=2, win=4):
+        super().__init__()
+        self.H, self.heads = H, int(heads)
+        self.d = H // self.heads
+        self.blk, self.topn, self.win = int(blk), int(topn), int(win)
+        self.Wq = nn.Linear(n_in, H)
+        self.Wkc = nn.Linear(n_in, H)
+        self.Wvc = nn.Linear(n_in, H)
+        self.Wks = nn.Linear(n_in, H)
+        self.Wvs = nn.Linear(n_in, H)
+        self.Wkw = nn.Linear(n_in, H)
+        self.Wvw = nn.Linear(n_in, H)
+        self.Wgate = nn.Linear(n_in, self.heads * 3)
+        self.Wo = nn.Linear(H, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd, blk = self.heads, self.d, self.blk
+        sc = 1.0 / math.sqrt(dd)
+        q = self.Wq(x).view(B, T, hh, dd)
+        kc = self.Wkc(x).view(B, T, hh, dd)
+        vc = self.Wvc(x).view(B, T, hh, dd)
+        ks = self.Wks(x).view(B, T, hh, dd)
+        vs = self.Wvs(x).view(B, T, hh, dd)
+        kw = self.Wkw(x).view(B, T, hh, dd)
+        vw = self.Wvw(x).view(B, T, hh, dd)
+        gate = torch.sigmoid(self.Wgate(x)).view(B, T, hh, 3)
+        outs = []
+        for t in range(T):
+            qt = q[:, t]  # (B,hh,dd)
+            # window branch
+            lo = max(0, t - self.win + 1)
+            lg = torch.einsum("bhd,blhd->bhl", qt, kw[:, lo:t + 1]) * sc
+            o_win = torch.einsum("bhl,blhd->bhd", torch.softmax(lg, dim=-1), vw[:, lo:t + 1])
+            nb = (t + 1) // blk
+            if nb > 0:
+                kcm = kc[:, :nb * blk].reshape(B, nb, blk, hh, dd).mean(dim=2)
+                vcm = vc[:, :nb * blk].reshape(B, nb, blk, hh, dd).mean(dim=2)
+                lgc = torch.einsum("bhd,bnhd->bhn", qt, kcm) * sc
+                pc = torch.softmax(lgc, dim=-1)
+                o_cmp = torch.einsum("bhn,bnhd->bhd", pc, vcm)
+                tk = min(self.topn, nb)
+                top = torch.topk(pc, tk, dim=-1).indices  # (B,hh,tk)
+                bmask = torch.zeros(B, hh, nb, dtype=torch.bool, device=x.device)
+                bmask.scatter_(-1, top, True)
+                tmask = bmask.repeat_interleave(blk, dim=-1)  # (B,hh,nb*blk)
+                lgs = torch.einsum("bhd,blhd->bhl", qt, ks[:, :nb * blk]) * sc
+                lgs = lgs.masked_fill(~tmask, float("-inf"))
+                o_slc = torch.einsum("bhl,blhd->bhd", torch.softmax(lgs, dim=-1), vs[:, :nb * blk])
+            else:
+                o_cmp = torch.zeros(B, hh, dd, device=x.device)
+                o_slc = torch.zeros(B, hh, dd, device=x.device)
+            gt = gate[:, t]  # (B,hh,3)
+            ot = gt[:, :, 0:1] * o_cmp + gt[:, :, 1:2] * o_slc + gt[:, :, 2:3] * o_win
+            outs.append(ot.reshape(B, self.H))
+        y = self.Wo(torch.stack(outs, dim=1))
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -5866,6 +5942,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("nsa"):
+        return NativeSparseAttn(n_in, H, **kw), "conv"
     if name.startswith("stick"):
         return StickBreakAttention(n_in, H, **kw), "conv"
     if name.startswith("monarch"):

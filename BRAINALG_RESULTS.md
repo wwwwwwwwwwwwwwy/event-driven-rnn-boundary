@@ -5354,6 +5354,23 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：Scaling Stick-Breaking Attention: An Efficient Implementation and In-depth Study（Tan, Yang, Courville, Panda & Shen 2024，arXiv:2410.17980，ICLR 2025）的 stick-breaking attention。**新颖性：零。**
 
+### 4gh. Native Sparse Attention-lite（nsa，Yuan et al. 2025，2502.11089）：压缩 + 选择 + 滑窗三分支门控，mqar4 0.3383 / mqar8 0.2582，贴近 eventc 但略低；参数 1754416、慢 2.6~4.5 倍
+
+按 NSA 三分支实现（l=4、top-n=2、w=4、8 头 d=128）：三分支各自独立 K/V 投影，共享 q；cmp：对 [0,t] 内完整 4-token 块做均值压缩（φ 取均值而非 MLP），q_t 对压缩 key 做 softmax；slc：用 cmp 的 softmax 权重作为块重要度，每头取 top-2 块，对块内原始 token（slc 分支 k/v）做 softmax；win：对最近 4 个 token（含自身，win 分支 k/v）做 softmax；o_t = g_cmp·o_cmp + g_slc·o_slc + g_win·o_win，g = σ(W_gate x_t)（每头 3 个标量门）；y_t = W_o o_t；无完整块时 cmp/slc 输出 0。参数 1754416（dense 1148928 的约 1.53 倍）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3；dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **nsa** |
+|---|---|---|---|
+| mqar4 | 0.2957（38.2 ms） | 0.3411（24.5 ms） | **0.3383（99.6 ms）** |
+| mqar8 | 0.0785（55.0 ms） | 0.2605（37.6 ms） | **0.2582（247.7 ms）** |
+
+**三条读数**：
+
+1. **贴近 eventc 但略低**：mqar4 0.3383 vs eventc 0.3411（-0.0028）、vs dense 0.2957（+0.0426）；mqar8 0.2582 vs eventc 0.2605（-0.0023）、vs dense 0.0785（+0.1797）——与 stick/TTT 同档，两项都差千分之二左右。
+2. **明显更慢**：99.6 / 247.7 ms vs dense 38.2 / 55.0 ms、eventc 24.5 / 37.6 ms（约 2.6 / 4.5 倍 dense、4.1 / 6.6 倍 eventc；本轮宿主正常，dense 38.2 ms）——逐 t 循环 + 三分支独立投影 + 逐头 top-k 的开销。
+3. **参数 1754416**（dense 1148928 的约 1.53 倍）。
+
+**先例**：Native Sparse Attention: Hardware-Aligned and Natively Trainable Sparse Attention（Yuan et al. 2025，DeepSeek-AI，arXiv:2502.11089，ACL 2025）的 compressed / selected / sliding-window 三分支与门控。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
