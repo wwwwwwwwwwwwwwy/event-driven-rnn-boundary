@@ -7387,6 +7387,58 @@ class SigmoidAttention(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class OmegaNetLite(nn.Module):
+    """OmegaNet / Atlas-lite（§4ho，Behrouz et al. 2025，2505.23735）：滑动窗口 Omega 规则的线性快权重记忆。
+
+    线性记忆 W ∈ R^{128×128}（行=value、列=key，初值 0）；k_t = W_K x_t，v_t = W_V x_t，q_t = W_Q x_t（d=128）；
+    窗口 c=8：每步对最近 c 个 (k,v) 的 L2 重建损失求和后做一步梯度下降（论文式 8/15）：
+    g_t = Σ_{i=t−c+1}^{t} (W_{t−1} k_i − v_i) k_iᵀ；
+    W_t = α_t W_{t−1} − η_t g_t，α_t = σ(W_α x_t)、η_t = σ(W_η x_t)（标量门，输入依赖）；
+    o_t = W_t q_t，y_t = W_O o_t。
+    （简化：线性记忆 d=128、无多项式特征 φ、普通梯度下降而非 Muon/Newton-Schulz、标量门而非逐维。）
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None, d=128, c=8):
+        super().__init__()
+        self.H, self.d, self.c = H, int(d), int(c)
+        self.WK = nn.Linear(n_in, self.d)
+        self.WV = nn.Linear(n_in, self.d)
+        self.WQ = nn.Linear(n_in, self.d)
+        self.WA = nn.Linear(n_in, 1)
+        self.WE = nn.Linear(n_in, 1)
+        self.WO = nn.Linear(self.d, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        d, c = self.d, self.c
+        k = self.WK(x)
+        v = self.WV(x)
+        q = self.WQ(x)
+        alpha = torch.sigmoid(self.WA(x))   # (B,T,1)
+        eta = torch.sigmoid(self.WE(x))     # (B,T,1)
+        W = torch.zeros(B, d, d, device=x.device)
+        hist = []
+        out = []
+        for t in range(T):
+            hist.append((k[:, t], v[:, t]))
+            if len(hist) > c:
+                hist = hist[-c:]
+            Kwin = torch.stack([h[0] for h in hist], dim=1)   # (B,m,d)
+            Vwin = torch.stack([h[1] for h in hist], dim=1)
+            pred = torch.einsum("bij,bmj->bmi", W, Kwin)
+            err = pred - Vwin
+            grad = torch.einsum("bmi,bmj->bij", err, Kwin)
+            W = alpha[:, t, :, None] * W - eta[:, t, :, None] * grad
+            o = torch.einsum("bij,bj->bi", W, q[:, t])
+            out.append(self.WO(o))
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -7451,6 +7503,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("omega"):
+        return OmegaNetLite(n_in, H, **kw), "rnn"
     if name.startswith("sigmoidattn"):
         return SigmoidAttention(n_in, H, **kw), "conv"
     if name.startswith("routing"):

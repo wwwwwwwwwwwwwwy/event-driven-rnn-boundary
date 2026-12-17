@@ -987,7 +987,7 @@ def main():
                "results/lsh_test.json", "results/bigbird_test.json",
                "results/ut_test.json", "results/routing_test.json",
                "results/sigmoidattn_test.json", "results/sigmoidattn_s1_test.json",
-               "results/sigmoidattn_s2_test.json"):
+               "results/sigmoidattn_s2_test.json", "results/omega_test.json"):
         _dd = load(_p)
         if _dd:
             _walk_num(_dd)

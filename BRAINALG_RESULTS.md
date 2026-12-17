@@ -6057,6 +6057,23 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：Theory, Analysis, and Best Practices for Sigmoid Self-Attention（Ramapuram et al. 2024，arXiv:2409.04431，ICLR 2025）的 sigmoid attention（含 b=−log n 偏置）；Wortsman et al. 2023 的 n^{-1} 归一化注意力激活。**新颖性：零。**
 
+### 4ho. OmegaNet / Atlas-lite（omega，Behrouz et al. 2025，2505.23735）：滑动窗口（c=8）Omega 规则的线性快权重记忆，mqar4 0.3258 / mqar8 0.2163，均低于 eventc；参数 169924（约 1/6.8 dense）
+
+按 Atlas 的 Omega 规则实现（线性记忆、梯度下降版即 OmegaNet）：线性记忆 W ∈ R^{128×128}（初值 0）；k_t = W_K x_t，v_t = W_V x_t，q_t = W_Q x_t（d=128）；窗口 c=8：每步对最近 c 个 (k,v) 的 L2 重建损失求和后做一步梯度下降（论文式 8/15）：g_t = Σ_{i=t−c+1}^{t} (W_{t−1}k_i − v_i) k_iᵀ；W_t = α_t W_{t−1} − η_t g_t，α_t = σ(W_α x_t)、η_t = σ(W_η x_t)（标量门，输入依赖）；o_t = W_t q_t，y_t = W_O o_t。（简化：线性记忆 d=128、无多项式特征 φ、普通梯度下降而非 Muon/Newton-Schulz、标量门而非逐维。）参数 169924（dense 1148928 的约 1/6.8）。H=1024，600 步，1 seed（lr=1e-3；dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **omega** |
+|---|---|---|---|
+| mqar4 | 0.2957（36.5 ms） | 0.3411（24.8 ms） | **0.3258（58.5 ms）** |
+| mqar8 | 0.0785（64.5 ms） | 0.2605（38.5 ms） | **0.2163（100.0 ms）** |
+
+**三条读数**：
+
+1. **均低于 eventc**：mqar4 0.3258 vs eventc 0.3411（-0.0153）、vs dense 0.2957（+0.0301）；mqar8 0.2163 vs eventc 0.2605（-0.0442）、vs dense 0.0785（+0.1378）。
+2. **窗口梯度比单 token 在线梯度好，但仍不够**：同族的 Titans（c=1，单 token 梯度 + 动量/衰减）0.3138 / 0.2083、Miras-Yaad 0.2980 / 0.1823；OmegaNet 用 c=8 窗口求和梯度升到 0.3258 / 0.2163（mqar4 +0.012、mqar8 +0.008），但 d=128 线性记忆 + 只有 17 万参数仍到不了 eventc（0.3411 / 0.2605）——容量（d=128 的 16k 状态）与「窗口平均梯度会冲掉单个配对」是上限。
+3. **时间与参数**：seed 0 时 58.5 / 100.0 ms vs dense 36.5 / 64.5 ms、eventc 24.8 / 38.5 ms（约 1.6 / 1.55 倍 dense、2.36 / 2.60 倍 eventc；本轮宿主正常，dense 36.5 ms）；参数 169924（dense 的约 1/6.8）。
+
+**先例**：ATLAS: Learning to Optimally Memorize the Context at Test Time（Behrouz, Li, Kacham, Daliri, Deng, Zhong, Razaviyayn & Mirrokni 2025，arXiv:2505.23735）的 Omega 规则与窗口记忆优化；OmegaNet（同论文 §3.2）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
