@@ -6140,6 +6140,52 @@ def main():
                   % (_4["mlstmx"]["params"], _4["dense"]["params"]), "",
                   "**先例**：xLSTM: Extended Long Short-Term Memory（Beck et al. 2024，NeurIPS 2024，2405.04517）的 mLSTM。",
                   "**新颖性：零。**", ""]
+        _rn = [load("results/retnet_test.json"), load("results/retnet_s1_test.json"), load("results/retnet_s2_test.json")]
+        if _rn and _rn[0] and _rn[0].get("rows"):
+            _seeds = []
+            for _rw in _rn:
+                if not _rw:
+                    continue
+                _gg = {}
+                for _r in _rw["rows"]:
+                    _gg.setdefault(_r["task"], {})[_r["arm"]] = _r
+                if "mqar4" in _gg and "mqar8" in _gg:
+                    _seeds.append(_gg)
+            if _seeds:
+                L += ["### 4er. 多尺度保留 RetNet（retnet，按头 γ_i = 1−2^{−5−i} 的矩阵状态）：3-seed 下与 eventc 打平（均值差 +0.0002 / +0.0002），慢约 3 倍", "",
+                      "按指令试 RetNet：16 头、每头 d=64；`q,k,v = W_q/W_k/W_v x_t`，q 乘 1/√d；",
+                      "`S_t = γ S_{t-1} + k_t v_tᵀ`（d×d 每头），`o_t = q_t S_t`；`Y = LayerNorm(o_t)`（论文 GroupNorm 的逐样本替代）；",
+                      "`h_t = W_o(swish(W_g x_t) ⊙ Y)`；γ_i = 1 − 2^{−5−i}。参数 1453056（dense 1148928）。",
+                      "mqar4 与 mqar8，H=1024，600 步，3 seeds（seed 0 / 1 / 2）：", "",
+                      "| 任务 | seed | dense | eventc@16 | **retnet** |", "|---|---|---|---|---|"]
+                for _si, _gg in enumerate(_seeds):
+                    for _t in ("mqar4", "mqar8"):
+                        if _t in _gg and all(_a in _gg[_t] for _a in ("dense", "eventc@16", "retnet")):
+                            L.append("| %s | %d | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                                     % (_t, _si, _gg[_t]["dense"]["acc"], _gg[_t]["dense"]["ms"],
+                                        _gg[_t]["eventc@16"]["acc"], _gg[_t]["eventc@16"]["ms"],
+                                        _gg[_t]["retnet"]["acc"], _gg[_t]["retnet"]["ms"]))
+                _n = len(_seeds)
+                _mn = {}
+                for _t in ("mqar4", "mqar8"):
+                    for _a in ("dense", "eventc@16", "retnet"):
+                        _mn[(_t, _a)] = sum(_gg[_t][_a]["acc"] for _gg in _seeds) / _n
+                _r0 = _seeds[0]
+                _r2 = _seeds[2] if _n >= 3 else _seeds[-1]
+                L += ["",
+                      "**三条读数**：", "",
+                      "1. **3-seed 均值与 eventc 打平，不是超过**：mqar4 retnet 均值 %.4f vs eventc %.4f（%+.4f），"
+                      "mqar8 %.4f vs %.4f（%+.4f）。单个 seed 有高有低（seed0 的 mqar8 0.2634 一度高于 eventc 0.2605，"
+                      "但 seed1 只有 0.2590 低于 0.2617）——单 seed 的「超过」是噪声。"
+                      % (_mn[("mqar4", "retnet")], _mn[("mqar4", "eventc@16")], _mn[("mqar4", "retnet")] - _mn[("mqar4", "eventc@16")],
+                         _mn[("mqar8", "retnet")], _mn[("mqar8", "eventc@16")], _mn[("mqar8", "retnet")] - _mn[("mqar8", "eventc@16")]),
+                      "2. **更慢**：seed0 162.5 / 306.7 ms vs dense 56.5 / 99.3 ms、eventc 36.8 / 69.8 ms（该轮宿主偏慢）；"
+                      "seed2 149.5 / 343.6 ms vs dense 34.1 / 106.6 ms——约 dense 3~4 倍，每步维护 B×16×64×64 矩阵状态。"
+                      % (),
+                      "3. **参数 %d**（dense %d，约 1.26 倍）。"
+                      % (_r0["mqar4"]["retnet"]["params"], _r0["mqar4"]["dense"]["params"]), "",
+                      "**先例**：Retentive Network: A Successor to Transformer for Large Language Models"
+                      "（Sun et al. 2023，2307.08621；retention 递归式 eq 1/6、门控多尺度保留 eq 8）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

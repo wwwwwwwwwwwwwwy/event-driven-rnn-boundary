@@ -4406,6 +4406,30 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：
 **先例**：xLSTM: Extended Long Short-Term Memory（Beck et al. 2024，NeurIPS 2024，2405.04517）的 mLSTM。
 **新颖性：零。**
 
+### 4er. 多尺度保留 RetNet（retnet，按头 γ_i = 1−2^{−5−i} 的矩阵状态）：3-seed 下与 eventc 打平（均值差 +0.0002 / +0.0002），慢约 3 倍
+
+按指令试 RetNet：16 头、每头 d=64；`q,k,v = W_q/W_k/W_v x_t`，q 乘 1/√d；
+`S_t = γ S_{t-1} + k_t v_tᵀ`（d×d 每头），`o_t = q_t S_t`；`Y = LayerNorm(o_t)`（论文 GroupNorm 的逐样本替代）；
+`h_t = W_o(swish(W_g x_t) ⊙ Y)`；γ_i = 1 − 2^{−5−i}。参数 1453056（dense 1148928）。
+mqar4 与 mqar8，H=1024，600 步，3 seeds（seed 0 / 1 / 2）：
+
+| 任务 | seed | dense | eventc@16 | **retnet** |
+|---|---|---|---|---|
+| mqar4 | 0 | 0.2957（56.5 ms） | 0.3411（36.8 ms） | **0.3388（162.5 ms）** |
+| mqar8 | 0 | 0.0785（99.3 ms） | 0.2605（69.8 ms） | **0.2634（306.7 ms）** |
+| mqar4 | 1 | 0.2993（50.1 ms） | 0.3402（42.0 ms） | **0.3382（181.0 ms）** |
+| mqar8 | 1 | 0.0720（97.5 ms） | 0.2617（72.6 ms） | **0.2590（230.4 ms）** |
+| mqar4 | 2 | 0.2939（34.1 ms） | 0.3323（22.1 ms） | **0.3372（149.5 ms）** |
+| mqar8 | 2 | 0.0708（106.6 ms） | 0.2607（69.6 ms） | **0.2612（343.6 ms）** |
+
+**三条读数**：
+
+1. **3-seed 均值与 eventc 打平，不是超过**：mqar4 retnet 均值 0.3381 vs eventc 0.3379（+0.0002），mqar8 0.2612 vs 0.2610（+0.0002）。单个 seed 有高有低（seed0 的 mqar8 0.2634 一度高于 eventc 0.2605，但 seed1 只有 0.2590 低于 0.2617）——单 seed 的「超过」是噪声。
+2. **更慢**：seed0 162.5 / 306.7 ms vs dense 56.5 / 99.3 ms、eventc 36.8 / 69.8 ms（该轮宿主偏慢）；seed2 149.5 / 343.6 ms vs dense 34.1 / 106.6 ms——约 dense 3~4 倍，每步维护 B×16×64×64 矩阵状态。
+3. **参数 1453056**（dense 1148928，约 1.26 倍）。
+
+**先例**：Retentive Network: A Successor to Transformer for Large Language Models（Sun et al. 2023，2307.08621；retention 递归式 eq 1/6、门控多尺度保留 eq 8）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

@@ -4095,6 +4095,51 @@ class MLSTMMatrix(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class RetentionRNN(nn.Module):
+    """多尺度保留（§4er，RetNet，Sun et al. 2023）：按头标量衰减 γ_i = 1 − 2^{−5−i} 的矩阵状态保留。
+
+    16 头、每头 d=64：q,k,v = W_q/W_k/W_v x_t，q 乘 1/√d；
+    S_t = γ S_{t-1} + k_t v_tᵀ（d×d 每头），o_t = q_t S_t（拼接 h 头）；
+    Y = LayerNorm(o_t)（论文 GroupNorm 的逐样本替代）；h_t = W_o(swish(W_g x_t) ⊙ Y)。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None, heads=16):
+        super().__init__()
+        self.H, self.heads = H, int(heads)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wg = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+        self.ln = nn.LayerNorm(H)
+        g = 1.0 - torch.pow(2.0, torch.tensor(-5.0) - torch.arange(self.heads, dtype=torch.float32))
+        self.register_buffer("gamma", g)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        S = torch.zeros(B, hh, dd, dd, device=x.device)
+        out = []
+        scale = 1.0 / math.sqrt(dd)
+        for t in range(T):
+            xt = x[:, t]
+            q = self.Wq(xt).view(B, hh, dd) * scale
+            k = self.Wk(xt).view(B, hh, dd)
+            v = self.Wv(xt).view(B, hh, dd)
+            S = self.gamma[None, :, None, None] * S + k[..., :, None] * v[..., None, :]
+            o = torch.einsum("bhi,bhij->bhj", q, S).reshape(B, self.H)
+            y = self.ln(o)
+            h = self.Wo(torch.nn.functional.silu(self.Wg(xt)) * y)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -4159,6 +4204,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("retnet"):
+        return RetentionRNN(n_in, H, **kw), "rnn"
     if name.startswith("mlstmx"):
         return MLSTMMatrix(n_in, H, **kw), "rnn"
     if name.startswith("rwkv"):
