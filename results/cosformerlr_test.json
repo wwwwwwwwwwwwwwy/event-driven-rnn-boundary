@@ -1,0 +1,34 @@
+{
+ "H": 1024,
+ "steps": 600,
+ "rows": [
+  {
+   "task": "mqar4",
+   "arm": "cosformer@3e-4",
+   "ms": 48.13,
+   "acc": 0.3251,
+   "params": 1350656
+  },
+  {
+   "task": "mqar4",
+   "arm": "cosformer@1e-4",
+   "ms": 33.56,
+   "acc": 0.324,
+   "params": 1350656
+  },
+  {
+   "task": "mqar8",
+   "arm": "cosformer@3e-4",
+   "ms": 57.06,
+   "acc": 0.2372,
+   "params": 1350656
+  },
+  {
+   "task": "mqar8",
+   "arm": "cosformer@1e-4",
+   "ms": 59.39,
+   "acc": 0.2447,
+   "params": 1350656
+  }
+ ]
+}

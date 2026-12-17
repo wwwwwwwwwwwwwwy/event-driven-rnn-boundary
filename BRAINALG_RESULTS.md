@@ -4629,6 +4629,26 @@ SGU = `Z1 ⊙ s`；`Y = W2(SGU)`；Ws 为 64×64 参数、用时切片 T×T；�
 **先例**：Pay Attention to MLPs（Liu, Dai, So & Le，NeurIPS 2021，2105.08050）的 gMLP / SGU。
 **新颖性：零。**
 
+### 4fb. cosFormer（cosformer，ReLU 特征 + 余弦重加权，Qin et al. 2022）：lr=3e-4/1e-4 最好，mqar4 0.3251、mqar8 0.2447，仍低于 eventc
+
+按指令试 cosFormer：8 头、每头 d=128；`q' = ReLU(W_q x_i)`，`k' = ReLU(W_k x_j)`，`v = W_v x`；
+相似度 `S_ij = (q'_i·k'_j)·cos(π/2·(i−j)/T)`（j ≤ i，T 为序列长，M=T）；
+行归一化 `o_i = Σ_{j≤i} S_ij v_j / Σ_{j≤i} S_ij`；拼接各头乘 W_o。
+参数 1350656（dense 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **cosformer (lr=1e-3)** | cosformer (lr=3e-4) | cosformer (lr=1e-4) |
+|---|---|---|---|---|---|
+| mqar4 | 0.2957（70.6 ms） | 0.3411（49.9 ms） | **0.3074（89.2 ms）** | 0.3251（48.1 ms） | 0.3240（33.6 ms） |
+| mqar8 | 0.0785（250.8 ms） | 0.2605（126.4 ms） | **0.2163（108.0 ms）** | 0.2372（57.1 ms） | 0.2447（59.4 ms） |
+
+**三条读数**：
+
+1. **lr=3e-4 / 1e-4 比 1e-3 好，但都低于 eventc**：mqar4 0.3251 / 0.3240（eventc 0.3411，dense 0.2957）；mqar8 0.2372 / 0.2447（eventc 0.2605，dense 0.0785）；lr=1e-3 时 0.3074 / 0.2163。
+2. **速度同量级**：lr=1e-4 下 33.6 / 59.4 ms vs dense 70.6 / 250.8 ms、eventc 49.9 / 126.4 ms——本轮宿主波动极大（dense mqar8 250.8 ms vs 正常约 57），只看同轮相对。
+3. **参数 1350656**（dense 1148928，约 1.18 倍）。
+
+**先例**：cosFormer: Rethinking Softmax in Attention（Qin, Sun, Deng, Li, Wei, Lv, Yan, Kong & Zhong，ICLR 2022，2202.08791）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

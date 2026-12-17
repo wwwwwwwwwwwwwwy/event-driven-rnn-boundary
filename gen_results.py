@@ -6560,6 +6560,51 @@ def main():
                   % (_4["gmlp"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Pay Attention to MLPs（Liu, Dai, So & Le，NeurIPS 2021，2105.08050）的 gMLP / SGU。",
                   "**新颖性：零。**", ""]
+        _cf = load("results/cosformer_test.json")
+        _cl = load("results/cosformerlr_test.json")
+        if _cf and _cf.get("rows"):
+            _g = {}
+            for _r in _cf["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            _gg = {}
+            if _cl and _cl.get("rows"):
+                for _r in _cl["rows"]:
+                    _gg.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4fb. cosFormer（cosformer，ReLU 特征 + 余弦重加权，Qin et al. 2022）：lr=3e-4/1e-4 最好，mqar4 0.3251、mqar8 0.2447，仍低于 eventc", "",
+                  "按指令试 cosFormer：8 头、每头 d=128；`q' = ReLU(W_q x_i)`，`k' = ReLU(W_k x_j)`，`v = W_v x`；",
+                  "相似度 `S_ij = (q'_i·k'_j)·cos(π/2·(i−j)/T)`（j ≤ i，T 为序列长，M=T）；",
+                  "行归一化 `o_i = Σ_{j≤i} S_ij v_j / Σ_{j≤i} S_ij`；拼接各头乘 W_o。",
+                  "参数 1350656（dense 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | **cosformer (lr=1e-3)** | cosformer (lr=3e-4) | cosformer (lr=1e-4) |", "|---|---|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    _a = _gg[_t]["cosformer@3e-4"] if (_t in _gg and "cosformer@3e-4" in _gg[_t]) else None
+                    _b = _gg[_t]["cosformer@1e-4"] if (_t in _gg and "cosformer@1e-4" in _gg[_t]) else None
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** | %s | %s |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["cosformer"]["acc"], _g[_t]["cosformer"]["ms"],
+                                ("%.4f（%.1f ms）" % (_a["acc"], _a["ms"])) if _a else "—",
+                                ("%.4f（%.1f ms）" % (_b["acc"], _b["ms"])) if _b else "—"))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **lr=3e-4 / 1e-4 比 1e-3 好，但都低于 eventc**：mqar4 %.4f / %.4f（eventc %.4f，dense %.4f）；"
+                  "mqar8 %.4f / %.4f（eventc %.4f，dense %.4f）；lr=1e-3 时 %.4f / %.4f。"
+                  % (_gg["mqar4"]["cosformer@3e-4"]["acc"], _gg["mqar4"]["cosformer@1e-4"]["acc"],
+                     _4["eventc@16"]["acc"], _4["dense"]["acc"],
+                     _gg["mqar8"]["cosformer@3e-4"]["acc"], _gg["mqar8"]["cosformer@1e-4"]["acc"],
+                     _8["eventc@16"]["acc"], _8["dense"]["acc"],
+                     _4["cosformer"]["acc"], _8["cosformer"]["acc"]),
+                  "2. **速度同量级**：lr=1e-4 下 %.1f / %.1f ms vs dense %.1f / %.1f ms、eventc %.1f / %.1f ms——"
+                  "本轮宿主波动极大（dense mqar8 250.8 ms vs 正常约 57），只看同轮相对。"
+                  % (_gg["mqar4"]["cosformer@1e-4"]["ms"], _gg["mqar8"]["cosformer@1e-4"]["ms"],
+                     _4["dense"]["ms"], _8["dense"]["ms"], _4["eventc@16"]["ms"], _8["eventc@16"]["ms"]),
+                  "3. **参数 %d**（dense %d，约 1.18 倍）。"
+                  % (_4["cosformer"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：cosFormer: Rethinking Softmax in Attention"
+                  "（Qin, Sun, Deng, Li, Wei, Lv, Yan, Kong & Zhong，ICLR 2022，2202.08791）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

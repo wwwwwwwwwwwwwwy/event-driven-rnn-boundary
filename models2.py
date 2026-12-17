@@ -4557,6 +4557,47 @@ class CausalGMLP(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class CosFormerNet(nn.Module):
+    """cosFormer（§4fb，Qin et al. 2022）：ReLU 特征 + 余弦距离重加权的线性注意力（因果）。
+
+    8 头、每头 d=128；q' = ReLU(W_q x_i)，k' = ReLU(W_k x_j)，v = W_v x；
+    相似度 S_ij = (q'_i·k'_j) · cos(π/2 · (i−j)/T)（j ≤ i，T 为序列长，M=T），
+    行归一化：o_i = Σ_{j≤i} S_ij v_j / Σ_{j≤i} S_ij；拼接各头乘 W_o。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8):
+        super().__init__()
+        self.H, self.heads = H, int(heads)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        q = torch.relu(self.Wq(x)).view(B, T, hh, dd)
+        k = torch.relu(self.Wk(x)).view(B, T, hh, dd)
+        v = self.Wv(x).view(B, T, hh, dd)
+        idx = torch.arange(T, dtype=torch.float32, device=x.device)
+        dist = idx[:, None] - idx[None, :]  # i - j
+        cosw = torch.cos(math.pi / 2.0 * dist / float(T))
+        mask = torch.tril(torch.ones(T, T, dtype=torch.bool, device=x.device))
+        sim = torch.einsum("bihd,bjhd->bhij", q, k) * cosw[None, None, :, :]
+        sim = sim.masked_fill(~mask[None, None, :, :], 0.0)
+        den = sim.sum(-1, keepdim=True) + 1e-6
+        att = sim / den
+        o = torch.einsum("bhij,bjhd->bihd", att, v).reshape(B, T, self.H)
+        y = self.Wo(o)
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -4621,6 +4662,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("cosformer"):
+        return CosFormerNet(n_in, H, **kw), "conv"
     if name.startswith("gmlp"):
         return CausalGMLP(n_in, H, **kw), "conv"
     if name.startswith("hyena"):
