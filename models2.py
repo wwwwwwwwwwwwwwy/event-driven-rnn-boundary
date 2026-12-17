@@ -6817,6 +6817,45 @@ class S5Lite(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class CfCNet(nn.Module):
+    """Closed-form Continuous-time 网络（§4hb，Hasani et al. 2021，2106.13898）：闭式时间连续门控循环。
+
+    三个网络（各自为输入 + 隐状态线性组合）：
+    f = W_f x_t + U_f h_{t−1}（时间常数网络）；g = tanh(W_g x_t + U_g h_{t−1})；h̃ = tanh(W_h x_t + U_h h_{t−1})；
+    x_t = σ(−f·t) ⊙ g + (1 − σ(−f·t)) ⊙ h̃，t=1.0（等间隔固定，论文式 10）。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None, t=1.0):
+        super().__init__()
+        self.H = H
+        self.t = float(t)
+        self.Wf = nn.Linear(n_in, H)
+        self.Uf = nn.Linear(H, H)
+        self.Wg = nn.Linear(n_in, H)
+        self.Ug = nn.Linear(H, H)
+        self.Wh = nn.Linear(n_in, H)
+        self.Uh = nn.Linear(H, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for step in range(T):
+            xt = x[:, step]
+            f = self.Wf(xt) + self.Uf(h)
+            g = torch.tanh(self.Wg(xt) + self.Ug(h))
+            hh = torch.tanh(self.Wh(xt) + self.Uh(h))
+            gate = torch.sigmoid(-f * self.t)
+            h = gate * g + (1.0 - gate) * hh
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -6881,6 +6920,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("cfc"):
+        return CfCNet(n_in, H, **kw), "rnn"
     if name.startswith("s5"):
         return S5Lite(n_in, H, **kw), "ssm"
     if name.startswith("transxl"):

@@ -5800,6 +5800,23 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：S5: Simplified State Space Layers for Sequence Modeling（Smith, Warrington & Linderman 2022，arXiv:2208.04933，ICLR 2023）的对角 SSM + MIMO 结构。**新颖性：零。**
 
+### 4hb. Closed-form Continuous-time 网络（cfc，Hasani et al. 2021，2106.13898）：闭式时间连续门控循环，mqar4 0.2878 / mqar8 0.1059，远低于 eventc；参数 3.45M、慢 2.5~2.7 倍
+
+按 CfC 实现（论文式 10，t=1.0 等间隔固定）：三个网络各为输入 + 隐状态线性组合：f = W_f x_t + U_f h_{t−1}（时间常数网络）；g = tanh(W_g x_t + U_g h_{t−1})；h̃ = tanh(W_h x_t + U_h h_{t−1})；x_t = σ(−f·t) ⊙ g + (1 − σ(−f·t)) ⊙ h̃。参数 3449856（dense 1148928 的约 3.0 倍）。H=1024，600 步，1 seed（lr=1e-3；dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **cfc** |
+|---|---|---|---|
+| mqar4 | 0.2957（34.5 ms） | 0.3411（22.9 ms） | **0.2878（86.7 ms）** |
+| mqar8 | 0.0785（54.5 ms） | 0.2605（35.6 ms） | **0.1059（146.9 ms）** |
+
+**三条读数**：
+
+1. **远低于 eventc**：mqar4 0.2878 vs eventc 0.3411（-0.0533）、vs dense 0.2957（-0.0079，还略低于 dense）；mqar8 0.1059 vs eventc 0.2605（-0.1546）、vs dense 0.0785（+0.0274）。
+2. **液态时间常数/闭式 ODE 门控在 MQAR 上没有优势**：CfC 的 σ(−f·t) 门在 t=1 时只是普通的输入依赖门（与 LSTM/GRU 门同阶），其「连续时间」卖点依赖不规则时间间隔输入，而 MQAR 是等间隔离散 token；3.45M 参数（3× dense）反而带来更差的结果（可能 lr=1e-3 偏大，但单 lr 已明显低于同轮 dense）。
+3. **时间与参数**：86.7 / 146.9 ms vs dense 34.5 / 54.5 ms、eventc 22.9 / 35.6 ms（约 2.5 / 2.7 倍 dense、3.8 / 4.1 倍 eventc；本轮宿主正常，dense 34.5 ms）；参数 3449856（dense 的约 3.0 倍）。
+
+**先例**：Closed-form Continuous-time Neural Networks（Hasani, Lechner, Amini, Liebenwein, Ray, Tschaikowski, Teschl & Rus 2021，arXiv:2106.13898；Nature Machine Intelligence 2022）的 CfC；Liquid Time-Constant Networks（Hasani et al. 2021）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
