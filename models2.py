@@ -3752,6 +3752,55 @@ class PhasedLSTM(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class NestedLSTM(nn.Module):
+    """嵌套 LSTM（§4ek，Moniz & Krueger 2018 NLSTM）：外层记忆细胞由内层 LSTM 计算。
+
+    外层门：i, f, g, o = σ/σ/tanh/σ(W_x x_t + U h_{t-1})；
+    把 concat(f⊙c_{t-1}, i⊙g)（2H 维）作为内层 LSTM 的输入（内层吃自己的 c_in 状态），
+    c_t^{outer} = h_t^{inner}；h_t = o ⊙ tanh(c_t^{outer})。输出 h_t。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None):
+        super().__init__()
+        self.H = H
+        self.Wx = nn.Linear(n_in, 4 * H)
+        self.U = nn.Linear(H, 4 * H, bias=False)
+        self.Win = nn.Linear(2 * H, 4 * H)
+        self.Uin = nn.Linear(H, 4 * H, bias=False)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        c = torch.zeros(B, self.H, device=x.device)
+        cin = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            g = self.Wx(x[:, t]) + self.U(h)
+            gi, gf, gg, go = g.chunk(4, dim=1)
+            i = torch.sigmoid(gi)
+            f = torch.sigmoid(gf)
+            gg = torch.tanh(gg)
+            o = torch.sigmoid(go)
+            inp = torch.cat([f * c, i * gg], dim=1)
+            gi_ = self.Win(inp) + self.Uin(cin)
+            i_i, f_i, g_i, o_i = gi_.chunk(4, dim=1)
+            i_i = torch.sigmoid(i_i)
+            f_i = torch.sigmoid(f_i)
+            g_i = torch.tanh(g_i)
+            o_i = torch.sigmoid(o_i)
+            cin = f_i * cin + i_i * g_i
+            h_in = o_i * torch.tanh(cin)
+            c = h_in
+            h = o * torch.tanh(c)
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -3816,6 +3865,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("nested"):
+        return NestedLSTM(n_in, H, **kw), "rnn"
     if name.startswith("phased"):
         return PhasedLSTM(n_in, H, **kw), "rnn"
     if name.startswith("fastrnn"):

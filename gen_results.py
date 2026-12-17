@@ -5836,6 +5836,46 @@ def main():
                   % (_4["phased"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Phased LSTM: Accelerating Recurrent Network Training for Long or Event-based Sequences"
                   "（Neil, Pfeiffer & Liu，NeurIPS 2016，1610.09513）。**新颖性：零。**", ""]
+        _ne = load("results/nested_test.json")
+        _nl = load("results/nestedlr_test.json")
+        if _ne and _ne.get("rows"):
+            _g = {}
+            for _r in _ne["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            _gl = {}
+            if _nl and _nl.get("rows"):
+                for _r in _nl["rows"]:
+                    _gl.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4ek. 嵌套 LSTM（nested，Moniz & Krueger 2018 NLSTM）：lr=1e-3 崩到随机、lr=2e-4 才学到 0.3339 / 0.1276，仍低于 eventc 且慢约 12 倍", "",
+                  "按指令试 Nested LSTM：外层门 `i, f, g, o = σ/σ/tanh/σ(W_x x_t + U h_{t-1})`，",
+                  "把 concat(f⊙c_{t-1}, i⊙g)（2H 维）送进内层 LSTM（内层有自己的 c_in 状态），",
+                  "`c_t^{outer} = h_t^{inner}`，`h_t = o ⊙ tanh(c_t^{outer})`；",
+                  "参数 17182720（dense 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | **nested (lr=1e-3)** | **nested (lr=2e-4)** |", "|---|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    _lr2 = ("%.4f（%.1f ms）" % (_gl[_t]["nested"]["acc"], _gl[_t]["nested"]["ms"])) if _t in _gl else "—"
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** | %s |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["nested"]["acc"], _g[_t]["nested"]["ms"], _lr2))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **lr=1e-3 崩到随机**：mqar4 %.4f（dense %.4f，eventc %.4f）；mqar8 %.4f（dense %.4f，eventc %.4f）。"
+                  "把 lr 降到 2e-4 后能学起来：mqar4 %.4f（低于 eventc）、mqar8 %.4f（高于 dense、远低于 eventc）。"
+                  % (_4["nested"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["nested"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"],
+                     _gl["mqar4"]["nested"]["acc"], _gl["mqar8"]["nested"]["acc"]),
+                  "2. **慢约 12 倍**：lr=2e-4 下 %.1f / %.1f ms vs dense %.1f / %.1f ms、eventc %.1f / %.1f ms"
+                  "（lr=1e-3 的 %.1f / %.1f ms 同量级）——本轮宿主速度正常（dense %.1f ms）。"
+                  % (_gl["mqar4"]["nested"]["ms"], _gl["mqar8"]["nested"]["ms"],
+                     _4["dense"]["ms"], _8["dense"]["ms"], _4["eventc@16"]["ms"], _8["eventc@16"]["ms"],
+                     _4["nested"]["ms"], _8["nested"]["ms"], _4["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d，约 15 倍：内层多出 8H²+4H²）。"
+                  % (_4["nested"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Nested LSTMs（Moniz & Krueger，ACML 2017 / arXiv:1801.10308）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

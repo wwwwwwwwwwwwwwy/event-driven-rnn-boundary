@@ -4255,6 +4255,26 @@ LIF 脉冲 RNN / LSNN（Bellec et al. 2018）。**新颖性：零。**
 
 **先例**：Phased LSTM: Accelerating Recurrent Network Training for Long or Event-based Sequences（Neil, Pfeiffer & Liu，NeurIPS 2016，1610.09513）。**新颖性：零。**
 
+### 4ek. 嵌套 LSTM（nested，Moniz & Krueger 2018 NLSTM）：lr=1e-3 崩到随机、lr=2e-4 才学到 0.3339 / 0.1276，仍低于 eventc 且慢约 12 倍
+
+按指令试 Nested LSTM：外层门 `i, f, g, o = σ/σ/tanh/σ(W_x x_t + U h_{t-1})`，
+把 concat(f⊙c_{t-1}, i⊙g)（2H 维）送进内层 LSTM（内层有自己的 c_in 状态），
+`c_t^{outer} = h_t^{inner}`，`h_t = o ⊙ tanh(c_t^{outer})`；
+参数 17182720（dense 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **nested (lr=1e-3)** | **nested (lr=2e-4)** |
+|---|---|---|---|---|
+| mqar4 | 0.2957（34.3 ms） | 0.3411（23.9 ms） | **0.0646（403.6 ms）** | 0.3339（411.4 ms） |
+| mqar8 | 0.0785（57.0 ms） | 0.2605（38.6 ms） | **0.0755（673.0 ms）** | 0.1276（684.1 ms） |
+
+**三条读数**：
+
+1. **lr=1e-3 崩到随机**：mqar4 0.0646（dense 0.2957，eventc 0.3411）；mqar8 0.0755（dense 0.0785，eventc 0.2605）。把 lr 降到 2e-4 后能学起来：mqar4 0.3339（低于 eventc）、mqar8 0.1276（高于 dense、远低于 eventc）。
+2. **慢约 12 倍**：lr=2e-4 下 411.4 / 684.1 ms vs dense 34.3 / 57.0 ms、eventc 23.9 / 38.6 ms（lr=1e-3 的 403.6 / 673.0 ms 同量级）——本轮宿主速度正常（dense 34.3 ms）。
+3. **参数 17182720**（dense 1148928，约 15 倍：内层多出 8H²+4H²）。
+
+**先例**：Nested LSTMs（Moniz & Krueger，ACML 2017 / arXiv:1801.10308）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
