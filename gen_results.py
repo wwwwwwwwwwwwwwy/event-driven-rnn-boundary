@@ -6752,6 +6752,72 @@ def main():
                   % (_4["performer"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Rethinking Attention with Performers（Choromanski et al.，ICLR 2021，2009.14794）。",
                   "**新颖性：零。**", ""]
+        _jt = load("results/janet_test.json")
+        _jl = load("results/janetlr_test.json")
+        _j1 = load("results/janetlr_s1_test.json")
+        _j2 = load("results/janetlr_s2_test.json")
+        if _jt and _jt.get("rows"):
+            _g0 = {}
+            for _r in _jt["rows"]:
+                _g0.setdefault(_r["task"], {})[_r["arm"]] = _r
+            if _jl and _jl.get("rows"):
+                for _r in _jl["rows"]:
+                    _g0.setdefault(_r["task"], {})[_r["arm"]] = _r
+            _seeds = []
+            if _j1 and _j1.get("rows"):
+                _ga = {}
+                for _r in _j1["rows"]:
+                    _ga.setdefault(_r["task"], {})[_r["arm"]] = _r
+                _seeds.append(_ga)
+            if _j2 and _j2.get("rows"):
+                _gb = {}
+                for _r in _j2["rows"]:
+                    _gb.setdefault(_r["task"], {})[_r["arm"]] = _r
+                _seeds.append(_gb)
+            L += ["### 4fg. JANET（janet，只有遗忘门的 LSTM，van der Westhuizen & Lasenby 2018）：lr=3e-4 单 seed mqar4 0.3432 一度高于 eventc，3-seed 均值 −0.0006（噪声）、mqar8 −0.0307", "",
+                  "按指令试 JANET：`s_t = U_f h_{t-1} + W_f x_t + b_f`（`b_f` 初值 1）；`c̃_t = tanh(U_c h_{t-1} + W_c x_t + b_c)`；",
+                  "`c_t = σ(s_t) ⊙ c_{t-1} + (1 − σ(s_t − β)) ⊙ c̃_t`（β=1）；`h_t = c_t`（无输入门、无输出门、无 tanh）。",
+                  "参数 2297856（dense 1148928，约 2 倍）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr 扫描）：", "",
+                  "| 任务 | dense | eventc@16 | **janet (lr=1e-3)** | janet (lr=3e-3) | janet (lr=3e-4) |", "|---|---|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g0:
+                    _a = _g0[_t]["janet@3e-3"] if "janet@3e-3" in _g0[_t] else None
+                    _b = _g0[_t]["janet@3e-4"] if "janet@3e-4" in _g0[_t] else None
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** | %s | %s |"
+                             % (_t, _g0[_t]["dense"]["acc"], _g0[_t]["dense"]["ms"],
+                                _g0[_t]["eventc@16"]["acc"], _g0[_t]["eventc@16"]["ms"],
+                                _g0[_t]["janet"]["acc"], _g0[_t]["janet"]["ms"],
+                                ("%.4f（%.1f ms）" % (_a["acc"], _a["ms"])) if _a else "—",
+                                ("%.4f（%.1f ms）" % (_b["acc"], _b["ms"])) if _b else "—"))
+            _all3 = [_g0] + _seeds
+            L += ["", "lr=3e-4 与 seeds 0 / 1 / 2（seed0 的 dense/eventc 取 lr 扫描同轮）：", "",
+                  "| 任务 | seed | dense | eventc@16 | **janet@3e-4** |", "|---|---|---|---|---|"]
+            for _si, _gg in enumerate(_all3):
+                for _t in ("mqar4", "mqar8"):
+                    if _t in _gg and all(_a in _gg[_t] for _a in ("dense", "eventc@16", "janet@3e-4")):
+                        L.append("| %s | %d | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                                 % (_t, _si, _gg[_t]["dense"]["acc"], _gg[_t]["dense"]["ms"],
+                                    _gg[_t]["eventc@16"]["acc"], _gg[_t]["eventc@16"]["ms"],
+                                    _gg[_t]["janet@3e-4"]["acc"], _gg[_t]["janet@3e-4"]["ms"]))
+            _n = len(_all3)
+            _mn = {}
+            for _t in ("mqar4", "mqar8"):
+                for _a in ("eventc@16", "janet@3e-4"):
+                    _mn[(_t, _a)] = sum(_gg[_t][_a]["acc"] for _gg in _all3) / _n
+            _r0 = _g0
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **单 seed 的「超过」是噪声**：seed0 lr=3e-4 的 mqar4 0.3432 一度高于 eventc 0.3411（+0.0021），"
+                  "但 seed1 0.3378 vs 0.3402（−0.0024）、seed2 0.3307 vs 0.3323（−0.0016）均低；"
+                  "3-seed 均值 mqar4 %.4f vs eventc %.4f（%+.4f），mqar8 %.4f vs %.4f（%+.4f，逐 seed −0.0306 / −0.0301 / −0.0315，3 个都低约 0.03）。"
+                  % (_mn[("mqar4", "janet@3e-4")], _mn[("mqar4", "eventc@16")], _mn[("mqar4", "janet@3e-4")] - _mn[("mqar4", "eventc@16")],
+                     _mn[("mqar8", "janet@3e-4")], _mn[("mqar8", "eventc@16")], _mn[("mqar8", "janet@3e-4")] - _mn[("mqar8", "eventc@16")]),
+                  "2. **更慢**：lr=3e-4 下 seed0 85.3 / 162.2 ms vs dense 58.9 / 103.9 ms、eventc 35.9 / 67.7 ms——"
+                  "每步两个 H×H 矩阵乘（U_f、U_c）；本轮宿主偏慢。",
+                  "3. **参数 %d**（dense %d，约 2 倍）。"
+                  % (_r0["mqar4"]["janet"]["params"], _r0["mqar4"]["dense"]["params"]), "",
+                  "**先例**：The unreasonable effectiveness of the forget gate"
+                  "（van der Westhuizen & Lasenby 2018，1804.04849）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

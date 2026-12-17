@@ -4769,6 +4769,44 @@ class PerformerNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class JANETNet(nn.Module):
+    """JANET（§4fg，van der Westhuizen & Lasenby 2018）：只有遗忘门的 LSTM，输入与遗忘耦合，无输出门。
+
+    s_t = U_f h_{t-1} + W_f x_t + b_f（b_f 初值 1）；c̃_t = tanh(U_c h_{t-1} + W_c x_t + b_c)；
+    c_t = σ(s_t) ⊙ c_{t-1} + (1 − σ(s_t − β)) ⊙ c̃_t（β=1）；h_t = c_t（无输出门、无 tanh）。
+    参数 2×(H² + n_in·H + H) ≈ 2.3M。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None, beta=1.0):
+        super().__init__()
+        self.H, self.beta = H, float(beta)
+        self.Wf = nn.Linear(n_in, H)
+        self.Uf = nn.Linear(H, H, bias=False)
+        self.Wc = nn.Linear(n_in, H)
+        self.Uc = nn.Linear(H, H, bias=False)
+        with torch.no_grad():
+            self.Wf.bias.fill_(1.0)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        h = torch.zeros(B, self.H, device=x.device)
+        c = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            s = self.Uf(h) + self.Wf(xt)
+            ct = torch.tanh(self.Uc(h) + self.Wc(xt))
+            c = torch.sigmoid(s) * c + (1.0 - torch.sigmoid(s - self.beta)) * ct
+            h = c
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -4833,6 +4871,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("janet"):
+        return JANETNet(n_in, H, **kw), "rnn"
     if name.startswith("performer"):
         return PerformerNet(n_in, H, **kw), "conv"
     if name.startswith("dropconn10"):
