@@ -7047,6 +7047,58 @@ class DynamicConvLite(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class ExpireSpanAttention(nn.Module):
+    """Expire-Span 注意力（§4hh，Sukhbaatar et al. 2021，2105.06548）：每个记忆 token 学一个过期跨度，过期后的 key 掩掉。
+
+    8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；logits = q·k/√128（因果 mask）；
+    每 token 一个跨头共享的过期跨度 e_i = L·σ(w^T x_i + b) ∈ [0, L]（L=32；w∈R^{n_in}、b 标量）；
+    查询 t 对 key i 的剩余跨度 r_{t,i} = e_i − (t − i)；软掩码 m_{t,i} = clamp(1 + r_{t,i}/R, 0, 1)（R=2，论文式 5）；
+    a'_{t,i} ∝ m_{t,i}·exp(logits_{t,i})（m=0 置 -inf）；o_t = Σ_i a' v_i → 拼接 → W_o。
+    （未加论文式 7 的 L1 跨度惩罚与随机缩短正则——外部训练循环固定、只按任务交叉熵训练；e_i 通过软掩码拿到梯度。）
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8, L=32.0, R=2.0):
+        super().__init__()
+        self.H, self.heads = H, int(heads)
+        self.d = H // self.heads
+        self.L, self.R = float(L), float(R)
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+        self.w = nn.Parameter(torch.zeros(n_in))
+        self.b = nn.Parameter(torch.zeros(1))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        q = self.Wq(x).view(B, T, hh, dd)
+        k = self.Wk(x).view(B, T, hh, dd)
+        v = self.Wv(x).view(B, T, hh, dd)
+        logits = torch.einsum("bihd,bjhd->bhij", q, k) / math.sqrt(dd)  # (B,hh,t,key)
+        e = self.L * torch.sigmoid(torch.einsum("btc,c->bt", x, self.w) + self.b)  # (B,T)
+        idx = torch.arange(T, device=x.device)
+        dist = (idx[:, None] - idx[None, :]).float()                      # (t, key) = t - i
+        r = e[:, None, :] - dist[None, :, :]                              # (B,t,key)
+        m = torch.clamp(1.0 + r / self.R, min=0.0, max=1.0)               # (B,t,key)
+        m = m[:, None, :, :]                                              # (B,1,t,key)
+        mlog = torch.log(m + 1e-8)
+        mlog = mlog.masked_fill(m <= 0.0, float("-inf"))
+        causal = idx[None, :] > idx[:, None]                              # key > t
+        logits = logits + mlog
+        logits = logits.masked_fill(causal[None, None, :, :], float("-inf"))
+        att = torch.softmax(logits, dim=-1)
+        att = att / (att.sum(dim=-1, keepdim=True) + 1e-9)
+        o = torch.einsum("bhij,bjhd->bihd", att, v).reshape(B, T, self.H)
+        y = self.Wo(o)
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -7111,6 +7163,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("expirespan"):
+        return ExpireSpanAttention(n_in, H, **kw), "conv"
     if name.startswith("dynconv"):
         return DynamicConvLite(n_in, H, **kw), "conv"
     if name.startswith("perceiver"):

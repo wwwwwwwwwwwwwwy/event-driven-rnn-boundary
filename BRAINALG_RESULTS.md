@@ -5920,6 +5920,32 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 2. **ssm@1 3-seed 同结论**：mqar4 0.3355 vs 0.3379（-0.0024，3 个 seed 全低）；mqar8 0.2643 vs 0.2610（+0.0033，3 个 seed 均略高：+0.0034 / +0.0025 / +0.0041）——两个 101k 参数的纯对角 SSM 都稳定在 mqar8 上高 0.002~0.003、mqar4 上低 0.002 左右。
 3. **真正稳定的优势是效率而不是精度**：两者 101376 参数（dense 的 1/11）、seed0 计时 11.9~17.6 ms（§4ck，比 eventc 21.6 / 32.6 ms 快 1.8 倍）；3-seed 精度打平 eventc。**结论**：§4ck 的「mqar4 略高于 eventc」记录作废（应以此 3-seed 复核为准），不构成够发表的结果。
 
+### 4hh. Expire-Span 注意力（expirespan，Sukhbaatar et al. 2021，2105.06548）：每个记忆 token 学过期跨度 e_i = L·σ(wᵀx_i+b)，过期 key 被软掩码掉；3-seed 均值 mqar4 0.3348 vs eventc 0.3379（-0.0031，2 低 1 高）、mqar8 0.2625 vs 0.2610（+0.0015，2 高 1 低）——与 eventc 打平、噪声内
+
+按 Expire-Span 实现：8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；logits = q·k/√128；每 token 一个跨头共享的过期跨度 e_i = L·σ(wᵀx_i + b) ∈ [0, L]（L=32；w∈R^{97}、b 标量）；查询 t 对 key i 的剩余跨度 r_{t,i} = e_i − (t − i)；软掩码 m_{t,i} = clamp(1 + r_{t,i}/R, 0, 1)（R=2，论文式 5）；a'_{t,i} ∝ m_{t,i}·exp(logits_{t,i})（m=0 置 -inf），因果 mask 同前；o_t = Σ_i a' v_i → 拼接 → W_o。（未加论文式 7 的 L1 跨度惩罚与随机缩短正则——外部训练循环固定、只按任务交叉熵训练；e_i 通过软掩码拿到梯度。）参数 1350754（dense 1148928 的约 1.18 倍）。H=1024，600 步，lr=1e-3：
+
+seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **expirespan** |
+|---|---|---|---|
+| mqar4 | 0.2957（37.4 ms） | 0.3411（26.5 ms） | **0.3323（39.4 ms）** |
+| mqar8 | 0.0785（59.5 ms） | 0.2605（40.8 ms） | **0.2633（59.9 ms）** |
+
+3-seed 复核（seed 1/2 单独补跑，results/expirespan_s1_test.json、expirespan_s2_test.json；eventc@16 取同 seed 的 §4fx 三条记录）：
+
+| 任务 | seed 0 | seed 1 | seed 2 | 3-seed 均值 | eventc@16 3-seed 均值 | 差 | 逐 seed 对比 |
+|---|---|---|---|---|---|---|---|
+| mqar4 | 0.3323 | 0.3358 | 0.3363 | 0.3348 | 0.3379 | -0.0031 | 2 低 1 高 |
+| mqar8 | 0.2633 | 0.2638 | 0.2604 | 0.2625 | 0.2610 | +0.0015 | 2 高 1 低 |
+
+**三条读数**：
+
+1. **与 eventc 打平在噪声内**：mqar4 3-seed 均值 0.3348 vs 0.3379（-0.0031，seed0/1 低、seed2 高）；mqar8 0.2625 vs 0.2610（+0.0015，seed0/1 高、seed2 低）——与 softcap/AFT/entmax 同一档千分位差异，未超过 eventc。
+2. **学过期跨度没帮到 MQAR**：任务要求保留最早的那些 key→value 对（最多 18 个 token 之前）并精确检索，任何「过期」都会丢信息；且没有外部的 L1 跨度惩罚驱动收缩，e_i 在 600 步内基本停在初始化附近（L·σ(0)=16）——对 T≤19 来说几乎等价于不过期。
+3. **时间与参数**：seed 0 时 39.4 / 59.9 ms vs dense 37.4 / 59.5 ms、eventc 26.5 / 40.8 ms（约 1.05 / 1.01 倍 dense、1.49 / 1.47 倍 eventc；本轮宿主正常，dense 37.4 ms）；参数 1350754（dense 的约 1.18 倍）。
+
+**先例**：Not All Memories are Created Equal: Learning to Forget by Expiring（Sukhbaatar, Ju, Poff, Roller, Szlam, Weston & Fan 2021，arXiv:2105.06548，ICML 2021）的 Expire-Span。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
