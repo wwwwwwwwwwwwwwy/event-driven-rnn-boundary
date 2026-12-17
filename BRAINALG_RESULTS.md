@@ -5490,6 +5490,32 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：From Softmax to Sparsemax: A Sparse Model of Attention and Multi-Label Classification（Martins & Astudillo 2016，ICML 2016，arXiv:1602.02068）；α-entmax（Peters, Niculae & Martins 2019，arXiv:1905.05702）。**新颖性：零。**
 
+### 4gn. Hymba-lite 混合头（hymba，Dong et al. 2024，2411.13676）：注意力头与 SSM 头并行相加，3-seed 均值 mqar4 0.3335 vs eventc 0.3379（-0.0044，3 低）、mqar8 0.2589 vs 0.2610（-0.0021，2 低 1 高）——单 seed 贴近，3-seed 后低于 eventc
+
+按 Hymba 混合头实现（不含 meta tokens）：两支各宽 H=1024（Hymba Eq. 3：M_attn X 与 M_ssm X 都是 d_model 维，归一化后相加）：注意力支 8 个因果 softmax 头、每头 d=128；SSM 支沿用 MambaLite 形式：u_t = W_in x_t → 因果深度 Conv1d(k=4) 得 uc_t，a_t = σ(W_a x_t)，h_t = a_t⊙h_{t−1} + (1−a_t)⊙uc_t，S_t = h_t⊙σ(W_z x_t)；Y_t = W_o(β1⊙RMSNorm(A_t) + β2⊙RMSNorm(S_t))，β1、β2 逐通道可学习向量（初值 1）。参数 1658880（dense 1148928 的约 1.44 倍）。H=1024，600 步，lr=1e-3：
+
+seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **hymba** |
+|---|---|---|---|
+| mqar4 | 0.2957（35.2 ms） | 0.3411（23.8 ms） | **0.3393（86.9 ms）** |
+| mqar8 | 0.0785（54.8 ms） | 0.2605（37.8 ms） | **0.2579（136.9 ms）** |
+
+3-seed 复核（seed 1/2 单独补跑，results/hymba_s1_test.json、hymba_s2_test.json；eventc@16 取同 seed 的 §4fx 三条记录）：
+
+| 任务 | seed 0 | seed 1 | seed 2 | 3-seed 均值 | eventc@16 3-seed 均值 | 差 | 逐 seed 对比 |
+|---|---|---|---|---|---|---|---|
+| mqar4 | 0.3393 | 0.3370 | 0.3242 | 0.3335 | 0.3379 | -0.0044 | 3 低 |
+| mqar8 | 0.2579 | 0.2565 | 0.2622 | 0.2589 | 0.2610 | -0.0021 | 2 低 1 高 |
+
+**三条读数**：
+
+1. **3-seed 低于 eventc**：mqar4 均值 0.3335 vs 0.3379（-0.0044，3 个 seed 全低）；mqar8 0.2589 vs 0.2610（-0.0021，seed0/1 低、seed2 高）——单 seed 时 −0.0018 / −0.0026 看似贴近，补 seed 后 mqar4 被 seed2 的 0.3242 拖到 −0.0044。
+2. **并行 SSM 支没有加成**：与纯注意力头同档（stick 0.3359 / gatedattn 0.3344 / sparsemax 0.3350 的 3-seed mqar4 都在 0.334~0.336），Hymba 的 SSM 支（MambaLite 单 Mamba 块水平）不足以抬高上限，反而把参数抬到 1.66M、把时间推到 dense 的 2.5 倍。
+3. **时间与参数**：seed 0 时 86.9 / 136.9 ms vs dense 35.2 / 54.8 ms、eventc 23.8 / 37.8 ms（约 2.5 倍 dense、3.6 倍 eventc；本轮宿主正常，dense 35.2 ms）；参数 1658880（dense 的约 1.44 倍）。
+
+**先例**：Hymba: A Hybrid-head Architecture for Small Language Models（Dong et al. 2024，arXiv:2411.13676）的并行注意力/SSM 混合头与 β 归一化融合。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

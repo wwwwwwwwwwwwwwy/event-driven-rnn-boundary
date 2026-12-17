@@ -961,7 +961,9 @@ def main():
                "results/loglin_test.json", "results/loglin_s1_test.json",
                "results/loglin_s2_test.json", "results/qknorm_test.json",
                "results/qknorm_lr_test.json", "results/sparsemax_test.json",
-               "results/sparsemax_s1_test.json", "results/sparsemax_s2_test.json"):
+               "results/sparsemax_s1_test.json", "results/sparsemax_s2_test.json",
+               "results/hymba_test.json", "results/hymba_s1_test.json",
+               "results/hymba_s2_test.json"):
         _dd = load(_p)
         if _dd:
             _walk_num(_dd)

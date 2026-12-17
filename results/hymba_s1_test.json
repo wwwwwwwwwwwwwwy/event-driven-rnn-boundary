@@ -1,0 +1,20 @@
+{
+ "H": 1024,
+ "steps": 600,
+ "rows": [
+  {
+   "task": "mqar4",
+   "arm": "hymba",
+   "ms": 84.76,
+   "acc": 0.337,
+   "params": 1658880
+  },
+  {
+   "task": "mqar8",
+   "arm": "hymba",
+   "ms": 139.38,
+   "acc": 0.2565,
+   "params": 1658880
+  }
+ ]
+}

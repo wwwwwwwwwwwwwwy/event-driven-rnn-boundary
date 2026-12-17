@@ -6109,6 +6109,71 @@ class SparsemaxAttention(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class HymbaLite(nn.Module):
+    """Hymba-lite 混合头（§4gn，Dong et al. 2024，2411.13676）：注意力头与 SSM 头并行，归一化后按可学习 β 相加。
+
+    两支各宽 H=1024（与 Hymba Eq. 3 一致：M_attn X 与 M_ssm X 都是 d_model 维，再相加）：
+    注意力支：8 个因果 softmax 头，每头 d=128；SSM 支沿用 MambaLite 形式：u_t = W_in x_t → 因果深度 Conv1d(k=4) 得 uc_t；
+    a_t = σ(W_a x_t)，h_t = a_t⊙h_{t−1} + (1−a_t)⊙uc_t，S_t = h_t⊙σ(W_z x_t)。
+    Hymba Eq. 3：Y_t = W_o( β1⊙RMSNorm(A_t) + β2⊙RMSNorm(S_t) )，β1、β2 为逐通道可学习向量（初值 1）。
+    （不含 meta tokens。）
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, h_att=None, k=4):
+        super().__init__()
+        self.H = H
+        self.Ha = H if h_att is None else int(h_att)
+        self.Hs = H
+        self.heads = self.Ha // 128
+        self.d = self.Ha // self.heads
+        self.k = int(k)
+        self.Wq = nn.Linear(n_in, self.Ha)
+        self.Wk = nn.Linear(n_in, self.Ha)
+        self.Wv = nn.Linear(n_in, self.Ha)
+        self.W_in = nn.Linear(n_in, self.Hs)
+        self.conv = nn.Conv1d(self.Hs, self.Hs, self.k, groups=self.Hs)
+        self.Wa = nn.Linear(n_in, self.Hs)
+        self.Wz = nn.Linear(n_in, self.Hs)
+        self.beta1 = nn.Parameter(torch.ones(self.Ha))
+        self.beta2 = nn.Parameter(torch.ones(self.Hs))
+        self.Wo = nn.Linear(H, H)
+
+    def _rms(self, z):
+        return z * torch.rsqrt((z * z).mean(-1, keepdim=True) + 1e-6)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        q = self.Wq(x).view(B, T, hh, dd)
+        k = self.Wk(x).view(B, T, hh, dd)
+        v = self.Wv(x).view(B, T, hh, dd)
+        logits = torch.einsum("bihd,bjhd->bhij", q, k) / math.sqrt(dd)
+        mask = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1)
+        logits = logits.masked_fill(mask[None, None, :, :], float("-inf"))
+        att = torch.softmax(logits, dim=-1)
+        A = torch.einsum("bhij,bjhd->bihd", att, v).reshape(B, T, self.Ha)
+
+        u = self.W_in(x).transpose(1, 2)
+        up = torch.nn.functional.pad(u, (self.k - 1, 0))
+        uc = self.conv(up)[:, :, :T].transpose(1, 2)
+        a = torch.sigmoid(self.Wa(x))
+        zg = torch.sigmoid(self.Wz(x))
+        h = torch.zeros(B, self.Hs, device=x.device)
+        outs = []
+        for t in range(T):
+            h = a[:, t] * h + (1.0 - a[:, t]) * uc[:, t]
+            outs.append(h * zg[:, t])
+        S = torch.stack(outs, dim=1)
+
+        Y = self.Wo(self.beta1 * self._rms(A) + self.beta2 * self._rms(S))
+        return [Y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -6173,6 +6238,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("hymba"):
+        return HymbaLite(n_in, H, **kw), "conv"
     if name.startswith("sparsemax"):
         return SparsemaxAttention(n_in, H, **kw), "conv"
     if name.startswith("qknorm"):
