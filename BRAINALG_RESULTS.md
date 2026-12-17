@@ -4867,6 +4867,38 @@ mqar4 与 mqar8，H=1024，600 步，3 seeds（seed 0 / 1 / 2）：
 
 **先例**：Train Short, Test Long: Attention with Linear Biases Enables Input Length Extrapolation（Press, Smith & Lewis，ICLR 2022，2108.12409）。**新颖性：零。**
 
+### 4fm. 因果因子化随机合成器（synth，Factorized Random Synthesizer，Tay et al. 2021）：mqar4 0.3365、mqar8 0.2616 逼近 eventc——顺带发现 MQAR 的「重复值计数」捷径
+
+按指令试 Factorized Random Synthesizer（因果版）：去掉 Q、K 点积，注意力矩阵由每头可学习的 `R1, R2 ∈ R^{maxT×k}`（k=8）合成：
+`logits_ij = (R1 R2ᵀ)_ij`，j ≤ i 因果 mask，softmax → 乘 `V = W_v x`（8 头 d=128）→ 拼接 → W_o。
+整个模型对输入 x 是线性的（无 QK 内容匹配、无非线性）。参数 1158144（dense 1148928，同量级；R1/R2 每头共 8192）。
+mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：
+
+| 任务 | dense | eventc@16 | **synth** |
+|---|---|---|---|
+| mqar4 | 0.2957（54.7 ms） | 0.3411（41.4 ms） | **0.3365（49.9 ms）** |
+| mqar8 | 0.0785（93.7 ms） | 0.2605（75.7 ms） | **0.2616（70.1 ms）** |
+
+**三条读数**：
+
+1. **静态位置注意力就逼近 eventc**：mqar4 0.3365（eventc 0.3411，dense 0.2957）；mqar8 0.2616（eventc 0.2605，dense 0.0785）——一个对 x 线性的模型能到这个数，本身就是异常信号（触发下面的顺带发现）。
+2. **速度略快于 dense**：49.9 / 70.1 ms vs dense 54.7 / 93.7 ms、eventc 41.4 / 75.7 ms——本轮宿主偏慢（dense 54.7 ms vs 正常 34 左右）。
+3. **参数 1158144**（dense 1148928，同量级）。
+
+**顺带发现（本轮实测，改写 mqar 数字的解读）**：tasks2.py 的 MQAR 把 n_pairs 个 value 从 V=16 个里**有放回**抽样、
+答案 y 是两条 query 中第一条对应的 value（对 8/4 条 pair 近似均匀）。于是「数出序列里出现次数最多的 value token（并列随机破平）」
+这个不读配对的平凡策略，在 20000 个新样本上就到 **mqar4 0.3386 / mqar8 0.2559**（机会率 0.0625）——与 eventc 的 0.3411 / 0.2605 几乎相同。
+对 eventc@16（600 步，seed 0）在新评估集（7680 样本，seed 4321；该集 countmax 0.3258 / 0.2590）上诊断：
+
+- mqar8：countmax 猜对的 25.9 成样本上 eventc 准确率 0.777，其余样本 0.075（≈随机 0.0625）；与 countmax 预测一致率 0.717。
+- mqar4：对应 0.634 / 0.188 / 一致率 0.492；dense 在这两个任务上是 0.388 / 0.248 / 一致率 0.343（mqar4）与 0.075 / 0.069 / 0.083（mqar8）。
+
+含义：mqar8 上 0.26 一档的结果（本轮 synth、此前 RetNet/linattn/GAU/ALiBi 等）与 eventc 自身主要靠「重复值计数」捷径，
+不代表完成了键值联想检索；dense 的 mqar8 0.078 是连捷径都没学到。全篇 mqar 数字都应带这条注脚。
+
+**先例**：Synthesizer: Rethinking Self-Attention for Transformer Models（Tay et al.，ICML 2021，2005.00743）的 Factorized Random Synthesizer。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

@@ -930,7 +930,8 @@ def main():
                "results/irnn_test.json", "results/irnnlr_test.json",
                "results/gau_test.json", "results/gau_s1_test.json",
                "results/gau_s2_test.json", "results/alibi_test.json",
-               "results/alibi_s1_test.json", "results/alibi_s2_test.json"):
+               "results/alibi_s1_test.json", "results/alibi_s2_test.json",
+               "results/synth_test.json"):
         _dd = load(_p)
         if _dd:
             _walk_num(_dd)

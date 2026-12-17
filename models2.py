@@ -4985,6 +4985,42 @@ class ALiBiAttention(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class SynthRNN(nn.Module):
+    """因果因子化随机合成器（§4fm，Factorized Random Synthesizer，Tay et al. 2021）。
+
+    去掉 Q、K 点积：注意力矩阵由每头可学习的 R1, R2 ∈ R^{maxT×k}（k=8）合成：
+    logits_ij = (R1 R2ᵀ)_ij，j ≤ i 因果 mask，softmax → 乘 V（V = W_v x，8 头 d=128）→ 拼接 → W_o。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8, k=8, maxT=64):
+        super().__init__()
+        self.H, self.heads, self.k, self.maxT = H, int(heads), int(k), int(maxT)
+        self.d = H // self.heads
+        self.Wv = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+        self.R1 = nn.Parameter(torch.randn(self.heads, self.maxT, self.k) * 0.5)
+        self.R2 = nn.Parameter(torch.randn(self.heads, self.maxT, self.k) * 0.5)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        v = self.Wv(x).view(B, T, hh, dd)
+        r1 = self.R1[:, :T, :]
+        r2 = self.R2[:, :T, :]
+        logits = torch.einsum("hik,hjk->hij", r1, r2)  # (hh,T,T)
+        mask = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1)
+        logits = logits.masked_fill(mask[None, :, :], float("-inf"))
+        att = torch.softmax(logits, dim=-1).unsqueeze(0).expand(B, -1, -1, -1)
+        o = torch.einsum("bhij,bjhd->bihd", att, v).reshape(B, T, self.H)
+        y = self.Wo(o)
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -5049,6 +5085,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("synth"):
+        return SynthRNN(n_in, H, **kw), "conv"
     if name.startswith("alibi"):
         return ALiBiAttention(n_in, H, **kw), "conv"
     if name.startswith("gau"):
