@@ -5533,6 +5533,32 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：Samba: Simple Hybrid State Space Models for Efficient Unlimited Context Language Modeling（Ren et al. 2024，arXiv:2406.07522，ICLR 2025）的 Mamba + SWA 逐层混合。**新颖性：零。**
 
+### 4gp. α-entmax 注意力（entmax，α=1.5，Peters, Niculae & Martins 2019，1905.05702）：3-seed 均值 mqar4 0.3348 vs eventc 0.3379（-0.0030，2 低 1 高）、mqar8 0.2621 vs 0.2610（+0.0011，2 高 1 平）——与 eventc 打平、噪声内；和 sparsemax 几乎同数
+
+按 α-entmax（α=1.5）实现：8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；logits = q·k/√128，因果 mask；att = α-entmax(logits)：p_i = [max(0, (z_i − λ)/3)]²（Tsallis 熵 α=1.5 的闭式解），λ 由 24 轮二分使行和为 1（校核：z=[1,0] → p=[0.7291, 0.2709]）；介于 softmax（α=1）与 sparsemax（α=2）之间；o = att @ V → 拼接 → W_o。参数 1350656（dense 1148928 的约 1.18 倍）。H=1024，600 步，lr=1e-3：
+
+seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **entmax** |
+|---|---|---|---|
+| mqar4 | 0.2957（33.2 ms） | 0.3411（23.0 ms） | **0.3350（45.4 ms）** |
+| mqar8 | 0.0785（53.5 ms） | 0.2605（35.6 ms） | **0.2616（71.7 ms）** |
+
+3-seed 复核（seed 1/2 单独补跑，results/entmax_s1_test.json、entmax_s2_test.json；eventc@16 取同 seed 的 §4fx 三条记录）：
+
+| 任务 | seed 0 | seed 1 | seed 2 | 3-seed 均值 | eventc@16 3-seed 均值 | 差 | 逐 seed 对比 |
+|---|---|---|---|---|---|---|---|
+| mqar4 | 0.3350 | 0.3367 | 0.3328 | 0.3348 | 0.3379 | -0.0030 | 2 低 1 高 |
+| mqar8 | 0.2616 | 0.2617 | 0.2630 | 0.2621 | 0.2610 | +0.0011 | 2 高 1 平 |
+
+**三条读数**：
+
+1. **与 eventc 打平在噪声内**：mqar4 3-seed 均值 0.3348 vs 0.3379（-0.0030，seed0/1 低、seed2 高）；mqar8 0.2621 vs 0.2610（+0.0011，seed0 高 +0.0011、seed1 持平 0.2617、seed2 高 +0.0023）——未超过 eventc。
+2. **与 sparsemax 几乎同数**：entmax（0.3348 / 0.2621）vs sparsemax §4gm（0.3350 / 0.2616）——α=1.5 的稀疏度介于 softmax 与 sparsemax 之间，但结果基本重合，说明瓶颈不在注意力归一化的稀疏程度。
+3. **时间与参数**：seed 0 时 45.4 / 71.7 ms vs dense 33.2 / 53.5 ms、eventc 23.0 / 35.6 ms（约 1.4 / 1.3 倍 dense、2.0 倍 eventc；本轮宿主正常，dense 33.2 ms；二分 24 轮的开销）；参数 1350656（dense 的约 1.18 倍）。
+
+**先例**：Sparse Sequence-to-Sequence Models（Peters, Niculae & Martins 2019，arXiv:1905.05702）的 α-entmax；From Softmax to Sparsemax（Martins & Astudillo 2016）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

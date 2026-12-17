@@ -6233,6 +6233,69 @@ class SambaHybrid(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+def _entmax15(logits, mask=None, iters=24):
+    """α-entmax（α=1.5，Peters, Niculae & Martins 2019）：p_i = [max(0, (z_i − λ)/3)]²，λ 由二分法使 Σp=1。
+
+    mask 为 True 的位置不参与（置为 min_finite − 1000 保证其 p=0）。
+    """
+    if mask is not None:
+        zmin = logits.masked_fill(mask, float("inf")).amin(dim=-1, keepdim=True)
+        zmax = logits.masked_fill(mask, float("-inf")).amax(dim=-1, keepdim=True)
+        z = logits.masked_fill(mask, 0.0)
+        z = torch.where(mask, zmin - 1000.0, z)
+    else:
+        z = logits
+        zmin = z.amin(dim=-1, keepdim=True)
+        zmax = z.amax(dim=-1, keepdim=True)
+    lo = zmin - 10.0
+    hi = zmax
+    for _ in range(iters):
+        mid = 0.5 * (lo + hi)
+        p = torch.clamp((z - mid) / 3.0, min=0.0) ** 2
+        sm = p.sum(dim=-1, keepdim=True)
+        lo = torch.where(sm >= 1.0, mid, lo)
+        hi = torch.where(sm >= 1.0, hi, mid)
+    lam = 0.5 * (lo + hi)
+    return torch.clamp((z - lam) / 3.0, min=0.0) ** 2
+
+
+class EntmaxAttention(nn.Module):
+    """α-entmax 注意力（§4gp，α=1.5，Peters, Niculae & Martins 2019，1905.05702）：softmax 的 α-稀疏推广。
+
+    8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；logits = q·k/√128，因果 mask；
+    att = α-entmax(logits)（α=1.5：p_i = [max(0, (z_i − λ)/3)]²，λ 由二分法使行和为 1；介于 softmax(α=1) 与 sparsemax(α=2) 之间）；
+    o = att @ V → 拼接 → W_o。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8):
+        super().__init__()
+        self.H, self.heads = H, int(heads)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        q = self.Wq(x).view(B, T, hh, dd)
+        k = self.Wk(x).view(B, T, hh, dd)
+        v = self.Wv(x).view(B, T, hh, dd)
+        logits = torch.einsum("bihd,bjhd->bhij", q, k) / math.sqrt(dd)
+        mask = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1)
+        mask = mask[None, None, :, :].expand(B, hh, T, T)
+        att = _entmax15(logits, mask=mask)
+        o = torch.einsum("bhij,bjhd->bihd", att, v).reshape(B, T, self.H)
+        y = self.Wo(o)
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -6297,6 +6360,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("entmax"):
+        return EntmaxAttention(n_in, H, **kw), "conv"
     if name.startswith("samba"):
         return SambaHybrid(n_in, H, **kw), "conv"
     if name.startswith("hymba"):
