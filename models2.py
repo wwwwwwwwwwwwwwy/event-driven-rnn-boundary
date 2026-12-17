@@ -6736,6 +6736,50 @@ class AFTNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class TransformerXLLite(nn.Module):
+    """Transformer-XL-lite（§4gz，Dai et al. 2019，1901.02860）：段级循环——每段注意力只看「本段因果 + 前一段全部」。
+
+    内部宽 512、4 头 d=128；e_t = emb(x_t)（Linear n_in→512）；段长 L=6；
+    q,k,v = W_q/W_k/W_v e；logits = q·k/√128；mask 允许 i ≤ j（本段因果）或 ⌊i/L⌋ = ⌊j/L⌋ − 1（前一段全部，等价于缓存上一段 hidden 的 K/V）；
+    因果 softmax → V → W_o → 残差 e + o → y_t = W_out(h_t)（512 → H）。
+    （无相对位置编码；1 层。）
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, d=512, heads=4, seg=6):
+        super().__init__()
+        self.H, self.d, self.heads, self.seg = H, int(d), int(heads), int(seg)
+        self.hd = self.d // self.heads
+        self.emb = nn.Linear(n_in, self.d)
+        self.Wq = nn.Linear(self.d, self.d)
+        self.Wk = nn.Linear(self.d, self.d)
+        self.Wv = nn.Linear(self.d, self.d)
+        self.Wo = nn.Linear(self.d, self.d)
+        self.Wout = nn.Linear(self.d, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.hd
+        e = self.emb(x)
+        q = self.Wq(e).view(B, T, hh, dd)
+        k = self.Wk(e).view(B, T, hh, dd)
+        v = self.Wv(e).view(B, T, hh, dd)
+        logits = torch.einsum("bihd,bjhd->bhij", q, k) / math.sqrt(dd)
+        idx = torch.arange(T, device=x.device)
+        seg_id = idx // self.seg
+        allow = (idx[None, :] <= idx[:, None]) & (seg_id[None, :] >= seg_id[:, None] - 1)
+        logits = logits.masked_fill(~allow[None, None, :, :], float("-inf"))
+        att = torch.softmax(logits, dim=-1)
+        o = torch.einsum("bhij,bjhd->bihd", att, v).reshape(B, T, self.d)
+        h = e + self.Wo(o)
+        Y = self.Wout(h)
+        return [Y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -6800,6 +6844,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("transxl"):
+        return TransformerXLLite(n_in, H, **kw), "conv"
     if name.startswith("aft"):
         return AFTNet(n_in, H, **kw), "conv"
     if name.startswith("rebased"):

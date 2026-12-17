@@ -5757,6 +5757,23 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：An Attention Free Transformer（Zhai, Talbott, Srivastava, Huang, Goh, Zhang & Susskind 2021，arXiv:2105.14103）的 AFT-full。**新颖性：零。**
 
+### 4gz. Transformer-XL-lite（transxl，Dai et al. 2019，1901.02860）：段级循环（本段因果 + 前一段全部，段长 L=6），mqar4 0.3397（T=11 两段覆盖全因果，贴近 eventc）/ mqar8 0.1681（T=19 丢远段，远低 −0.0924）
+
+按 Transformer-XL 实现（1 层、无相对位置编码）：内部宽 512、4 头 d=128；e_t = emb(x_t)（Linear n_in→512）；段长 L=6；q,k,v = W_q/W_k/W_v e；logits = q·k/√128；mask 允许 i ≤ j（本段因果）或 ⌊i/L⌋ = ⌊j/L⌋ − 1（前一段全部，等价于缓存上一段 hidden 的 K/V）；因果 softmax → V → W_o → 残差 e + o → y_t = W_out(h_t)（512 → 1024）。参数 1626112（dense 1148928 的约 1.42 倍）。H=1024，600 步，1 seed（lr=1e-3；dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **transxl** |
+|---|---|---|---|
+| mqar4 | 0.2957（34.6 ms） | 0.3411（23.8 ms） | **0.3397（37.2 ms）** |
+| mqar8 | 0.0785（52.6 ms） | 0.2605（36.4 ms） | **0.1681（57.7 ms）** |
+
+**三条读数**：
+
+1. **mqar4 贴近是结构退化**：T=11 在 L=6 下只有 2 段（0–5、6–10），第 2 段能看前一段全部 + 本段因果，等于完整因果注意力，所以 0.3397 只是「普通 8 头注意力档」的再现（vs eventc -0.0014）；mqar8 T=19 有 4 段，第 3/4 段看不到 2 段以前的 key，acc 跌到 0.1681（vs eventc -0.0924）——段级循环的记忆窗口就是硬上限。
+2. **未做 3-seed**：mqar4 的贴近可由「两段=全注意力」结构性解释，mqar8 远低 0.0924，不构成「接近 eventc」的候选。
+3. **时间与参数**：37.2 / 57.7 ms vs dense 34.6 / 52.6 ms、eventc 23.8 / 36.4 ms（约 1.08 / 1.10 倍 dense、1.56 / 1.59 倍 eventc；本轮宿主正常，dense 34.6 ms）；参数 1626112（dense 的约 1.42 倍）。
+
+**先例**：Transformer-XL: Attentive Language Models Beyond a Fixed-Length Context（Dai et al. 2019，arXiv:1901.02860）的段级循环与记忆缓存。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
