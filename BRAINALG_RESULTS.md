@@ -5877,6 +5877,32 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：Perceiver: General Perception with Iterative Attention（Jaegle et al. 2021，arXiv:2103.03206，ICML 2021）的潜变量瓶颈交叉注意力。**新颖性：零。**
 
+### 4hf. DynamicConv-lite（dynconv，Wu et al. 2019，1901.10430）：输入依赖逐头动态因果卷积（K=20 覆盖全历史），3-seed 均值 mqar4 0.3359 vs eventc 0.3379（-0.0019，2 低 1 高）、mqar8 0.2631 vs 0.2610（+0.0021，2 高 1 低）——与 eventc 打平、噪声内；单 seed 的 mqar8 +0.0041 到 3-seed 缩到 +0.0021
+
+按 DynamicConv 实现：8 头、每头 d=128，核宽 K=20（覆盖 T≤19 的全部历史位置）；v_t = W_v x_t；每头每步动态权重 w_{t,k} = softmax_k(W_dyn x_t) ∈ Δ^{K}（长度 K 的位置权重，输入依赖、跨通道共享）；o_t = Σ_{k=0}^{K−1} w_{t,k} ⊙ v_{t−k}（t−k<0 补零）；y_t = W_o(o_t)。参数 1165632（dense 1148928 的约 1.01 倍，几乎同参数）。H=1024，600 步，lr=1e-3：
+
+seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **dynconv** |
+|---|---|---|---|
+| mqar4 | 0.2957（43.5 ms） | 0.3411（27.6 ms） | **0.3332（83.3 ms）** |
+| mqar8 | 0.0785（70.2 ms） | 0.2605（42.8 ms） | **0.2646（129.8 ms）** |
+
+3-seed 复核（seed 1/2 单独补跑，results/dynconv_s1_test.json、dynconv_s2_test.json；eventc@16 取同 seed 的 §4fx 三条记录）：
+
+| 任务 | seed 0 | seed 1 | seed 2 | 3-seed 均值 | eventc@16 3-seed 均值 | 差 | 逐 seed 对比 |
+|---|---|---|---|---|---|---|---|
+| mqar4 | 0.3332 | 0.3345 | 0.3401 | 0.3359 | 0.3379 | -0.0019 | 2 低 1 高 |
+| mqar8 | 0.2646 | 0.2647 | 0.2600 | 0.2631 | 0.2610 | +0.0021 | 2 高 1 低 |
+
+**三条读数**：
+
+1. **与 eventc 打平在噪声内**：mqar4 3-seed 均值 0.3359 vs 0.3379（-0.0019，seed0/1 低、seed2 高）；mqar8 0.2631 vs 0.2610（+0.0021，seed0/1 高、seed2 低）——单 seed 时 mqar8 的 +0.0041 是这一档里最大的，但 3-seed 缩回 +0.0021，仍属千分位噪声（与 GQA +0.0036、relpos +0.0023 同档），未超过 eventc。
+2. **输入依赖位置权重 ≈ 全历史线性组合**：w_{t,k} 只看当前输入 x_t，不看历史内容，所以它只能学「按相对位置加权平均各历史位置的 V」——在 MQAR 上能学到类似计数的统计（mqar8 0.2631 在纯注意力档里偏高），但无法按内容检索配对；与同参数量（1.17M）的 eventc 打平、略低于 Mega（5.48M）。
+3. **时间与参数**：seed 0 时 83.3 / 129.8 ms vs dense 43.5 / 70.2 ms、eventc 27.6 / 42.8 ms（约 1.9 / 1.8 倍 dense、3.0 / 3.0 倍 eventc；本轮宿主偏慢，dense 43.5 ms，只作同轮相对比较）；参数 1165632（dense 的约 1.01 倍）。
+
+**先例**：Pay Less Attention with Lightweight and Dynamic Convolutions（Wu, Kaiser, Leviathan, Likhomanenko, Wang, Schuster, Shazeer, Dauphin & Mnih 2019，arXiv:1901.10430）的 DynamicConv。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

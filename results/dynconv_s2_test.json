@@ -1,0 +1,20 @@
+{
+ "H": 1024,
+ "steps": 600,
+ "rows": [
+  {
+   "task": "mqar4",
+   "arm": "dynconv",
+   "ms": 80.56,
+   "acc": 0.3401,
+   "params": 1165632
+  },
+  {
+   "task": "mqar8",
+   "arm": "dynconv",
+   "ms": 132.03,
+   "acc": 0.26,
+   "params": 1165632
+  }
+ ]
+}

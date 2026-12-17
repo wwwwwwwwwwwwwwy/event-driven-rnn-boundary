@@ -7009,6 +7009,44 @@ class PerceiverLite(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class DynamicConvLite(nn.Module):
+    """DynamicConv-lite（§4hf，Wu et al. 2019，1901.10430）：输入依赖的逐头动态因果卷积。
+
+    8 头、每头 d=128，核宽 K=20（覆盖 T≤19 的全部历史位置）；
+    v_t = W_v x_t；每头每步动态权重 w_{t,k} = softmax_k(W_dyn x_t) ∈ Δ^{K}（长度 K 的位置权重，输入依赖、跨通道共享）；
+    o_t = Σ_{k=0}^{K−1} w_{t,k} ⊙ v_{t−k}（t−k<0 补零）；y_t = W_o(o_t)。参数约 1.17M（≈ dense 的 1.02 倍）。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8, K=20):
+        super().__init__()
+        self.H, self.heads, self.K = H, int(heads), int(K)
+        self.d = H // self.heads
+        self.Wv = nn.Linear(n_in, H)
+        self.Wdyn = nn.Linear(n_in, self.heads * self.K)
+        self.Wo = nn.Linear(H, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd, K = self.heads, self.d, self.K
+        v = self.Wv(x).view(B, T, hh, dd)
+        w = torch.softmax(self.Wdyn(x).view(B, T, hh, K), dim=-1)
+        vp = torch.cat([torch.zeros(B, K - 1, hh, dd, device=x.device), v], dim=1)
+        outs = []
+        for t in range(T):
+            idx = torch.arange(t + K - 1, t - 1, -1, device=x.device)
+            vv = vp[:, idx]                                            # (B,K,hh,dd)
+            wt = w[:, t].permute(0, 2, 1).unsqueeze(-1)               # (B,K,hh,1)
+            outs.append((vv * wt).sum(dim=1))
+        O = torch.stack(outs, dim=1).reshape(B, T, self.H)
+        Y = self.Wo(O)
+        return [Y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -7073,6 +7111,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("dynconv"):
+        return DynamicConvLite(n_in, H, **kw), "conv"
     if name.startswith("perceiver"):
         return PerceiverLite(n_in, H, **kw), "conv"
     if name.startswith("compressive"):
