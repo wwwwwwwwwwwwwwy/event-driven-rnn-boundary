@@ -5759,6 +5759,49 @@ class MonarchRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class StickBreakAttention(nn.Module):
+    """Stick-Breaking Attention（§4gg，Tan et al. 2024，2410.17980）：用累积乘积替代 softmax 的因果注意力。
+
+    8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；z_{i,j} = q_j·k_i/√d（i≤j，含自身）；
+    A_{i,j} = σ(z_{i,j}) ∏_{i<k≤j}(1−σ(z_{k,j})) = exp(z_{i,j} − Σ_{k=i}^{j} softplus(z_{k,j}))（对数域算，防下溢）；
+    o_j = Σ_{i≤j} A_{i,j} v_i → 拼接 → W_o。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8):
+        super().__init__()
+        self.H, self.heads = H, int(heads)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        q = self.Wq(x).view(B, T, hh, dd)
+        k = self.Wk(x).view(B, T, hh, dd)
+        v = self.Wv(x).view(B, T, hh, dd)
+        z = torch.einsum("bjhd,bihd->bhji", q, k) / math.sqrt(dd)  # [b,h,j(query),i(key)]
+        sp = torch.nn.functional.softplus(z)
+        cs = torch.cumsum(sp, dim=-1)  # cs[..., j, i] = sum_{k<=i} sp[j,k]
+        diag = torch.stack([cs[:, :, j, j] for j in range(T)], dim=-1)  # [b,h,j]
+        prev = torch.cat([torch.zeros_like(cs[..., :1]), cs[..., :-1]], dim=-1)  # cs at i-1
+        logA = z - (diag.unsqueeze(-1) - prev)  # [b,h,j,i]: z_{i,j} - sum_{k=i}^{j} sp
+        idx = torch.arange(T, device=x.device)
+        causal = idx[None, :] <= idx[:, None]  # j >= i
+        logA = logA.masked_fill(~causal[None, None, :, :], float("-inf"))
+        A = torch.exp(logA)
+        o = torch.einsum("bhji,bihd->bjhd", A, v).reshape(B, T, self.H)
+        y = self.Wo(o)
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -5823,6 +5866,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("stick"):
+        return StickBreakAttention(n_in, H, **kw), "conv"
     if name.startswith("monarch"):
         return MonarchRNN(n_in, H, **kw), "rnn"
     if name.startswith("titans"):

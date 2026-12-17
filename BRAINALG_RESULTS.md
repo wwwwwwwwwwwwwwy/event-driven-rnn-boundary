@@ -5328,6 +5328,32 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3；dense 1e-4、eventc@16 5
 
 **先例**：Monarch Mixer: A Simple Sub-Quadratic GEMM-Based Architecture（Fu et al. 2023，arXiv:2310.12109，NeurIPS 2023）的 Monarch 矩阵；Monarch: Expressive Structured Matrices for Efficient and Accurate Training（Dao, Chen, Saha, Gu & Ré 2022，arXiv:2204.00595）。**新颖性：零。**
 
+### 4gg. Stick-Breaking Attention（stick，Tan et al. 2024，2410.17980）：3-seed 均值 mqar4 0.3359 vs eventc 0.3379（-0.0020，2 低 1 高）、mqar8 0.2624 vs 0.2610（+0.0015，3 个 seed 均不低于）——与 eventc 打平、噪声内
+
+按 Stick-Breaking Attention 实现：8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；z_{i,j} = q_j·k_i/√d（i≤j，含自身）；A_{i,j} = σ(z_{i,j})∏_{i<k≤j}(1−σ(z_{k,j})) = exp(z_{i,j} − Σ_{k=i}^{j} softplus(z_{k,j}))（对数域算，防下溢）；o_j = Σ_{i≤j} A_{i,j} v_i → 拼接 → W_o。参数 1350656（dense 1148928 的约 1.18 倍）。H=1024，600 步，lr=1e-3：
+
+seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **stick** |
+|---|---|---|---|
+| mqar4 | 0.2957（44.1 ms） | 0.3411（28.8 ms） | **0.3382（40.6 ms）** |
+| mqar8 | 0.0785（64.5 ms） | 0.2605（43.7 ms） | **0.2605（76.7 ms）** |
+
+3-seed 复核（stick 的 seed 1/2 单独补跑，lr=1e-3；eventc@16 取同 seed 的 §4fx 三条记录，results/stick_s1_test.json、stick_s2_test.json）：
+
+| 任务 | seed 0 | seed 1 | seed 2 | 3-seed 均值 | eventc@16 3-seed 均值 | 差 | 逐 seed 对比 |
+|---|---|---|---|---|---|---|---|
+| mqar4 | 0.3382 | 0.3318 | 0.3376 | 0.3359 | 0.3379 | -0.0020 | 2 低 1 高 |
+| mqar8 | 0.2605 | 0.2618 | 0.2650 | 0.2624 | 0.2610 | +0.0015 | 1 平 2 高 |
+
+**三条读数**：
+
+1. **与 eventc 打平在噪声内**：mqar4 3-seed 均值 0.3359 vs 0.3379（-0.0020，seed0/1 低、seed2 高）；mqar8 0.2624 vs 0.2610（+0.0015，seed0 持平 0.2605、seed1 +0.0001、seed2 +0.0043）——与 Based/GQA/relpos 同一档的千分位差异，未超过 eventc。
+2. **时间**：seed 0 时 40.6 / 76.7 ms vs dense 44.1 / 64.5 ms、eventc 28.8 / 43.7 ms（本轮宿主偏慢，dense 44.1 ms，只作同轮相对比较；seed 1/2 的 stick 为 42.4 / 68.0 与 39.2 / 69.1 ms）。
+3. **参数 1350656**（dense 1148928 的约 1.18 倍）。
+
+**先例**：Scaling Stick-Breaking Attention: An Efficient Implementation and In-depth Study（Tan, Yang, Courville, Panda & Shen 2024，arXiv:2410.17980，ICLR 2025）的 stick-breaking attention。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
