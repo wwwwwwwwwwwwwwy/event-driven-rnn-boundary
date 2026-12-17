@@ -6253,6 +6253,25 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：Gated Attention for Large Language Models（Qiu et al. 2025，arXiv:2505.06708，NeurIPS 2025）的 K-gating。**新颖性：零。**
 
+### 4hw. MLP-Mixer-lite（mlpmixer，Tolstikhin et al. 2021，2105.01601）：因果 token-mixing MLP（Tmax=24、下三角掩码）+ 逐 token channel-mixing MLP，seed 0 得 mqar4 0.3211 / mqar8 0.2561 vs eventc 0.3411 / 0.2605（-0.0200 / -0.0044）——低于 eventc；参数 2204848（dense 的约 1.9 倍）、同轮计时偏慢
+
+按 MLP-Mixer（因果 1D 简化）实现：X = emb(x)（Linear n_in→1024）；① token-mixing MLP（跨位置、跨通道共享权）：LN(X) → 左零填充到 Tmax=24 → 转置成 (B,H,Tmax) → W1（Tmax×Tmax，与下三角掩码逐元素相乘）→ GELU → W2（Tmax×Tmax，下三角掩码）→ GELU → 截回 T 位 → 残差 U = X + out；② channel-mixing MLP（逐 token）：LN(U) → Linear(1024→1024) → GELU → Linear(1024→1024) → 残差 Y = U + out；y_t = Y_t。因果性由 token-mixing 权重下三角掩码保证（已冒烟验证：改最后一位输入，前 T−1 位输出差为 0）；LayerNorm 在通道维（Mixer 的 norm 轴），不跨时间；无 dropout。参数 2204848（dense 1148928 的约 1.9 倍）。H=1024，600 步，lr=1e-3，1 seed：
+
+seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **mlpmixer** |
+|---|---|---|---|
+| mqar4 | 0.2957（71.3 ms） | 0.3411（52.4 ms） | **0.3211（119.5 ms）** |
+| mqar8 | 0.0785（120.5 ms） | 0.2605（105.0 ms） | **0.2561（171.2 ms）** |
+
+**三条读数**：
+
+1. **低于 eventc**：mqar4 0.3211 vs 0.3411（-0.0200），mqar8 0.2561 vs 0.2605（-0.0044）——两个任务都没到 eventc 档；mqar4 只比 dense 高 +0.0254。单 seed 已明显低于 eventc 的 mqar4（差 0.020），按惯例未补 3-seed。
+2. **机制解释**：因果 token-mixing MLP 等价于「每个 (t, s) 位置对有独立权重、跨通道共享的全感受野深度卷积」——是 §4hu ConvMixer（Toeplitz 约束的深度卷积，3-seed 0.3388 / 0.2620）与 §4hf dynconv（输入依赖 K=20 深度卷积，3-seed 0.3359 / 0.2631）的同类；但它在 token 维只有两层带 GELU 的固定掩码线性（位置加权求和），没有输入依赖、也不能按 query 内容选 value；channel-mixing MLP 只是逐 token 的加宽读出。同族的 PoolFormer（无参数均值池化）以 1/11 参数打平 eventc 靠的是计数捷径（§4hr/§4hs），而 Mixer 这套更重的双向 MLP 反而没在标准 MQAR 上到 eventc 档。
+3. **时间与参数**：seed 0 时 119.5 / 171.2 ms vs dense 71.3 / 120.5 ms、eventc 52.4 / 105.0 ms（本轮宿主整体偏慢，只作同轮相对参考）；参数 2204848（dense 的约 1.92 倍）。
+
+**先例**：MLP-Mixer: An all-MLP Architecture for Vision（Tolstikhin et al. 2021，arXiv:2105.01601，NeurIPS 2021）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

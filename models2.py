@@ -7663,6 +7663,49 @@ class GatedKeyAttention(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class MLPMixerLite(nn.Module):
+    """MLP-Mixer-lite（§4hw，Tolstikhin et al. 2021，2105.01601）：因果 token-mixing MLP + channel-mixing MLP。
+
+    X = emb(x)（Linear n_in→1024）；
+    ① token-mixing MLP（跨位置、跨通道共享权）：LN(X) → 左零填充到 Tmax=24 → 按通道做 (B,H,Tmax) 上/下三角掩码的两层线性
+       W1（Tmax×Tmax，下三角掩码）→ GELU → W2（Tmax×Tmax，下三角掩码）→ 截回 T 位 → 残差 U = X + out；
+    ② channel-mixing MLP（逐 token）：LN(U) → Linear(1024→1024) → GELU → Linear(1024→1024) → 残差 Y = U + out；y_t = Y_t。
+    因果性由 token-mixing 的权重下三角掩码保证；LayerNorm 在通道维（Mixer 的 norm 轴），不跨时间。无 dropout。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, tmax=24):
+        super().__init__()
+        self.H = H
+        self.tmax = int(tmax)
+        self.emb = nn.Linear(n_in, H)
+        self.ln1 = nn.LayerNorm(H)
+        self.tm1 = nn.Linear(self.tmax, self.tmax)
+        self.tm2 = nn.Linear(self.tmax, self.tmax)
+        self.ln2 = nn.LayerNorm(H)
+        self.cm1 = nn.Linear(H, H)
+        self.cm2 = nn.Linear(H, H)
+        self.register_buffer("causal_mask", torch.tril(torch.ones(self.tmax, self.tmax)))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        X = self.emb(x)
+        z = self.ln1(X)
+        zp = torch.cat([z, z.new_zeros(B, self.tmax - T, self.H)], dim=1)
+        zt = zp.transpose(1, 2)
+        w1 = self.tm1.weight * self.causal_mask
+        h = torch.nn.functional.gelu(torch.matmul(zt, w1.t()) + self.tm1.bias)
+        w2 = self.tm2.weight * self.causal_mask
+        u = torch.nn.functional.gelu(torch.matmul(h, w2.t()) + self.tm2.bias)
+        U = X + u.transpose(1, 2)[:, :T, :]
+        Y = U + self.cm2(torch.nn.functional.gelu(self.cm1(self.ln2(U))))
+        return [Y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -7727,6 +7770,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("mlpmixer"):
+        return MLPMixerLite(n_in, H, **kw), "conv"
     if name.startswith("gatedk"):
         return GatedKeyAttention(n_in, H, **kw), "conv"
     if name.startswith("convmixer"):
