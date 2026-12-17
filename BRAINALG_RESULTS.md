@@ -4493,6 +4493,26 @@ c_t 为复数：`Re = SiLU(W_cr x_t)`，`Im = SiLU(W_ci x_t)`；
 
 **先例**：Hierarchically Gated Recurrent Neural Network for Sequence Modeling（Qin, Yang & Zhong，NeurIPS 2023，2311.04823）。**新颖性：零。**
 
+### 4ev. Forgetting Transformer（fox，Lin et al. 2025，带遗忘门的因果 softmax 注意力）：mqar4 0.3228、mqar8 0.2005，均低于 eventc，速度同 dense
+
+按指令试 FoX：每头（8 头，d=128）标量遗忘门 `f_t = σ(w_f x_t + b_f)`；`c_i = Σ_{l≤i} log f_l`；
+注意力 `logits_ij = q_i·k_j/√d + (c_i − c_j)`（j ≤ i，`D_ij = log F_ij`）；
+`O = softmax(QKᵀ/√d + D) V` → 拼接各头 → W_o；无位置编码、无 RoPE。
+参数 1351440（dense 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **fox (lr=1e-3)** | fox (lr=5e-4) | fox (lr=2e-4) |
+|---|---|---|---|---|---|
+| mqar4 | 0.2957（34.2 ms） | 0.3411（25.2 ms） | **0.3228（34.2 ms）** | 0.2962（31.1 ms） | 0.2957（30.1 ms） |
+| mqar8 | 0.0785（57.6 ms） | 0.2605（38.0 ms） | **0.2005（55.9 ms）** | 0.1833（54.8 ms） | 0.1806（58.1 ms） |
+
+**三条读数**：
+
+1. **lr=1e-3 最好，仍低于 eventc**：mqar4 0.3228（dense 0.2957、eventc 0.3411）；mqar8 0.2005（dense 0.0785、eventc 0.2605）；lr=5e-4 为 0.2962 / 0.1833；lr=2e-4 为 0.2957 / 0.1806。
+2. **速度约同 dense**：lr=1e-3 下 34.2 / 55.9 ms vs dense 34.2 / 57.6 ms、eventc 25.2 / 38.0 ms——比 §4cx 的全注意力（4.3M 参数、更慢）轻；本轮宿主速度正常（dense 34.2 ms）。
+3. **参数 1351440**（dense 1148928，约 1.18 倍）。
+
+**先例**：Forgetting Transformer: Softmax Attention with a Forget Gate（Lin, Nikishin, He & Courville，ICLR 2025，2503.02130）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

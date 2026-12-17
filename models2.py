@@ -4276,6 +4276,47 @@ class HGRUNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class FoXAttention(nn.Module):
+    """Forgetting Transformer（§4ev，FoX，Lin et al. 2025）：带遗忘门的因果 softmax 注意力。
+
+    每头（heads=8，d=128）标量遗忘门 f_t = σ(w_f x_t + b_f)；c_i = Σ_{l≤i} log f_l；
+    注意力 logits_ij = q_i·k_j/√d + (c_i − c_j)（j ≤ i，D_ij = log F_ij）；
+    O = softmax(QKᵀ/√d + D) V → 拼接各头 → W_o。无位置编码、无 RoPE。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None, heads=8):
+        super().__init__()
+        self.H, self.heads = H, int(heads)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+        self.Wf = nn.Linear(n_in, self.heads)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        q = self.Wq(x).view(B, T, hh, dd)
+        k = self.Wk(x).view(B, T, hh, dd)
+        v = self.Wv(x).view(B, T, hh, dd)
+        logf = torch.nn.functional.logsigmoid(self.Wf(x))  # (B,T,hh)
+        c = torch.cumsum(logf, dim=1).permute(0, 2, 1)  # (B,hh,T)
+        D = c.unsqueeze(-1) - c.unsqueeze(-2)  # (B,hh,T,T), entry [i,j] = c_i - c_j
+        logits = torch.einsum("bihd,bjhd->bhij", q, k) / math.sqrt(dd) + D
+        mask = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1)
+        logits = logits.masked_fill(mask, float("-inf"))
+        att = torch.softmax(logits, dim=-1)
+        o = torch.einsum("bhij,bjhd->bihd", att, v).reshape(B, T, self.H)
+        y = self.Wo(o)
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -4340,6 +4381,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("fox"):
+        return FoXAttention(n_in, H, **kw), "rnn"
     if name.startswith("hgrn"):
         return HGRUNet(n_in, H, **kw), "rnn"
     if name.startswith("linattn"):

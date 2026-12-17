@@ -6306,6 +6306,50 @@ def main():
                   % (_4["hgrn"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Hierarchically Gated Recurrent Neural Network for Sequence Modeling"
                   "（Qin, Yang & Zhong，NeurIPS 2023，2311.04823）。**新颖性：零。**", ""]
+        _fx = load("results/fox_test.json")
+        _fl = load("results/foxlr_test.json")
+        if _fx and _fx.get("rows"):
+            _g = {}
+            for _r in _fx["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            _gl = {}
+            if _fl and _fl.get("rows"):
+                for _r in _fl["rows"]:
+                    _gl.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4ev. Forgetting Transformer（fox，Lin et al. 2025，带遗忘门的因果 softmax 注意力）：mqar4 0.3228、mqar8 0.2005，均低于 eventc，速度同 dense", "",
+                  "按指令试 FoX：每头（8 头，d=128）标量遗忘门 `f_t = σ(w_f x_t + b_f)`；`c_i = Σ_{l≤i} log f_l`；",
+                  "注意力 `logits_ij = q_i·k_j/√d + (c_i − c_j)`（j ≤ i，`D_ij = log F_ij`）；",
+                  "`O = softmax(QKᵀ/√d + D) V` → 拼接各头 → W_o；无位置编码、无 RoPE。",
+                  "参数 1351440（dense 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | **fox (lr=1e-3)** | fox (lr=5e-4) | fox (lr=2e-4) |", "|---|---|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    _a = _gl[_t]["fox@5e-4"] if (_t in _gl and "fox@5e-4" in _gl[_t]) else None
+                    _b = _gl[_t]["fox@2e-4"] if (_t in _gl and "fox@2e-4" in _gl[_t]) else None
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** | %s | %s |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["fox"]["acc"], _g[_t]["fox"]["ms"],
+                                ("%.4f（%.1f ms）" % (_a["acc"], _a["ms"])) if _a else "—",
+                                ("%.4f（%.1f ms）" % (_b["acc"], _b["ms"])) if _b else "—"))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **lr=1e-3 最好，仍低于 eventc**：mqar4 %.4f（dense %.4f、eventc %.4f）；mqar8 %.4f（dense %.4f、eventc %.4f）；"
+                  "lr=5e-4 为 %.4f / %.4f；lr=2e-4 为 %.4f / %.4f。"
+                  % (_4["fox"]["acc"], _4["dense"]["acc"], _4["eventc@16"]["acc"],
+                     _8["fox"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"],
+                     _gl["mqar4"]["fox@5e-4"]["acc"], _gl["mqar8"]["fox@5e-4"]["acc"],
+                     _gl["mqar4"]["fox@2e-4"]["acc"], _gl["mqar8"]["fox@2e-4"]["acc"]),
+                  "2. **速度约同 dense**：lr=1e-3 下 %.1f / %.1f ms vs dense %.1f / %.1f ms、eventc %.1f / %.1f ms——"
+                  "比 §4cx 的全注意力（4.3M 参数、更慢）轻；本轮宿主速度正常（dense %.1f ms）。"
+                  % (_4["fox"]["ms"], _8["fox"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"],
+                     _4["eventc@16"]["ms"], _8["eventc@16"]["ms"], _4["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d，约 1.18 倍）。"
+                  % (_4["fox"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：Forgetting Transformer: Softmax Attention with a Forget Gate"
+                  "（Lin, Nikishin, He & Courville，ICLR 2025，2503.02130）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
