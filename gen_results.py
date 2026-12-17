@@ -7373,6 +7373,48 @@ def main():
                       % (_r0["mqar4"]["mla"]["params"], _r0["mqar4"]["dense"]["params"]), "",
                       "**先例**：DeepSeek-V2: A Strong, Economical, and Efficient Mixture-of-Experts Language Model"
                       "（DeepSeek-AI 2024，2405.04434，§2.1.2 Multi-Head Latent Attention）。**新颖性：零。**", ""]
+        _mq = [load("results/mqa_test.json"), load("results/mqa_s1_test.json"), load("results/mqa_s2_test.json")]
+        if _mq and _mq[0] and _mq[0].get("rows"):
+            _seeds = []
+            for _rw in _mq:
+                if not _rw:
+                    continue
+                _gg = {}
+                for _r in _rw["rows"]:
+                    _gg.setdefault(_r["task"], {})[_r["arm"]] = _r
+                if "mqar4" in _gg and "mqar8" in _gg:
+                    _seeds.append(_gg)
+            if _seeds:
+                L += ["### 4fv. 多查询注意力 MQA（mqa，Shazeer 2019，所有头共享一组 K/V）：3-seed 均值 mqar4 −0.0021（2 低 1 高）、mqar8 +0.0014（2 高 1 低）——与 eventc 打平", "",
+                      "按指令试 MQA：`q = Wq x → (8 头 × d_h=128)`；`k = Wk x`、`v = Wv x → 单头 d_h=128`（跨 8 头共享）；",
+                      "`logits_h = q_h·k/√128`（j ≤ i 因果 mask）→ softmax → 乘共享 v → 拼接 8 头 → W_o。",
+                      "参数 1175040（dense 1148928，约 1.02 倍：Wk/Wv 只有 128 维）。mqar4 与 mqar8，H=1024，600 步，3 seeds（seed 0 / 1 / 2），lr=1e-3：", "",
+                      "| 任务 | seed | dense | eventc@16 | **mqa** |", "|---|---|---|---|---|"]
+                for _si, _gg in enumerate(_seeds):
+                    for _t in ("mqar4", "mqar8"):
+                        if _t in _gg and all(_a in _gg[_t] for _a in ("dense", "eventc@16", "mqa")):
+                            L.append("| %s | %d | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                                     % (_t, _si, _gg[_t]["dense"]["acc"], _gg[_t]["dense"]["ms"],
+                                        _gg[_t]["eventc@16"]["acc"], _gg[_t]["eventc@16"]["ms"],
+                                        _gg[_t]["mqa"]["acc"], _gg[_t]["mqa"]["ms"]))
+                _n = len(_seeds)
+                _mn = {}
+                for _t in ("mqar4", "mqar8"):
+                    for _a in ("dense", "eventc@16", "mqa"):
+                        _mn[(_t, _a)] = sum(_gg[_t][_a]["acc"] for _gg in _seeds) / _n
+                _r0 = _seeds[0]
+                L += ["",
+                      "**三条读数**：", "",
+                      "1. **3-seed 均值与 eventc 打平（噪声内）**：mqar4 mqa 均值 %.4f vs eventc %.4f（%+.4f），逐 seed 差 −0.0075 / −0.0044 / +0.0057；"
+                      "mqar8 %.4f vs %.4f（%+.4f），逐 seed 差 +0.0015 / +0.0034 / −0.0007。"
+                      % (_mn[("mqar4", "mqa")], _mn[("mqar4", "eventc@16")], _mn[("mqar4", "mqa")] - _mn[("mqar4", "eventc@16")],
+                         _mn[("mqar8", "mqa")], _mn[("mqar8", "eventc@16")], _mn[("mqar8", "mqa")] - _mn[("mqar8", "eventc@16")]),
+                      "2. **比 dense 略快、比 eventc 慢**：seed0 29.7 / 48.1 ms vs dense 35.6 / 57.0 ms、eventc 23.7 / 40.3 ms"
+                      "（Wk/Wv 单头 128 维，投影量最小）；本轮宿主速度正常（dense 35.6 ms）。",
+                      "3. **参数 %d**（dense %d，约 1.02 倍）。"
+                      % (_r0["mqar4"]["mqa"]["params"], _r0["mqar4"]["dense"]["params"]), "",
+                      "**先例**：Fast Transformer Decoding: One Write-Head is All You Need（Shazeer 2019，1911.02150）的 MQA。",
+                      "**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

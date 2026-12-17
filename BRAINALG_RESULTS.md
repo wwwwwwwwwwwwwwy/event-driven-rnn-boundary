@@ -5071,6 +5071,30 @@ lr 扫描（seed0）：lr=1e-3 0.3415 / 0.2579、lr=3e-4 0.3389 / 0.2598、lr=3e
 
 **先例**：DeepSeek-V2: A Strong, Economical, and Efficient Mixture-of-Experts Language Model（DeepSeek-AI 2024，2405.04434，§2.1.2 Multi-Head Latent Attention）。**新颖性：零。**
 
+### 4fv. 多查询注意力 MQA（mqa，Shazeer 2019，所有头共享一组 K/V）：3-seed 均值 mqar4 −0.0021（2 低 1 高）、mqar8 +0.0014（2 高 1 低）——与 eventc 打平
+
+按指令试 MQA：`q = Wq x → (8 头 × d_h=128)`；`k = Wk x`、`v = Wv x → 单头 d_h=128`（跨 8 头共享）；
+`logits_h = q_h·k/√128`（j ≤ i 因果 mask）→ softmax → 乘共享 v → 拼接 8 头 → W_o。
+参数 1175040（dense 1148928，约 1.02 倍：Wk/Wv 只有 128 维）。mqar4 与 mqar8，H=1024，600 步，3 seeds（seed 0 / 1 / 2），lr=1e-3：
+
+| 任务 | seed | dense | eventc@16 | **mqa** |
+|---|---|---|---|---|
+| mqar4 | 0 | 0.2957（35.6 ms） | 0.3411（23.7 ms） | **0.3336（29.7 ms）** |
+| mqar8 | 0 | 0.0785（57.0 ms） | 0.2605（40.3 ms） | **0.2620（48.0 ms）** |
+| mqar4 | 1 | 0.2993（34.3 ms） | 0.3402（23.8 ms） | **0.3358（31.0 ms）** |
+| mqar8 | 1 | 0.0720（55.9 ms） | 0.2617（40.0 ms） | **0.2651（49.6 ms）** |
+| mqar4 | 2 | 0.2939（35.2 ms） | 0.3323（25.4 ms） | **0.3380（30.3 ms）** |
+| mqar8 | 2 | 0.0708（56.4 ms） | 0.2607（37.6 ms） | **0.2600（49.4 ms）** |
+
+**三条读数**：
+
+1. **3-seed 均值与 eventc 打平（噪声内）**：mqar4 mqa 均值 0.3358 vs eventc 0.3379（-0.0021），逐 seed 差 −0.0075 / −0.0044 / +0.0057；mqar8 0.2624 vs 0.2610（+0.0014），逐 seed 差 +0.0015 / +0.0034 / −0.0007。
+2. **比 dense 略快、比 eventc 慢**：seed0 29.7 / 48.1 ms vs dense 35.6 / 57.0 ms、eventc 23.7 / 40.3 ms（Wk/Wv 单头 128 维，投影量最小）；本轮宿主速度正常（dense 35.6 ms）。
+3. **参数 1175040**（dense 1148928，约 1.02 倍）。
+
+**先例**：Fast Transformer Decoding: One Write-Head is All You Need（Shazeer 2019，1911.02150）的 MQA。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

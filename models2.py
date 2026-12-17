@@ -5353,6 +5353,42 @@ class MLAAttention(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class MQAAttention(nn.Module):
+    """多查询注意力 MQA（§4fv，Shazeer 2019）：所有头共享同一组 K、V（单头），Q 仍分 8 头。
+
+    q = Wq x → (8 头 × d_h=128)；k = Wk x、v = Wv x → 单头 d_h=128（跨 8 头共享）；
+    logits_h = q_h·k / √128（j ≤ i 因果 mask）→ softmax → 乘共享 v → 拼接 8 头 → W_o。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8):
+        super().__init__()
+        self.H, self.heads = H, int(heads)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, self.d)
+        self.Wv = nn.Linear(n_in, self.d)
+        self.Wo = nn.Linear(H, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        q = self.Wq(x).view(B, T, hh, dd)
+        k = self.Wk(x)  # (B,T,dd) shared
+        v = self.Wv(x)
+        logits = torch.einsum("bihd,bjd->bhij", q, k) / math.sqrt(dd)
+        mask = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1)
+        logits = logits.masked_fill(mask[None, None, :, :], float("-inf"))
+        att = torch.softmax(logits, dim=-1)
+        o = torch.einsum("bhij,bjd->bihd", att, v).reshape(B, T, self.H)
+        y = self.Wo(o)
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -5417,6 +5453,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("mqa"):
+        return MQAAttention(n_in, H, **kw), "conv"
     if name.startswith("mla"):
         return MLAAttention(n_in, H, **kw), "conv"
     if name.startswith("based"):
