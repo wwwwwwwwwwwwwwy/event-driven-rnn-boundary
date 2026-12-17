@@ -5843,6 +5843,23 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：Attention Is Off By One（Miller 2023，SoftMax-off-by-One）；Efficient Streaming Language Models with Attention Sinks（Xiao et al. 2023，arXiv:2309.17453）；gpt-oss 的每头可学习 sink logit（OpenAI 2025）。**新颖性：零。**
 
+### 4hd. Compressive Transformer-lite（compressive，Rae et al. 2019，1911.05507）：段级记忆 + 旧段均值压缩，mqar4 0.3397（两段覆盖全因果）/ mqar8 0.1991（旧段只剩均值压缩，远低 −0.0614）
+
+按 Compressive Transformer 实现（1 层、无相对位置编码）：内部宽 512、4 头 d=128；e_t = emb(x_t)（Linear n_in→512）；段长 L=6；q,k,v = W_q/W_k/W_v e；对 query t（段 s=⌊t/L⌋）：allowed = 本段 ≤t 的 token + 前一段全部 token + 更早各段各 1 个压缩 token（k̄_j = 段 j 的 key 均值，v̄_j = 段 j 的 value 均值，j ≤ s−2；简化：均值压缩而非 strided conv+pool）；因果 softmax → V → W_o → 残差 e+o → y_t = W_out(h_t)（512 → 1024）。参数 1626112（dense 1148928 的约 1.42 倍）。H=1024，600 步，1 seed（lr=1e-3；dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **compressive** |
+|---|---|---|---|
+| mqar4 | 0.2957（36.0 ms） | 0.3411（25.1 ms） | **0.3397（58.0 ms）** |
+| mqar8 | 0.0785（54.9 ms） | 0.2605（35.2 ms） | **0.1991（116.5 ms）** |
+
+**三条读数**：
+
+1. **mqar4 贴近是结构退化、mqar8 远低**：mqar4 T=11 只有 2 段（0–5、6–10），第 2 段能看前一段全部 + 本段因果 = 完整因果注意力，0.3397 只是普通注意力档（vs eventc -0.0014）；mqar8 T=19 共 4 段，旧段只剩 1 个均值压缩 token，0.1991 比 §4gz transxl（0.1681）略好（均值压缩有点用）但仍远低 eventc（-0.0614）——均值压缩把多对 key→value 压成一个向量，MQAR 要求精确回忆哪一对就丢了。
+2. **未做 3-seed**：mqar4 的贴近可由「两段=全注意力」结构性解释，mqar8 远低 0.0614，不构成「接近 eventc」的候选。
+3. **时间与参数**：58.0 / 116.5 ms vs dense 36.0 / 54.9 ms、eventc 25.1 / 35.2 ms（约 1.6 / 2.1 倍 dense、2.3 / 3.3 倍 eventc；本轮宿主正常，dense 36.0 ms；逐 t 循环拼 key 的开销）；参数 1626112（dense 的约 1.42 倍）。
+
+**先例**：Compressive Transformers for Long-Range Sequence Modelling（Rae, Potapenko, Jayakumar, Hillier & Lillicrap 2019，arXiv:1911.05507）的段级压缩记忆。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

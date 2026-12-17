@@ -978,7 +978,7 @@ def main():
                "results/s5_test.json", "results/s5_s1_test.json",
                "results/s5_s2_test.json", "results/cfc_test.json",
                "results/sinklogit_test.json", "results/sinklogit_s1_test.json",
-               "results/sinklogit_s2_test.json"):
+               "results/sinklogit_s2_test.json", "results/compressive_test.json"):
         _dd = load(_p)
         if _dd:
             _walk_num(_dd)

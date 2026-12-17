@@ -6896,6 +6896,64 @@ class SinkAttention(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class CompressiveLite(nn.Module):
+    """Compressive Transformer-lite（§4hd，Rae et al. 2019，1911.05507）：段级记忆 + 旧段压缩记忆。
+
+    内部宽 512、4 头 d=128；e_t = emb(x_t)（Linear n_in→512）；段长 L=6；
+    q,k,v = W_q/W_k/W_v e；对 query t（段 s=⌊t/L⌋）：allowed = 本段 ≤t 的 token + 前一段全部 token + 更早各段各 1 个压缩 token
+    （k̄_j = 段 j 的 key 均值，v̄_j = 段 j 的 value 均值，j ≤ s−2；简化：均值压缩而非 strided conv+pool）；
+    因果 softmax → V → W_o → 残差 e+o → y_t = W_out(h_t)（512 → H）。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, d=512, heads=4, seg=6):
+        super().__init__()
+        self.H, self.d, self.heads, self.seg = H, int(d), int(heads), int(seg)
+        self.hd = self.d // self.heads
+        self.emb = nn.Linear(n_in, self.d)
+        self.Wq = nn.Linear(self.d, self.d)
+        self.Wk = nn.Linear(self.d, self.d)
+        self.Wv = nn.Linear(self.d, self.d)
+        self.Wo = nn.Linear(self.d, self.d)
+        self.Wout = nn.Linear(self.d, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd, L = self.heads, self.hd, self.seg
+        e = self.emb(x)
+        q = self.Wq(e).view(B, T, hh, dd)
+        k = self.Wk(e).view(B, T, hh, dd)
+        v = self.Wv(e).view(B, T, hh, dd)
+        nfull = T // L
+        if nfull >= 1:
+            kbar = k[:, :nfull * L].reshape(B, nfull, L, hh, dd).mean(dim=2)
+            vbar = v[:, :nfull * L].reshape(B, nfull, L, hh, dd).mean(dim=2)
+        else:
+            kbar = vbar = None
+        hs = []
+        for t in range(T):
+            s = t // L
+            idx = list(range(s * L, t + 1))
+            if s >= 1:
+                idx = list(range((s - 1) * L, s * L)) + idx
+            keys = k[:, idx]
+            vals = v[:, idx]
+            if s >= 2 and kbar is not None:
+                keys = torch.cat([keys, kbar[:, :s - 1]], dim=1)
+                vals = torch.cat([vals, vbar[:, :s - 1]], dim=1)
+            qt = q[:, t]
+            lg = torch.einsum("bhd,blhd->bhl", qt, keys) / math.sqrt(dd)
+            att = torch.softmax(lg, dim=-1)
+            o = torch.einsum("bhl,blhd->bhd", att, vals).reshape(B, self.d)
+            hs.append(e[:, t] + self.Wo(o))
+        Y = self.Wout(torch.stack(hs, dim=1))
+        return [Y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -6960,6 +7018,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("compressive"):
+        return CompressiveLite(n_in, H, **kw), "conv"
     if name.startswith("sinklogit"):
         return SinkAttention(n_in, H, **kw), "conv"
     if name.startswith("cfc"):
