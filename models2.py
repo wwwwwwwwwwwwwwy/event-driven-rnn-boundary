@@ -6174,6 +6174,65 @@ class HymbaLite(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class SambaHybrid(nn.Module):
+    """Samba-lite（§4go，Ren et al. 2024，2406.07522）：Mamba 层后接 SWA 层的逐层混合（残差）。
+
+    第一层 Mamba（沿用 MambaLite：W_in → 因果深度 Conv1d(k=4) → 选择性衰减 a_t=σ(W_a x_t)，h_t=a_t⊙h_{t−1}+(1−a_t)⊙uc_t，门 z_t=σ(W_z x_t)），
+    得 X1 ∈ R^{T×H}；第二层滑窗注意力 SWA：4 头 d=128（总宽 512），窗口 w=8（含自身，因果），
+    X2 = X1 + W_o(SWA(X1))；输出 X2（省略 Pre-Norm、RoPE、SwiGLU MLP）。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=4, w=8, k=4):
+        super().__init__()
+        self.H, self.heads, self.w, self.k = H, int(heads), int(w), int(k)
+        self.d = 128
+        self.hw = self.heads * self.d
+        # layer 1: Mamba-lite
+        self.W_in = nn.Linear(n_in, H)
+        self.conv = nn.Conv1d(H, H, self.k, groups=H)
+        self.Wa = nn.Linear(n_in, H)
+        self.Wz = nn.Linear(n_in, H)
+        # layer 2: SWA on X1 (H-dim)
+        self.Wq = nn.Linear(H, self.hw)
+        self.Wk = nn.Linear(H, self.hw)
+        self.Wv = nn.Linear(H, self.hw)
+        self.Wo = nn.Linear(self.hw, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        # ---- Mamba layer ----
+        u = self.W_in(x).transpose(1, 2)
+        up = torch.nn.functional.pad(u, (self.k - 1, 0))
+        uc = self.conv(up)[:, :, :T].transpose(1, 2)
+        a = torch.sigmoid(self.Wa(x))
+        zg = torch.sigmoid(self.Wz(x))
+        h = torch.zeros(B, self.H, device=x.device)
+        x1 = []
+        for t in range(T):
+            h = a[:, t] * h + (1.0 - a[:, t]) * uc[:, t]
+            x1.append(h * zg[:, t])
+        X1 = torch.stack(x1, dim=1)
+        # ---- SWA layer (window w, causal, incl self) ----
+        hh, dd = self.heads, self.d
+        q = self.Wq(X1).view(B, T, hh, dd)
+        k = self.Wk(X1).view(B, T, hh, dd)
+        v = self.Wv(X1).view(B, T, hh, dd)
+        logits = torch.einsum("bihd,bjhd->bhij", q, k) / math.sqrt(dd)
+        idx = torch.arange(T, device=x.device)
+        dist = idx[None, :] - idx[:, None]
+        keep = (dist >= 0) & (dist < self.w)
+        logits = logits.masked_fill(~keep[None, None, :, :], float("-inf"))
+        att = torch.softmax(logits, dim=-1)
+        o = torch.einsum("bhij,bjhd->bihd", att, v).reshape(B, T, self.hw)
+        X2 = X1 + self.Wo(o)
+        return [X2[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -6238,6 +6297,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("samba"):
+        return SambaHybrid(n_in, H, **kw), "conv"
     if name.startswith("hymba"):
         return HymbaLite(n_in, H, **kw), "conv"
     if name.startswith("sparsemax"):

@@ -5516,6 +5516,23 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：Hymba: A Hybrid-head Architecture for Small Language Models（Dong et al. 2024，arXiv:2411.13676）的并行注意力/SSM 混合头与 β 归一化融合。**新颖性：零。**
 
+### 4go. Samba-lite（samba，Ren et al. 2024，2406.07522）：Mamba 层后接 SWA 层的逐层混合，mqar4 0.3051 / mqar8 0.1827，远低于 eventc；几乎等于单独 MambaLite（0.3027 / 0.1828）
+
+按 Samba 逐层混合实现（省略 Pre-Norm、RoPE、SwiGLU MLP）：第一层 Mamba（沿用 MambaLite：W_in → 因果深度 Conv1d(k=4) → 选择性衰减 a_t=σ(W_a x_t)，h_t=a_t⊙h_{t−1}+(1−a_t)⊙uc_t，门 z_t=σ(W_z x_t)）得 X1 ∈ R^{T×1024}；第二层 SWA：4 头 d=128（总宽 512），窗口 w=8（含自身，因果 softmax）；X2 = X1 + W_o(SWA(X1))。参数 2405888（dense 1148928 的约 2.09 倍）。H=1024，600 步，1 seed（lr=1e-3；dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **samba** |
+|---|---|---|---|
+| mqar4 | 0.2957（33.6 ms） | 0.3411（21.1 ms） | **0.3051（92.8 ms）** |
+| mqar8 | 0.0785（50.6 ms） | 0.2605（33.4 ms） | **0.1827（148.2 ms）** |
+
+**三条读数**：
+
+1. **远低于 eventc**：mqar4 0.3051 vs eventc 0.3411（-0.0360）、vs dense 0.2957（+0.0094）；mqar8 0.1827 vs eventc 0.2605（-0.0778）、vs dense 0.0785（+0.1042）。
+2. **SWA 层没起作用**：结果几乎等于单独 MambaLite 的 §4do（0.3027 / 0.1828）——Mamba 支把信息压进 1024 维状态后，接一个 w=8 的滑窗注意力头既看不到远处的 key（窗口截断），也没改变 Mamba 支已决定的信息瓶颈。与 §4ga SWA 单独只有 0.0622 / 0.0667 对照，顺序混合（先 Mamba 后 SWA）没有产生互补。
+3. **时间与参数**：92.8 / 148.2 ms vs dense 33.6 / 50.6 ms、eventc 21.1 / 33.4 ms（约 2.8 / 2.9 倍 dense、4.4 倍 eventc；本轮宿主正常，dense 33.6 ms）；参数 2405888（dense 的约 2.09 倍）。
+
+**先例**：Samba: Simple Hybrid State Space Models for Efficient Unlimited Context Language Modeling（Ren et al. 2024，arXiv:2406.07522，ICLR 2025）的 Mamba + SWA 逐层混合。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
