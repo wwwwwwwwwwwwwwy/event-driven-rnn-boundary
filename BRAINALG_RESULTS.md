@@ -5628,6 +5628,32 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：The Hedgehog & the Porcupine: Expressive Linear Attentions with Softmax Mimicry（Zhang et al. 2024，arXiv:2402.04347，ICLR 2024）的可学习 MLP 特征图线性注意力。**新颖性：零。**
 
+### 4gt. Soft-cap 注意力（softcap，Gemma 2，Team Gemma 2024，2408.00118）：logits ← 50·tanh(logits/50)，3-seed 均值 mqar4 0.3348 vs eventc 0.3379（-0.0031，2 低 1 高）、mqar8 0.2630 vs 0.2610（+0.0020，3 个 seed 均高）——mqar4 略低、mqar8 千分位略高，整体噪声内
+
+按 Gemma 2 的 logit soft-capping 实现：8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；logits = q·k/√128；软截断 logits ← 50·tanh(logits/50)（Gemma 2 自注意力层 soft_cap=50）；因果 mask 后 softmax → V → 拼接 → W_o。参数 1350656（dense 1148928 的约 1.18 倍）。H=1024，600 步，lr=1e-3：
+
+seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **softcap** |
+|---|---|---|---|
+| mqar4 | 0.2957（32.9 ms） | 0.3411（22.0 ms） | **0.3323（33.6 ms）** |
+| mqar8 | 0.0785（53.9 ms） | 0.2605（32.9 ms） | **0.2628（55.9 ms）** |
+
+3-seed 复核（seed 1/2 单独补跑，results/softcap_s1_test.json、softcap_s2_test.json；eventc@16 取同 seed 的 §4fx 三条记录）：
+
+| 任务 | seed 0 | seed 1 | seed 2 | 3-seed 均值 | eventc@16 3-seed 均值 | 差 | 逐 seed 对比 |
+|---|---|---|---|---|---|---|---|
+| mqar4 | 0.3323 | 0.3358 | 0.3363 | 0.3348 | 0.3379 | -0.0031 | 2 低 1 高 |
+| mqar8 | 0.2628 | 0.2654 | 0.2608 | 0.2630 | 0.2610 | +0.0020 | 3 高 |
+
+**三条读数**：
+
+1. **mqar4 略低、mqar8 千分位略高**：mqar4 3-seed 均值 0.3348 vs 0.3379（-0.0031，seed0/1 低、seed2 高）；mqar8 0.2630 vs 0.2610（+0.0020，3 个 seed 均略高：+0.0023 / +0.0037 / +0.0001）——与 hedgehog/relpos/GQA 同一档千分位噪声，且 mqar4 掉 0.0031，整体未超过 eventc。
+2. **soft_cap=50 几乎不改变结果**：T≤19 的短序列下 logits 幅度通常 <50，tanh 近似恒等（50·tanh(z/50)≈z−z³/7500），所以结果与不带 softcap 的普通 softmax 注意力同档（stick 0.3359/0.2624、entmax 0.3348/0.2621）——这是稳定性技巧，不是能力来源。
+3. **时间与参数**：seed 0 时 33.6 / 55.9 ms vs dense 32.9 / 53.9 ms、eventc 22.0 / 32.9 ms（约 1.0 / 1.04 倍 dense、1.5 / 1.7 倍 eventc；本轮宿主正常，dense 32.9 ms）；参数 1350656（dense 的约 1.18 倍）。
+
+**先例**：Gemma 2: Improving Open Language Models at a Practical Size（Team Gemma 2024，arXiv:2408.00118）的 logit soft-capping；Gemma 2 引用 Bello et al. 2016。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

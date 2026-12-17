@@ -6453,6 +6453,43 @@ class HedgehogNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class SoftCapAttention(nn.Module):
+    """Soft-cap 注意力（§4gt，Gemma 2，Team Gemma 2024，2408.00118）：logits 过 soft_cap·tanh(logits/soft_cap)。
+
+    8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；logits = q·k/√128；软截断 logits ← 50·tanh(logits/50)（Gemma 2 自注意力层 soft_cap=50）；
+    因果 mask 后 softmax → V → 拼接 → W_o。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8, cap=50.0):
+        super().__init__()
+        self.H, self.heads, self.cap = H, int(heads), float(cap)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        q = self.Wq(x).view(B, T, hh, dd)
+        k = self.Wk(x).view(B, T, hh, dd)
+        v = self.Wv(x).view(B, T, hh, dd)
+        logits = torch.einsum("bihd,bjhd->bhij", q, k) / math.sqrt(dd)
+        logits = self.cap * torch.tanh(logits / self.cap)
+        mask = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1)
+        logits = logits.masked_fill(mask[None, None, :, :], float("-inf"))
+        att = torch.softmax(logits, dim=-1)
+        o = torch.einsum("bhij,bjhd->bihd", att, v).reshape(B, T, self.H)
+        y = self.Wo(o)
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -6517,6 +6554,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("softcap"):
+        return SoftCapAttention(n_in, H, **kw), "conv"
     if name.startswith("hedgehog"):
         return HedgehogNet(n_in, H, **kw), "rnn"
     if name.startswith("transblock"):
