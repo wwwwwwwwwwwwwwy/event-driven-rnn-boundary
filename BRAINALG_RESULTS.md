@@ -5260,6 +5260,23 @@ mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3；dense 1e-4、eventc@16 5
 
 **先例**：Differential Transformer（Ye, Dong, Xia, Sun, Zhu, Huang & Wei 2024，arXiv:2410.05258，ICLR 2025）的差分注意力。**新颖性：零。**
 
+### 4gc. minGRU（mingru，Feng et al. 2024，2410.01201）：mqar4 0.2964 只与 dense 持平、mqar8 0.1823 低于 eventc；参数约 1/5.7、比 dense 快
+
+按 minGRU 实现：z_t = σ(W_z x_t)，h̃_t = W_h x_t，h_t = (1−z_t)⊙h_{t−1} + z_t⊙h̃_t（门与候选只依赖输入，无 h_{t−1} 依赖；论文用并行扫描，这里 T 小直接顺序算）。参数 200704（dense 1148928 的约 1/5.7）。mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **mingru（lr 1e-3）** | **mingru（lr 3e-4）** |
+|---|---|---|---|---|
+| mqar4 | 0.2957（38.5 ms） | 0.3411（27.8 ms） | **0.2964（23.6 ms）** | **0.2943（24.1 ms）** |
+| mqar8 | 0.0785（62.9 ms） | 0.2605（41.3 ms） | **0.1823（44.0 ms）** | **0.1250（44.5 ms）** |
+
+**三条读数**：
+
+1. **mqar4 只与 dense 持平**：mingru lr=1e-3 得 0.2964 vs dense 0.2957（+0.0007）、vs eventc 0.3411（-0.0447）；lr=3e-4 得 0.2943（-0.0468 vs eventc）。
+2. **mqar8 低于 eventc**：mingru lr=1e-3 得 0.1823 vs eventc 0.2605（-0.0782）、vs dense 0.0785（+0.1038）；lr=3e-4 更低（0.1250）。
+3. **轻且快**：参数 200704（约 1/5.7）；lr=1e-3 时 23.6 / 44.0 ms，比 dense（38.5 / 62.9 ms）快，与 eventc（27.8 / 41.3 ms）同量级（本轮宿主速度正常）。
+
+**先例**：Were RNNs All We Needed?（Feng, Tung, Ahmed, Bengio & Hajimirsadeghi 2024，arXiv:2410.01201）的 minGRU。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

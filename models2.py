@@ -5587,6 +5587,36 @@ class DiffAttnNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class MinGRUNet(nn.Module):
+    """minGRU（§4gc，Feng et al. 2024，2410.01201）：去隐藏状态依赖的最小 GRU。
+
+    z_t = σ(W_z x_t)，h̃_t = W_h x_t，h_t = (1−z_t)⊙h_{t−1} + z_t⊙h̃_t；
+    门与候选只依赖输入（原论文用并行扫描，本文 T 小直接顺序算）。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None):
+        super().__init__()
+        self.H = H
+        self.Wz = nn.Linear(n_in, H)
+        self.Wh = nn.Linear(n_in, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        z = torch.sigmoid(self.Wz(x))
+        hh = self.Wh(x)
+        h = torch.zeros(B, self.H, device=x.device)
+        out = []
+        for t in range(T):
+            h = (1.0 - z[:, t]) * h + z[:, t] * hh[:, t]
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -5651,6 +5681,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("mingru"):
+        return MinGRUNet(n_in, H, **kw), "rnn"
     if name.startswith("diffattn"):
         return DiffAttnNet(n_in, H, **kw), "conv"
     if name.startswith("swa"):
