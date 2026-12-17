@@ -6168,6 +6168,32 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 2. **标准 MQAR 的成绩几乎全是计数捷径**：这 6 个模型在标准 MQAR（有放回 value）上都在 0.33~0.34 / 0.25~0.26 档（如 stick 0.3359 / 0.2624、TTT-Linear 0.3405 / 0.2565、PoolFormer 0.3370 / 0.2618、eventc 0.3379 / 0.2610），而在无重复 MQAR 上全部掉回随机——与 §4fm 的 countmax 上限 0.3386 / 0.2559 对得上。**唯一例外是 Mega@1024**：§4fy 的 3-seed 无重复对照 mqar4u 均值 0.3093（>0.25）、mqar8u 均值 0.2593（>0.125）——它是迄今唯一在无重复 MQAR 上显示出真实内容寻址成分的模型（但 §4fy 已明：同参数缩到 H=448 优势消失，机制属 Ma et al. 2022 先例）。
 3. **含义**：600 步、H=1024 的协议不足以让任何已测的软注意力/快权重/池化模型学出「按 query key 找配对 value」的电路——之后若要在 MQAR 上宣称「超过 eventc/联想回忆」，必须同时报 mqar4u/mqar8u（无重复）成绩；只看标准 MQAR 会把计数统计当检索。
 
+### 4ht. Gated Attention 的 Q-gate 变体（gatedq，Qiu et al. 2025，2505.06708）：门乘在 query 上（进点积前）；3-seed 均值 mqar4 0.3349 vs eventc 0.3379（-0.0030，2 低 1 高）、mqar8 0.2632 vs 0.2610（+0.0022，2 高 1 平）——与 eventc 打平、噪声内；G1/G2/Q 三种门同档
+
+按 Qiu et al. 2025 的 Q 门位置实现：8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；门 g_t = σ(W_gate x_t) ∈ (0,1)^{1024}（逐通道，即每头 128 个元素级门）；q'_t = g_t ⊙ q_t；因果 softmax 注意力用 q' 与 k 做点积（logits = q'·k/√128）→ V → 拼接 → W_o。即 Eq. 5 的「Q 位置、elementwise、multiplicative、sigmoid」（§4gj 测 G1 SDPA 输出门、§4hq 测 G2 value 门）。参数 1451008（dense 1148928 的约 1.26 倍）。H=1024，600 步，lr=1e-3：
+
+seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **gatedq** |
+|---|---|---|---|
+| mqar4 | 0.2957（40.0 ms） | 0.3411（26.4 ms） | **0.3328（36.4 ms）** |
+| mqar8 | 0.0785（57.6 ms） | 0.2605（42.1 ms） | **0.2642（60.7 ms）** |
+
+3-seed 复核（seed 1/2 单独补跑，results/gatedq_s1_test.json、gatedq_s2_test.json；eventc@16 取同 seed 的 §4fx 三条记录）：
+
+| 任务 | seed 0 | seed 1 | seed 2 | 3-seed 均值 | eventc@16 3-seed 均值 | 差 | 逐 seed 对比 |
+|---|---|---|---|---|---|---|---|
+| mqar4 | 0.3328 | 0.3346 | 0.3372 | 0.3349 | 0.3379 | -0.0030 | 2 低 1 高 |
+| mqar8 | 0.2642 | 0.2646 | 0.2607 | 0.2632 | 0.2610 | +0.0022 | 2 高 1 平 |
+
+**三条读数**：
+
+1. **与 eventc 打平在噪声内**：mqar4 3-seed 均值 0.3349 vs 0.3379（-0.0030，seed0/1 低、seed2 高）；mqar8 0.2632 vs 0.2610（+0.0022，seed0/1 高、seed2 平 0.2607）——未超过 eventc。
+2. **G1（§4gj 0.3344 / 0.2627）、G2（§4hq 0.3353 / 0.2630）、Q 门（0.3349 / 0.2632）三种门完全同档**：在 MQAR 600 步小预算下门的位置/位置粒度都没产生可测差异，只相当于轻微改动了 logits/值幅值；Qiu et al. 的 G1/G2 增益体现在大模型语言建模稳定性上。
+3. **时间与参数**：seed 0 时 36.4 / 60.7 ms vs dense 40.0 / 57.6 ms、eventc 26.4 / 42.1 ms（约 0.91 / 1.05 倍 dense、1.38 / 1.44 倍 eventc；本轮 dense 计时偏慢，只作同轮相对比较）；参数 1451008（dense 的约 1.26 倍）。
+
+**先例**：Gated Attention for Large Language Models（Qiu et al. 2025，arXiv:2505.06708，NeurIPS 2025）的 Q-gating。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
