@@ -6117,6 +6117,37 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：Gated Attention for Large Language Models: Non-linearity, Sparsity, and Attention-Sink-Free（Qiu et al. 2025，arXiv:2505.06708，NeurIPS 2025）的 G2 value-output gating。**新颖性：零。**
 
+### 4hr. PoolFormer / MetaFormer-lite（poolformer，Yu et al. 2021，2111.11418）：无参数因果均值池化 + 残差，3-seed 均值 mqar4 0.3370 vs eventc 0.3379（-0.0009，2 低 1 高）、mqar8 0.2618 vs 0.2610（+0.0008，2 高 1 低）——与 eventc 打平、噪声内；仅 100352 参数（1/11 dense）、约 1/3 eventc 时间；但在无重复 MQAR 上掉到 1/n_pairs 水平 → 它靠的是重复值计数捷径
+
+按 MetaFormer/PoolFormer 实现（因果 1D 简化）：X = emb(x)（Linear n_in→1024）；因果累计均值 U_t = (1/(t+1)) Σ_{s≤t} X_s；残差 Y_t = X_t + U_t（MetaFormer 块 Y = TokenMixer(Norm(X)) + X 的去 Norm、去 MLP 简化）；y_t = Y_t。参数 100352（dense 1148928 的约 1/11，只有输入嵌入）。H=1024，600 步，lr=1e-3：
+
+seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **poolformer** |
+|---|---|---|---|
+| mqar4 | 0.2957（34.5 ms） | 0.3411（23.4 ms） | **0.3357（12.2 ms）** |
+| mqar8 | 0.0785（56.8 ms） | 0.2605（37.7 ms） | **0.2628（19.5 ms）** |
+
+3-seed 复核（seed 1/2 单独补跑，results/poolformer_s1_test.json、poolformer_s2_test.json；eventc@16 取同 seed 的 §4fx 三条记录）：
+
+| 任务 | seed 0 | seed 1 | seed 2 | 3-seed 均值 | eventc@16 3-seed 均值 | 差 | 逐 seed 对比 |
+|---|---|---|---|---|---|---|---|
+| mqar4 | 0.3357 | 0.3365 | 0.3388 | 0.3370 | 0.3379 | -0.0009 | 2 低 1 高 |
+| mqar8 | 0.2628 | 0.2611 | 0.2615 | 0.2618 | 0.2610 | +0.0008 | 2 高 1 低 |
+
+**无重复值 MQAR 对照（mqar4u / mqar8u，results/poolformer_u_test.json；1/n_pairs = 0.25 / 0.125）：**
+
+| 任务 | poolformer | 随机猜出现过的值（1/n_pairs） | §4fn eventc |
+|---|---|---|---|
+| mqar4u | 0.2443 | 0.25 | 0.2368 |
+| mqar8u | 0.1263 | 0.125 | 0.1227 |
+
+**三条读数**：
+
+1. **与 eventc 打平在噪声内、且极轻极快**：mqar4 3-seed 均值 0.3370 vs 0.3379（-0.0009，seed0/1 低、seed2 高）；mqar8 0.2618 vs 0.2610（+0.0008，seed0/2 高、seed1 低）；seed 0 计时 12.2 / 19.5 ms，比 dense（34.5 / 56.8 ms）快 2.8~2.9 倍、比 eventc（23.4 / 37.7 ms）快 1.9 倍；参数 100352（dense 的 1/11）。
+2. **它靠的是重复值计数捷径，不是内容寻址**：标准 MQAR 的 value 有放回抽样（§4fm），Y_t = emb(x_t) + 前缀均值是一个对「各 value 出现次数」的线性函数，线性读出可学成「出现最多的 value」——正好就是 countmax 上限 0.3386 / 0.2559；实测 0.3370 / 0.2618 与该上限同档。一旦改为无重复值 MQAR（§4fn），poolformer 立刻掉到 0.2443 / 0.1263 ≈ 1/n_pairs（0.25 / 0.125），与 eventc 的 0.2368 / 0.1227 同归随机。
+3. **含义**：① 这是「任何够强的计数统计模型都能在标准 MQAR 上打到 eventc 附近」的直接证明，标准 MQAR 不能区分内容检索与计数捷径；② 100k 参数、12~20 ms 的纯池化基线就与 1.15M 参数的 eventc 打平——把「MQAR 上超过 eventc」当成果时，必须先过 mqar4u/mqar8u 无重复对照。先例 MetaFormer/PoolFormer（Yu et al. 2021）→ **新颖性：零**。
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

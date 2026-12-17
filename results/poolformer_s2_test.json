@@ -1,0 +1,20 @@
+{
+ "H": 1024,
+ "steps": 600,
+ "rows": [
+  {
+   "task": "mqar4",
+   "arm": "poolformer",
+   "ms": 14.41,
+   "acc": 0.3388,
+   "params": 100352
+  },
+  {
+   "task": "mqar8",
+   "arm": "poolformer",
+   "ms": 22.58,
+   "acc": 0.2615,
+   "params": 100352
+  }
+ ]
+}

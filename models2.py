@@ -7524,6 +7524,34 @@ class GatedValueAttention(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class PoolFormerLite(nn.Module):
+    """PoolFormer / MetaFormer-lite（§4hr，Yu et al. 2021，2111.11418）：无参数因果均值池化做 token mixing + 残差。
+
+    X = emb(x)（Linear n_in→H=1024）；因果累计均值 U_t = (1/(t+1)) Σ_{s≤t} X_s；
+    残差 Y_t = X_t + U_t（MetaFormer 块 Y = TokenMixer(Norm(X)) + X 的去 Norm、去 MLP 简化版）；y_t = Y_t。
+    参数 100352（dense 1148928 的约 1/11，只有输入嵌入）。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None):
+        super().__init__()
+        self.H = H
+        self.emb = nn.Linear(n_in, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        X = self.emb(x)
+        cs = torch.cumsum(X, dim=1)
+        denom = torch.arange(1, T + 1, device=x.device, dtype=X.dtype).view(1, T, 1)
+        U = cs / denom
+        Y = X + U
+        return [Y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -7588,6 +7616,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("poolformer"):
+        return PoolFormerLite(n_in, H, **kw), "conv"
     if name.startswith("gatedv"):
         return GatedValueAttention(n_in, H, **kw), "conv"
     if name.startswith("sinkhorn"):
