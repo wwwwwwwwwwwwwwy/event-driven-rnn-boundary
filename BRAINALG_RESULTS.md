@@ -4360,6 +4360,28 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 **先例**：xLSTM: Extended Long Short-Term Memory（Beck et al. 2024，NeurIPS 2024，2405.04517）的 sLSTM。
 **新颖性：零。**
 
+### 4ep. RWKV 式 WKV 递归（rwkv，RWKV-4 极简 time-mixing）：mqar4 0.2962、mqar8 0.1816，均低于 eventc 且比 dense 慢
+
+按指令试 RWKV：每通道标量衰减 `w = exp(w_logit) ≥ 0`、当前 token 偏置 `u`；
+`a_t = e^{−w} a_{t-1} + e^{k_t} v_t`，`b_t = e^{−w} b_{t-1} + e^{k_t}`，
+`wkv_t = (a_{t-1} + e^{u+k_t} v_t)/(b_{t-1} + e^{u+k_t})`；用附录 D 的数值安全版（共享指数 p 只作标度、detach）；
+`h_t = W_o(r_t ⊙ wkv_t)`，r/k/v = W_r/W_k/W_v x_t；无 token shift、无 channel-mixing 块。
+参数 1352704（dense 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed：
+
+| 任务 | dense | eventc@16 | **rwkv (lr=1e-3)** | rwkv (lr=5e-4) | rwkv (lr=2e-4) |
+|---|---|---|---|---|---|
+| mqar4 | 0.2957（35.0 ms） | 0.3411（24.9 ms） | **0.2962（42.3 ms）** | 0.2957（42.3 ms） | 0.2346（41.2 ms） |
+| mqar8 | 0.0785（59.2 ms） | 0.2605（40.1 ms） | **0.1816（86.3 ms）** | 0.1543（82.9 ms） | 0.0667（82.7 ms） |
+
+**三条读数**：
+
+1. **lr=1e-3 最好，仍低于 eventc**：mqar4 0.2962（约同 dense 0.2957）、mqar8 0.1816（高于 dense 0.0785、低于 eventc 0.2605）；lr=5e-4 为 0.2957 / 0.1543；lr=2e-4 为 0.2346 / 0.0667。
+2. **更慢**：lr=1e-3 下 42.3 / 86.3 ms vs dense 35.0 / 59.2 ms、eventc 24.9 / 40.1 ms——每步 3 个输入投影 + W_o 的 H×H 与 exp/max 逐元素开销；本轮宿主速度正常（dense 35.0 ms）。
+3. **参数 1352704**（dense 1148928，约 1.18 倍）。
+
+**先例**：RWKV: Reinventing RNNs for the Transformer Era（Peng et al. 2023，Findings of EMNLP 2023，2305.13048；
+WKV 见 eq 16 与附录 D）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

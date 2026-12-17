@@ -3981,6 +3981,63 @@ class SLSTMNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class RWKVNet(nn.Module):
+    """RWKV 式 WKV 递归（§4ep，RWKV-4，Peng et al. 2023）。
+
+    每通道标量衰减 w = exp(w_logit) ≥ 0，当前 token 额外偏置 u：
+    a_t = e^{−w} a_{t-1} + e^{k_t} v_t，b_t = e^{−w} b_{t-1} + e^{k_t}，
+    wkv_t = (a_{t-1} + e^{u+k_t} v_t) / (b_{t-1} + e^{u+k_t})；
+    用论文附录 D 的数值安全版（共享指数 p，detach 只作标度）：
+    q = max(p_{t-1}, u+k_t)，q' = max(p_{t-1}−w, k_t)，a'_1=v_1，b'_1=1，p_1=k_1。
+    h_t = W_o (r_t ⊙ wkv_t)，r_t = W_r x_t，k_t = W_k x_t，v_t = W_v x_t。
+    无 token shift、无 channel-mixing 块的极简 time-mixing cell。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None):
+        super().__init__()
+        self.H = H
+        self.Wr = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+        self.w_logit = nn.Parameter(torch.zeros(H))
+        self.u = nn.Parameter(torch.zeros(H))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        w = torch.exp(self.w_logit)
+        a = None
+        b = None
+        p = None
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            r = self.Wr(xt)
+            k = self.Wk(xt)
+            v = self.Wv(xt)
+            if p is None:
+                wkv = v
+                p = k.detach()
+                a = v
+                b = torch.ones_like(v)
+            else:
+                q = torch.maximum(p, self.u + k).detach()
+                num = torch.exp(p - q) * a + torch.exp(self.u + k - q) * v
+                den = torch.exp(p - q) * b + torch.exp(self.u + k - q)
+                wkv = num / den
+                q2 = torch.maximum(p - w, k).detach()
+                a = torch.exp(p - w - q2) * a + torch.exp(k - q2) * v
+                b = torch.exp(p - w - q2) * b + torch.exp(k - q2)
+                p = q2
+            out.append(self.Wo(r * wkv))
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -4045,6 +4102,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("rwkv"):
+        return RWKVNet(n_in, H, **kw), "rnn"
     if name.startswith("slstm"):
         return SLSTMNet(n_in, H, **kw), "rnn"
     if name.startswith("lipsch"):

@@ -6060,6 +6060,50 @@ def main():
                   % (_4["slstm"]["params"], _4["dense"]["params"]), "",
                   "**先例**：xLSTM: Extended Long Short-Term Memory（Beck et al. 2024，NeurIPS 2024，2405.04517）的 sLSTM。",
                   "**新颖性：零。**", ""]
+        _rw = load("results/rwkv_test.json")
+        _rl = load("results/rwkvlr_test.json")
+        if _rw and _rw.get("rows"):
+            _g = {}
+            for _r in _rw["rows"]:
+                _g.setdefault(_r["task"], {})[_r["arm"]] = _r
+            _gl = {}
+            if _rl and _rl.get("rows"):
+                for _r in _rl["rows"]:
+                    _gl.setdefault(_r["task"], {})[_r["arm"]] = _r
+            L += ["### 4ep. RWKV 式 WKV 递归（rwkv，RWKV-4 极简 time-mixing）：mqar4 0.2962、mqar8 0.1816，均低于 eventc 且比 dense 慢", "",
+                  "按指令试 RWKV：每通道标量衰减 `w = exp(w_logit) ≥ 0`、当前 token 偏置 `u`；",
+                  "`a_t = e^{−w} a_{t-1} + e^{k_t} v_t`，`b_t = e^{−w} b_{t-1} + e^{k_t}`，",
+                  "`wkv_t = (a_{t-1} + e^{u+k_t} v_t)/(b_{t-1} + e^{u+k_t})`；用附录 D 的数值安全版（共享指数 p 只作标度、detach）；",
+                  "`h_t = W_o(r_t ⊙ wkv_t)`，r/k/v = W_r/W_k/W_v x_t；无 token shift、无 channel-mixing 块。",
+                  "参数 1352704（dense 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed：", "",
+                  "| 任务 | dense | eventc@16 | **rwkv (lr=1e-3)** | rwkv (lr=5e-4) | rwkv (lr=2e-4) |", "|---|---|---|---|---|---|"]
+            for _t in ("mqar4", "mqar8"):
+                if _t in _g:
+                    _a = _gl[_t]["rwkv@5e-4"] if (_t in _gl and "rwkv@5e-4" in _gl[_t]) else None
+                    _b = _gl[_t]["rwkv@2e-4"] if (_t in _gl and "rwkv@2e-4" in _gl[_t]) else None
+                    L.append("| %s | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** | %s | %s |"
+                             % (_t, _g[_t]["dense"]["acc"], _g[_t]["dense"]["ms"],
+                                _g[_t]["eventc@16"]["acc"], _g[_t]["eventc@16"]["ms"],
+                                _g[_t]["rwkv"]["acc"], _g[_t]["rwkv"]["ms"],
+                                ("%.4f（%.1f ms）" % (_a["acc"], _a["ms"])) if _a else "—",
+                                ("%.4f（%.1f ms）" % (_b["acc"], _b["ms"])) if _b else "—"))
+            _4 = _g["mqar4"]
+            _8 = _g["mqar8"]
+            L += ["",
+                  "**三条读数**：", "",
+                  "1. **lr=1e-3 最好，仍低于 eventc**：mqar4 %.4f（约同 dense %.4f）、mqar8 %.4f（高于 dense %.4f、低于 eventc %.4f）；"
+                  "lr=5e-4 为 %.4f / %.4f；lr=2e-4 为 %.4f / %.4f。"
+                  % (_4["rwkv"]["acc"], _4["dense"]["acc"], _8["rwkv"]["acc"], _8["dense"]["acc"], _8["eventc@16"]["acc"],
+                     _gl["mqar4"]["rwkv@5e-4"]["acc"], _gl["mqar8"]["rwkv@5e-4"]["acc"],
+                     _gl["mqar4"]["rwkv@2e-4"]["acc"], _gl["mqar8"]["rwkv@2e-4"]["acc"]),
+                  "2. **更慢**：lr=1e-3 下 %.1f / %.1f ms vs dense %.1f / %.1f ms、eventc %.1f / %.1f ms——"
+                  "每步 3 个输入投影 + W_o 的 H×H 与 exp/max 逐元素开销；本轮宿主速度正常（dense %.1f ms）。"
+                  % (_4["rwkv"]["ms"], _8["rwkv"]["ms"], _4["dense"]["ms"], _8["dense"]["ms"],
+                     _4["eventc@16"]["ms"], _8["eventc@16"]["ms"], _4["dense"]["ms"]),
+                  "3. **参数 %d**（dense %d，约 1.18 倍）。"
+                  % (_4["rwkv"]["params"], _4["dense"]["params"]), "",
+                  "**先例**：RWKV: Reinventing RNNs for the Transformer Era（Peng et al. 2023，Findings of EMNLP 2023，2305.13048；",
+                  "WKV 见 eq 16 与附录 D）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",
