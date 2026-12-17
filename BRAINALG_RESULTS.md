@@ -5731,6 +5731,32 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：Linear Transformers with Learnable Kernel Functions are Better In-Context Models（Aksenov et al. 2024，arXiv:2402.10644，ACL 2024）的 ReBased；Based（Arora et al. 2024）。**新颖性：零。**
 
+### 4gy. Attention Free Transformer / AFT-full（aft，Zhai et al. 2021，2105.14103）：逐特征维度的无点积注意力，3-seed 均值 mqar4 0.3362 vs eventc 0.3379（-0.0017，2 低 1 高）、mqar8 0.2623 vs 0.2610（+0.0013，2 高 1 低）——与 eventc 打平、噪声内；速度 ≈ dense
+
+按 AFT-full 实现：8 头、每头 d=128；Q,K,V = W_q/W_k/W_v x；对每个 query t 与特征维 i：Y_t^i = σ(Q_t^i)·Σ_{t'≤t} softmax_{t'}(K_{t'}^i + w_{t,t'})·V_{t'}^i，其中 w ∈ R^{32×32}（截断到 T×T，每对位置一个可学习标量偏置，因果只用 t'≤t）；拼接各头 → W_o。参数 1351680（dense 1148928 的约 1.18 倍）。H=1024，600 步，lr=1e-3：
+
+seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **aft** |
+|---|---|---|---|
+| mqar4 | 0.2957（32.6 ms） | 0.3411（21.9 ms） | **0.3324（31.1 ms）** |
+| mqar8 | 0.0785（53.3 ms） | 0.2605（33.4 ms） | **0.2633（54.9 ms）** |
+
+3-seed 复核（seed 1/2 单独补跑，results/aft_s1_test.json、aft_s2_test.json；eventc@16 取同 seed 的 §4fx 三条记录）：
+
+| 任务 | seed 0 | seed 1 | seed 2 | 3-seed 均值 | eventc@16 3-seed 均值 | 差 | 逐 seed 对比 |
+|---|---|---|---|---|---|---|---|
+| mqar4 | 0.3324 | 0.3362 | 0.3400 | 0.3362 | 0.3379 | -0.0017 | 2 低 1 高 |
+| mqar8 | 0.2633 | 0.2641 | 0.2594 | 0.2623 | 0.2610 | +0.0013 | 2 高 1 低 |
+
+**三条读数**：
+
+1. **与 eventc 打平在噪声内**：mqar4 3-seed 均值 0.3362 vs 0.3379（-0.0017，seed0/1 低、seed2 高）；mqar8 0.2623 vs 0.2610（+0.0013，seed0/1 高、seed2 低）——与 stick/entmax/softcap 同一档千分位差异，未超过 eventc。
+2. **这种算力/参数下它又是「跟 dense 同速」的一档**：AFT 无 QK 点积、逐特征维归一化（O(Td)），seed 0 时 31.1 / 54.9 ms ≈ dense 32.6 / 53.3 ms（比 eventc 慢 1.4~1.6 倍）；即「速度快、贴近 eventc」的模型现在有 dense 速度档的了（此前 TTT-Linear/loglin 参数少但慢 1.1~1.5 倍）。
+3. **参数 1351680**（dense 1148928 的约 1.18 倍）。
+
+**先例**：An Attention Free Transformer（Zhai, Talbott, Srivastava, Huang, Goh, Zhang & Susskind 2021，arXiv:2105.14103）的 AFT-full。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

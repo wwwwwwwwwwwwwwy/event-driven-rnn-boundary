@@ -6694,6 +6694,48 @@ class ReBasedNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class AFTNet(nn.Module):
+    """Attention Free Transformer / AFT-full（§4gy，Zhai et al. 2021，2105.14103）：逐特征维度的无点积注意力。
+
+    8 头、每头 d=128；Q,K,V = W_q/W_k/W_v x；
+    对每个 query t 与特征维 i：Y_t^i = σ(Q_t^i) · Σ_{t'≤t} softmax_{t'}(K_{t'}^i + w_{t,t'}) · V_{t'}^i，
+    其中 w ∈ R^{maxT×maxT}（截断到 T×T，每对位置一个可学习标量偏置，因果只用 t'≤t）；拼接各头 → W_o。
+    （maxT=32，T≤32 时截取 w[:T,:T]。）
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8, maxT=32):
+        super().__init__()
+        self.H, self.heads, self.maxT = H, int(heads), int(maxT)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+        self.w = nn.Parameter(torch.zeros(self.maxT, self.maxT))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        q = self.Wq(x).view(B, T, hh, dd)
+        k = self.Wk(x).view(B, T, hh, dd)
+        v = self.Wv(x).view(B, T, hh, dd)
+        sq = torch.sigmoid(q)
+        w = self.w[:T, :T]
+        outs = []
+        for t in range(T):
+            lg = k[:, :t + 1] + w[t, :t + 1][None, :, None, None]   # (B,t+1,hh,dd)
+            att = torch.softmax(lg, dim=1)                          # over t'
+            o = (att * v[:, :t + 1]).sum(dim=1)                     # (B,hh,dd)
+            y = self.Wo((sq[:, t] * o).reshape(B, self.H))
+            outs.append(y)
+        return outs
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -6758,6 +6800,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("aft"):
+        return AFTNet(n_in, H, **kw), "conv"
     if name.startswith("rebased"):
         return ReBasedNet(n_in, H, **kw), "rnn"
     if name.startswith("feedback"):
