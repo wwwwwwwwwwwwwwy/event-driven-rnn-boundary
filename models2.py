@@ -4317,6 +4317,60 @@ class FoXAttention(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class RoPEAttention(nn.Module):
+    """旋转位置编码注意力（§4ew，RoFormer，Su et al. 2021）：q/k 乘旋转矩阵 R^d_{Θ,m}。
+
+    8 头、每头 d=128；θ_i = 10000^{−2i/d}（i=0..d/2−1），位置 m 的角度 m·θ_i；
+    相邻对 (2i,2i+1) 旋转：x1' = x1 cos − x2 sin，x2' = x1 sin + x2 cos，对 q、k 同样旋转；
+    logits = q̃ k̃ᵀ/√d（因果 mask）→ softmax → V → 拼接各头 → W_o。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None, heads=8):
+        super().__init__()
+        self.H, self.heads = H, int(heads)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+        self.register_buffer("theta", 10000.0 ** (-2.0 * torch.arange(self.d // 2, dtype=torch.float32) / self.d))
+
+    def _rot(self, t, pos):
+        # t: (B, T, hh, dd); pos: (T,)
+        B, T, hh, dd = t.shape
+        x = t.reshape(B, T, hh, dd // 2, 2)
+        x1 = x[..., 0]
+        x2 = x[..., 1]
+        ang = pos[:, None] * self.theta[None, :]  # (T, d/2)
+        cos = torch.cos(ang)[None, :, None, :]
+        sin = torch.sin(ang)[None, :, None, :]
+        r1 = x1 * cos - x2 * sin
+        r2 = x1 * sin + x2 * cos
+        return torch.stack([r1, r2], dim=-1).reshape(B, T, hh, dd)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        q = self.Wq(x).view(B, T, hh, dd)
+        k = self.Wk(x).view(B, T, hh, dd)
+        v = self.Wv(x).view(B, T, hh, dd)
+        pos = torch.arange(T, dtype=torch.float32, device=x.device)
+        q = self._rot(q, pos)
+        k = self._rot(k, pos)
+        logits = torch.einsum("bihd,bjhd->bhij", q, k) / math.sqrt(dd)
+        mask = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1)
+        logits = logits.masked_fill(mask, float("-inf"))
+        att = torch.softmax(logits, dim=-1)
+        o = torch.einsum("bhij,bjhd->bihd", att, v).reshape(B, T, self.H)
+        y = self.Wo(o)
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -4381,6 +4435,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("ropeattn"):
+        return RoPEAttention(n_in, H, **kw), "rnn"
     if name.startswith("fox"):
         return FoXAttention(n_in, H, **kw), "rnn"
     if name.startswith("hgrn"):

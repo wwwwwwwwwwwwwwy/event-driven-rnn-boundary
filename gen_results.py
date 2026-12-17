@@ -6350,6 +6350,50 @@ def main():
                   % (_4["fox"]["params"], _4["dense"]["params"]), "",
                   "**先例**：Forgetting Transformer: Softmax Attention with a Forget Gate"
                   "（Lin, Nikishin, He & Courville，ICLR 2025，2503.02130）。**新颖性：零。**", ""]
+        _ra = [load("results/ropeattn_test.json"), load("results/ropeattn_s1_test.json"), load("results/ropeattn_s2_test.json")]
+        if _ra and _ra[0] and _ra[0].get("rows"):
+            _seeds = []
+            for _rw in _ra:
+                if not _rw:
+                    continue
+                _gg = {}
+                for _r in _rw["rows"]:
+                    _gg.setdefault(_r["task"], {})[_r["arm"]] = _r
+                if "mqar4" in _gg and "mqar8" in _gg:
+                    _seeds.append(_gg)
+            if _seeds:
+                L += ["### 4ew. 旋转位置编码注意力（ropeattn，RoFormer，Su et al. 2021）：3-seed 均值 mqar4 −0.0028（2 低 1 高）、mqar8 +0.0019（3 个 seed 均略高，幅度千分之几）", "",
+                      "按指令试 RoPE：8 头、每头 d=128；`θ_i = 10000^{−2i/d}`，位置 m 的角度 `m·θ_i`；",
+                      "相邻对 (2i,2i+1) 旋转 `x1' = x1 cos − x2 sin，x2' = x1 sin + x2 cos`，对 q、k 同样旋转；",
+                      "`logits = q̃ k̃ᵀ/√d`（因果 mask）→ softmax → V → 拼接各头 → W_o；无遗忘门、无其他位置编码。",
+                      "参数 1350656（dense 1148928）。mqar4 与 mqar8，H=1024，600 步，3 seeds（seed 0 / 1 / 2）：", "",
+                      "| 任务 | seed | dense | eventc@16 | **ropeattn** |", "|---|---|---|---|---|"]
+                for _si, _gg in enumerate(_seeds):
+                    for _t in ("mqar4", "mqar8"):
+                        if _t in _gg and all(_a in _gg[_t] for _a in ("dense", "eventc@16", "ropeattn")):
+                            L.append("| %s | %d | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                                     % (_t, _si, _gg[_t]["dense"]["acc"], _gg[_t]["dense"]["ms"],
+                                        _gg[_t]["eventc@16"]["acc"], _gg[_t]["eventc@16"]["ms"],
+                                        _gg[_t]["ropeattn"]["acc"], _gg[_t]["ropeattn"]["ms"]))
+                _n = len(_seeds)
+                _mn = {}
+                for _t in ("mqar4", "mqar8"):
+                    for _a in ("dense", "eventc@16", "ropeattn"):
+                        _mn[(_t, _a)] = sum(_gg[_t][_a]["acc"] for _gg in _seeds) / _n
+                _r0 = _seeds[0]
+                L += ["",
+                      "**三条读数**：", "",
+                      "1. **mqar4 均值略低于 eventc（2 低 1 高）；mqar8 三个 seed 均略高于 eventc，但幅度只有千分之几**："
+                      "mqar4 ropeattn 均值 %.4f vs eventc %.4f（%+.4f），逐 seed 差 −0.0070 / −0.0058 / +0.0044；"
+                      "mqar8 %.4f vs %.4f（%+.4f），逐 seed 差 +0.0028 / +0.0028 / +0.0001——量级与 7680 样本 eval 的抽样误差（约 0.005）同量级，不当作超过。"
+                      % (_mn[("mqar4", "ropeattn")], _mn[("mqar4", "eventc@16")], _mn[("mqar4", "ropeattn")] - _mn[("mqar4", "eventc@16")],
+                         _mn[("mqar8", "ropeattn")], _mn[("mqar8", "eventc@16")], _mn[("mqar8", "ropeattn")] - _mn[("mqar8", "eventc@16")]),
+                      "2. **速度约同 dense、慢于 eventc**：seed0 35.7 / 61.0 ms vs dense 36.3 / 56.1 ms、eventc 25.2 / 38.7 ms；"
+                      "seed1 37.9 / 62.0 ms vs dense 35.9 / 59.8 ms、eventc 25.8 / 39.8 ms——本轮宿主速度正常（dense 36.3 ms）。",
+                      "3. **参数 %d**（dense %d，约 1.18 倍）。"
+                      % (_r0["mqar4"]["ropeattn"]["params"], _r0["mqar4"]["dense"]["params"]), "",
+                      "**先例**：RoFormer: Enhanced Transformer with Rotary Position Embedding"
+                      "（Su, Lu, Pan, Murtadha, Wen & Liu，2021，2104.09864；Neurocomputing 2024）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

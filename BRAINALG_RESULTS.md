@@ -4513,6 +4513,30 @@ c_t 为复数：`Re = SiLU(W_cr x_t)`，`Im = SiLU(W_ci x_t)`；
 
 **先例**：Forgetting Transformer: Softmax Attention with a Forget Gate（Lin, Nikishin, He & Courville，ICLR 2025，2503.02130）。**新颖性：零。**
 
+### 4ew. 旋转位置编码注意力（ropeattn，RoFormer，Su et al. 2021）：3-seed 均值 mqar4 −0.0028（2 低 1 高）、mqar8 +0.0019（3 个 seed 均略高，幅度千分之几）
+
+按指令试 RoPE：8 头、每头 d=128；`θ_i = 10000^{−2i/d}`，位置 m 的角度 `m·θ_i`；
+相邻对 (2i,2i+1) 旋转 `x1' = x1 cos − x2 sin，x2' = x1 sin + x2 cos`，对 q、k 同样旋转；
+`logits = q̃ k̃ᵀ/√d`（因果 mask）→ softmax → V → 拼接各头 → W_o；无遗忘门、无其他位置编码。
+参数 1350656（dense 1148928）。mqar4 与 mqar8，H=1024，600 步，3 seeds（seed 0 / 1 / 2）：
+
+| 任务 | seed | dense | eventc@16 | **ropeattn** |
+|---|---|---|---|---|
+| mqar4 | 0 | 0.2957（36.2 ms） | 0.3411（25.2 ms） | **0.3341（35.7 ms）** |
+| mqar8 | 0 | 0.0785（56.1 ms） | 0.2605（38.7 ms） | **0.2633（61.0 ms）** |
+| mqar4 | 1 | 0.2993（35.9 ms） | 0.3402（25.8 ms） | **0.3344（37.9 ms）** |
+| mqar8 | 1 | 0.0720（59.8 ms） | 0.2617（39.8 ms） | **0.2645（62.0 ms）** |
+| mqar4 | 2 | 0.2939（35.3 ms） | 0.3323（26.0 ms） | **0.3367（37.7 ms）** |
+| mqar8 | 2 | 0.0708（58.5 ms） | 0.2607（39.8 ms） | **0.2608（62.8 ms）** |
+
+**三条读数**：
+
+1. **mqar4 均值略低于 eventc（2 低 1 高）；mqar8 三个 seed 均略高于 eventc，但幅度只有千分之几**：mqar4 ropeattn 均值 0.3351 vs eventc 0.3379（-0.0028），逐 seed 差 −0.0070 / −0.0058 / +0.0044；mqar8 0.2629 vs 0.2610（+0.0019），逐 seed 差 +0.0028 / +0.0028 / +0.0001——量级与 7680 样本 eval 的抽样误差（约 0.005）同量级，不当作超过。
+2. **速度约同 dense、慢于 eventc**：seed0 35.7 / 61.0 ms vs dense 36.3 / 56.1 ms、eventc 25.2 / 38.7 ms；seed1 37.9 / 62.0 ms vs dense 35.9 / 59.8 ms、eventc 25.8 / 39.8 ms——本轮宿主速度正常（dense 36.3 ms）。
+3. **参数 1350656**（dense 1148928，约 1.18 倍）。
+
+**先例**：RoFormer: Enhanced Transformer with Rotary Position Embedding（Su, Lu, Pan, Murtadha, Wen & Liu，2021，2104.09864；Neurocomputing 2024）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码
