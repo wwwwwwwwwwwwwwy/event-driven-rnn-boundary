@@ -4430,6 +4430,26 @@ mqar4 与 mqar8，H=1024，600 步，3 seeds（seed 0 / 1 / 2）：
 
 **先例**：Retentive Network: A Successor to Transformer for Large Language Models（Sun et al. 2023，2307.08621；retention 递归式 eq 1/6、门控多尺度保留 eq 8）。**新颖性：零。**
 
+### 4es. H3 层（h3，shift SSM + 对角 SSM + 乘性交互，Fu et al. 2023）：mqar4 0.3361、mqar8 0.2401，均低于 eventc，较慢
+
+按指令试 H3：16 头 d_h=64，`Q,K,V = W_Q/W_K/W_V x_t`；K 过 shift SSM（A 为移位矩阵、B=e1、C 可学习
+→ 长度 m=8 的逐通道因果卷积）得 K̄；每头外积 `K̄^{(h)} V^{(h)T}` 过对角 SSM：`S_t = λ ⊙ S_{t-1} + outer_t`
+（λ 逐元素可学习，初值 0.9）；`O^{(h)}_t = Q^{(h)}_t S_t`；拼接后乘 W_O。
+参数 1416200（dense 1148928）。mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：
+
+| 任务 | dense | eventc@16 | **h3** |
+|---|---|---|---|
+| mqar4 | 0.2957（55.9 ms） | 0.3411（41.4 ms） | **0.3361（230.1 ms）** |
+| mqar8 | 0.0785（92.0 ms） | 0.2605（74.8 ms） | **0.2401（433.9 ms）** |
+
+**三条读数**：
+
+1. **均低于 eventc、高于 dense**：mqar4 0.3361（dense 0.2957，eventc 0.3411）；mqar8 0.2401（dense 0.0785，eventc 0.2605）。
+2. **较慢**：230.1 / 433.9 ms vs dense 55.9 / 92.0 ms、eventc 41.4 / 74.8 ms——每步外积 + 对角 SSM 维护 B×16×64×64 状态；本轮宿主偏慢（dense 55.9 ms vs 正常 33~38），只看同轮相对。
+3. **参数 1416200**（dense 1148928，约 1.23 倍）。
+
+**先例**：Hungry Hungry Hippos: Towards Language Modeling with State Space Models（Fu, Dao, Saab, Thomas, Rudra & Ré，ICLR 2023，2212.14052）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

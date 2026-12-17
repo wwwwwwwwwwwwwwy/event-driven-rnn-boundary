@@ -4140,6 +4140,56 @@ class RetentionRNN(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class H3RNN(nn.Module):
+    """H3 层（§4es，Hungry Hungry Hippos，Fu et al. 2023）：shift SSM + 对角 SSM + 乘性交互。
+
+    简化实现（单层，16 头 d_h=64）：
+    Q,K,V = W_Q/W_K/W_V x_t；K 过 shift SSM（A 为移位矩阵、B=e1、C 可学习 → 长度 m=8 的逐通道因果卷积）
+    得 K̄；每头外积 K̄^{(h)} V^{(h)T} 过对角 SSM：S_t = λ ⊙ S_{t-1} + outer_t（λ 逐元素可学习，初值 0.9）；
+    O^{(h)}_t = Q^{(h)}_t S_t；拼接后乘 W_O。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None, heads=16, m=8):
+        super().__init__()
+        self.H, self.heads, self.m = H, int(heads), int(m)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+        self.c = nn.Parameter(torch.randn(self.m) * 0.5)
+        lam_logit = torch.log(torch.tensor(9.0))  # sigmoid -> 0.9
+        self.lam_p = nn.Parameter(torch.full((self.heads, self.d, self.d), float(lam_logit)))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd, mm = self.heads, self.d, self.m
+        Q = self.Wq(x)
+        K = self.Wk(x)
+        V = self.Wv(x)
+        lam = torch.sigmoid(self.lam_p)
+        S = torch.zeros(B, hh, dd, dd, device=x.device)
+        out = []
+        for t in range(T):
+            kb = torch.zeros(B, self.H, device=x.device)
+            for j in range(mm):
+                if t - j >= 0:
+                    kb = kb + self.c[j] * K[:, t - j]
+            q = Q[:, t].view(B, hh, dd)
+            k = kb.view(B, hh, dd)
+            v = V[:, t].view(B, hh, dd)
+            outer = k[..., :, None] * v[..., None, :]
+            S = lam * S + outer
+            o = torch.einsum("bhi,bhij->bhj", q, S).reshape(B, self.H)
+            out.append(self.Wo(o))
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -4204,6 +4254,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("h3"):
+        return H3RNN(n_in, H, **kw), "rnn"
     if name.startswith("retnet"):
         return RetentionRNN(n_in, H, **kw), "rnn"
     if name.startswith("mlstmx"):

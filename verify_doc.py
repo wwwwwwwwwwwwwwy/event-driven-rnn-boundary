@@ -909,7 +909,7 @@ def main():
                "results/slstmlr_test.json", "results/rwkv_test.json",
                "results/rwkvlr_test.json", "results/mlstmx_test.json",
                "results/retnet_test.json", "results/retnet_s1_test.json",
-               "results/retnet_s2_test.json"):
+               "results/retnet_s2_test.json", "results/h3_test.json"):
         _dd = load(_p)
         if _dd:
             _walk_num(_dd)
