@@ -4382,6 +4382,30 @@ mqar4 与 mqar8，H=1024，600 步，1 seed：
 **先例**：RWKV: Reinventing RNNs for the Transformer Era（Peng et al. 2023，Findings of EMNLP 2023，2305.13048；
 WKV 见 eq 16 与附录 D）。**新颖性：零。**
 
+### 4eq. 矩阵记忆 mLSTM（mlstmx，xLSTM，Beck et al. 2024）：mqar4 0.3130、mqar8 0.1932，均低于 eventc，且极慢
+
+按指令试 mLSTM：8 头、每头 d=128（标量门 i、f 每头一个）：`q = W_q x_t`，`k = (1/√d) W_k x_t`，`v = W_v x_t`，`o = σ(W_o x_t)`；
+`ĩ = W_i x_t`（log 输入门），`f = σ(W_f x_t)`；稳定器（无梯度）`m_t = max(log f_t + m_{t-1}, ĩ_t)`，
+`i'_t = exp(ĩ_t − m_t)`，`f'_t = exp(log f_t + m_{t-1} − m_t)`；
+`C_t = f'_t C_{t-1} + i'_t v_t k_tᵀ`，`n_t = f'_t n_{t-1} + i'_t k_t`，
+`h_t = o_t ⊙ C_t q_t / max(|n_tᵀ q_t|, exp(−m_t))`；无 hidden-hidden 混合（无记忆混合）。
+参数 402976（dense 1148928，约 1/3：矩阵记忆是状态不是参数）。
+mqar4 与 mqar8，H=1024，600 步，1 seed（lr=1e-3）：
+
+| 任务 | dense | eventc@16 | **mlstmx** |
+|---|---|---|---|
+| mqar4 | 0.2957（36.9 ms） | 0.3411（26.4 ms） | **0.3130（380.2 ms）** |
+| mqar8 | 0.0785（60.7 ms） | 0.2605（56.6 ms） | **0.1932（727.6 ms）** |
+
+**三条读数**：
+
+1. **均低于 eventc、高于 dense**：mqar4 0.3130（dense 0.2957，eventc 0.3411）；mqar8 0.1932（dense 0.0785，eventc 0.2605）。
+2. **极慢**：380.2 / 727.6 ms vs dense 36.9 / 60.7 ms、eventc 26.4 / 56.6 ms——每步维护 B×8×128×128 的矩阵记忆并做 8 头 128×128 运算（逐头循环、未并行化）；本轮宿主速度正常（dense 36.9 ms）。
+3. **参数 402976**（dense 1148928，约 1/3：矩阵记忆 C 是状态不是参数）。
+
+**先例**：xLSTM: Extended Long Short-Term Memory（Beck et al. 2024，NeurIPS 2024，2405.04517）的 mLSTM。
+**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

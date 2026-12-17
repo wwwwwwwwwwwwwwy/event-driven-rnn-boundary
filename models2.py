@@ -4038,6 +4038,63 @@ class RWKVNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class MLSTMMatrix(nn.Module):
+    """mLSTM（§4eq，xLSTM，Beck et al. 2024）：矩阵记忆 C（d×d 每头）+ 协方差更新 + 指数门。
+
+    每头（heads=8，d=H/8=128；标量门 i、f 每头一个）：
+    q = W_q x_t，k = (1/√d) W_k x_t，v = W_v x_t，o = σ(W_o x_t)；
+    ĩ = W_i x_t（log 输入门），f = σ(W_f x_t)；
+    稳定器（无梯度）m_t = max(log f_t + m_{t-1}, ĩ_t)，i'_t = exp(ĩ_t − m_t)，f'_t = exp(log f_t + m_{t-1} − m_t)；
+    C_t = f'_t C_{t-1} + i'_t v_t k_tᵀ，n_t = f'_t n_{t-1} + i'_t k_t；
+    h_t = o_t ⊙ C_t q_t / max(|n_tᵀ q_t|, exp(−m_t))。无 hidden-hidden 混合（无记忆混合）。
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None, heads=8):
+        super().__init__()
+        self.H, self.heads = H, int(heads)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(n_in, H)
+        self.Wi = nn.Linear(n_in, self.heads)
+        self.Wf = nn.Linear(n_in, self.heads)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        C = torch.zeros(B, hh, dd, dd, device=x.device)
+        n = torch.zeros(B, hh, dd, device=x.device)
+        m = torch.zeros(B, hh, device=x.device)
+        out = []
+        scale = 1.0 / math.sqrt(dd)
+        for t in range(T):
+            xt = x[:, t]
+            q = self.Wq(xt).view(B, hh, dd)
+            k = (self.Wk(xt) * scale).view(B, hh, dd)
+            v = self.Wv(xt).view(B, hh, dd)
+            o = torch.sigmoid(self.Wo(xt)).view(B, hh, dd)
+            il = self.Wi(xt)
+            fl = self.Wf(xt)
+            logf = torch.nn.functional.logsigmoid(fl)
+            m_new = torch.maximum(logf + m, il).detach()
+            fp = torch.exp(logf + m - m_new)
+            ip = torch.exp(il - m_new)
+            C = fp[..., None, None] * C + ip[..., None, None] * (v[..., :, None] * k[..., None, :])
+            n = fp[..., None] * n + ip[..., None] * k
+            num = torch.einsum("bhij,bhj->bhi", C, q)
+            den = torch.maximum((n * q).sum(-1).abs(), torch.exp(-m_new))
+            h = (o * (num / den[..., None])).reshape(B, self.H)
+            m = m_new
+            out.append(h)
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -4102,6 +4159,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("mlstmx"):
+        return MLSTMMatrix(n_in, H, **kw), "rnn"
     if name.startswith("rwkv"):
         return RWKVNet(n_in, H, **kw), "rnn"
     if name.startswith("slstm"):
