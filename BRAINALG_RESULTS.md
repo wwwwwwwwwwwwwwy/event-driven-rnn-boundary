@@ -6031,6 +6031,32 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：Efficient Content-Based Sparse Attention with Routing Transformers（Roy, Saffar, Vaswani & Grangier 2021，arXiv:2003.05997，TACL 2021）的内容聚类路由稀疏注意力。**新颖性：零。**
 
+### 4hn. Sigmoid Attention（sigmoidattn，Ramapuram et al. 2024，2409.04431）：用逐元素 sigmoid 替换 softmax，3-seed 均值 mqar4 0.3356 vs eventc 0.3379（-0.0023，2 低 1 高）、mqar8 0.2635 vs 0.2610（+0.0025，2 高 1 低）——与 eventc 打平、噪声内；单 seed 的 mqar8 +0.0041 到 3-seed 缩到 +0.0025
+
+按 Sigmoid Attention 实现：8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；logits = q·k/√128；s_{ij} = σ(logits_{ij} + b)，b = −log(T)（论文推荐的序长偏置）；因果 mask：j>i 置 0；输出 o_i = Σ_j s_{ij} v_j（无行归一化，论文式 3/4 的因果版）→ 拼接 → W_o。参数 1350656（dense 1148928 的约 1.18 倍）。H=1024，600 步，lr=1e-3：
+
+seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **sigmoidattn** |
+|---|---|---|---|
+| mqar4 | 0.2957（43.3 ms） | 0.3411（32.1 ms） | **0.3337（41.5 ms）** |
+| mqar8 | 0.0785（73.9 ms） | 0.2605（37.2 ms） | **0.2646（59.6 ms）** |
+
+3-seed 复核（seed 1/2 单独补跑，results/sigmoidattn_s1_test.json、sigmoidattn_s2_test.json；eventc@16 取同 seed 的 §4fx 三条记录）：
+
+| 任务 | seed 0 | seed 1 | seed 2 | 3-seed 均值 | eventc@16 3-seed 均值 | 差 | 逐 seed 对比 |
+|---|---|---|---|---|---|---|---|
+| mqar4 | 0.3337 | 0.3337 | 0.3393 | 0.3356 | 0.3379 | -0.0023 | 2 低 1 高 |
+| mqar8 | 0.2646 | 0.2654 | 0.2604 | 0.2635 | 0.2610 | +0.0025 | 2 高 1 低 |
+
+**三条读数**：
+
+1. **与 eventc 打平在噪声内**：mqar4 3-seed 均值 0.3356 vs 0.3379（-0.0023，seed0/1 低、seed2 高）；mqar8 0.2635 vs 0.2610（+0.0025，seed0/1 高、seed2 低）——单 seed 的 mqar8 +0.0041 与 §4hf dynconv 一样是这一档最大，3-seed 缩回 +0.0025，仍属千分位噪声（GQA +0.0036、relpos +0.0023 同档），未超过 eventc。
+2. **去掉 softmax 行归一化后与软注意力同档**：sigmoid 注意力的无归一化输出 + 因果 mask 在 MQAR 上等价于「温度/幅值略有不同的软注意力」——MQAR 的瓶颈不在 softmax 行归一化本身（对照 sparsemax/entmax/AFT/softcap 都在 0.334~0.336 档）。
+3. **时间与参数**：seed 0 时 41.5 / 59.6 ms vs dense 43.3 / 73.9 ms、eventc 32.1 / 37.2 ms（约 0.96 / 0.81 倍 dense、1.29 / 1.60 倍 eventc；本轮 dense 计时偏慢，只作同轮相对比较）；参数 1350656（dense 的约 1.18 倍）。
+
+**先例**：Theory, Analysis, and Best Practices for Sigmoid Self-Attention（Ramapuram et al. 2024，arXiv:2409.04431，ICLR 2025）的 sigmoid attention（含 b=−log n 偏置）；Wortsman et al. 2023 的 n^{-1} 归一化注意力激活。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

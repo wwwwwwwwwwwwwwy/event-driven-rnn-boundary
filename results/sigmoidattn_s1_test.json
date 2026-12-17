@@ -1,0 +1,20 @@
+{
+ "H": 1024,
+ "steps": 600,
+ "rows": [
+  {
+   "task": "mqar4",
+   "arm": "sigmoidattn",
+   "ms": 34.21,
+   "acc": 0.3337,
+   "params": 1350656
+  },
+  {
+   "task": "mqar8",
+   "arm": "sigmoidattn",
+   "ms": 67.99,
+   "acc": 0.2654,
+   "params": 1350656
+  }
+ ]
+}

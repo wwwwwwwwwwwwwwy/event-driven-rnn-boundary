@@ -7350,6 +7350,43 @@ class RoutingAttention(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class SigmoidAttention(nn.Module):
+    """Sigmoid Attention（§4hn，Ramapuram et al. 2024，2409.04431）：用逐元素 sigmoid 替换 softmax 的行归一化。
+
+    8 头、每头 d=128；q,k,v = Wq/Wk/Wv x；logits = q·k/√128；s_{ij} = σ(logits_{ij} + b)，b = −log(T)（论文推荐的序长偏置）；
+    因果 mask：j>i 置 0；输出 o_i = Σ_j s_{ij} v_j（无行归一化，论文式 3/4 的因果版）→ 拼接 → W_o。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8):
+        super().__init__()
+        self.H, self.heads = H, int(heads)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        q = self.Wq(x).view(B, T, hh, dd)
+        k = self.Wk(x).view(B, T, hh, dd)
+        v = self.Wv(x).view(B, T, hh, dd)
+        logits = torch.einsum("bihd,bjhd->bhij", q, k) / math.sqrt(dd)
+        b = -math.log(float(T))
+        s = torch.sigmoid(logits + b)
+        mask = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1)
+        s = s.masked_fill(mask[None, None, :, :], 0.0)
+        o = torch.einsum("bhij,bjhd->bihd", s, v).reshape(B, T, self.H)
+        y = self.Wo(o)
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -7414,6 +7451,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("sigmoidattn"):
+        return SigmoidAttention(n_in, H, **kw), "conv"
     if name.startswith("routing"):
         return RoutingAttention(n_in, H, **kw), "conv"
     if name.startswith("ut"):
