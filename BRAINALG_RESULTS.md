@@ -5576,6 +5576,32 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：RWKV-7 "Goose" with Expressive Dynamic State Evolution（Peng et al. 2025，arXiv:2503.14456）的扩展 delta 规则与向量 in-context 学习率 / 向量衰减；DeltaNet（Yang et al. 2024）与 RWKV-6 的 delta 规则前身。**新颖性：零。**
 
+### 4gr. 标准 Transformer 块（transblock：Pre-RMSNorm + 4 头因果注意力 + SwiGLU，宽 512）：最好 lr 3e-4 下 mqar4 0.3116 / mqar8 0.2199，低于 eventc（−0.0295 / −0.0406）；600 步内不如 1024 宽的单层注意力
+
+按标准 Transformer 块实现：emb Linear(n_in, 512) 得 X ∈ R^{T×512}；(1) 注意力子层（Pre-RMSNorm，带可学习增益）：q,k,v = Wq/Wk/Wv RMSNorm(X)，4 头 d=128，因果 softmax，X1 = X + Wo(attn)；(2) 前馈子层（Pre-RMSNorm）：SwiGLU = W2( SiLU(W1 Z2) ⊙ W3 Z2 )（hidden 512），X2 = X1 + FFN；输出 y_t = W_out X2_t（512 → 1024）。参数 2413568（dense 1148928 的约 2.1 倍）。H=1024，600 步，1 seed：
+
+seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **transblock（lr 1e-3）** |
+|---|---|---|---|
+| mqar4 | 0.2957（35.8 ms） | 0.3411（24.2 ms） | **0.2844（53.2 ms）** |
+| mqar8 | 0.0785（56.9 ms） | 0.2605（36.5 ms） | **0.1539（88.3 ms）** |
+
+**lr 扫描**（transblock，results/transblock_lr_test.json）：
+
+| 任务 | lr 3e-4 | lr 1e-3 | lr 3e-3 |
+|---|---|---|---|
+| mqar4 | 0.3116 | 0.2844 | 0.2141 |
+| mqar8 | 0.2199 | 0.1539 | 0.1031 |
+
+**三条读数**：
+
+1. **最好 lr（3e-4）也低于 eventc**：mqar4 0.3116 vs eventc 0.3411（-0.0295）、vs dense 0.2957（+0.0159）；mqar8 0.2199 vs eventc 0.2605（-0.0406）、vs dense 0.0785（+0.1414）。
+2. **600 步内不如 1024 宽的单层注意力**：单层 8 头 d=128 注意力（diffattn 0.3378 / 0.2572、stick 0.3382 / 0.2605、nsa 0.3383 / 0.2582）都明显高于这个 512 宽 + FFN 的 Transformer 块——可能是宽度减半 + 额外的 RMSNorm/SwiGLU 在 600 步小预算内欠拟合，或者 pre-norm 下归一化抹掉了 MQAR 所需的幅值信息（与 §4gl QKNorm 掉点方向一致，但这里是 Layer-level RMSNorm）。
+3. **时间与参数**：lr 3e-4 时 50.7 / 88.7 ms vs dense 35.8 / 56.9 ms、eventc 24.2 / 36.5 ms（约 1.4 / 1.6 倍 dense、2.1 / 2.4 倍 eventc；本轮宿主正常，dense 35.8 ms）；参数 2413568（dense 的约 2.1 倍）。
+
+**先例**：Attention Is All You Need（Vaswani et al. 2017）；GLU Variants Improve Transformer（Shazeer 2020，arXiv:2002.05202）的 SwiGLU；Root Mean Square Layer Normalization（Zhang & Sennrich 2019，arXiv:1910.07467）；LLaMA（Touvron et al. 2023，arXiv:2302.13971）的 Pre-RMSNorm + SwiGLU 组合。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

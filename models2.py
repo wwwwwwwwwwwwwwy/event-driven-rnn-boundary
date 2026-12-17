@@ -6349,6 +6349,60 @@ class RWKV7Lite(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class TransformerBlockLite(nn.Module):
+    """标准 Transformer 块（§4gr，Vaswani et al. 2017；Shazeer 2020 SwiGLU；Zhang & Sennrich 2019 RMSNorm；LLaMA 2023 预归一化）：
+
+    emb: Linear(n_in, 512)；X = emb(x) ∈ R^{T×512}；
+    (1) 注意力子层（Pre-RMSNorm）：Z = RMSNorm(X)（带可学习增益），q,k,v = Wq/Wk/Wv Z，4 头 d=128，因果 softmax，Wo → X1 = X + Wo(attn)；
+    (2) 前馈子层（Pre-RMSNorm）：Z2 = RMSNorm(X1)，SwiGLU：W2( SiLU(W1 Z2) ⊙ W3 Z2 )（hidden 512）→ X2 = X1 + FFN；
+    输出 y_t = W_out X2_t（512 → H）。参数约 2.41M（约为 dense 的 2.1 倍）。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, d=512, heads=4, ffn=512):
+        super().__init__()
+        self.H, self.d, self.heads, self.ffn = H, int(d), int(heads), int(ffn)
+        self.hd = self.d // self.heads
+        self.emb = nn.Linear(n_in, self.d)
+        self.g1 = nn.Parameter(torch.ones(self.d))
+        self.Wq = nn.Linear(self.d, self.d)
+        self.Wk = nn.Linear(self.d, self.d)
+        self.Wv = nn.Linear(self.d, self.d)
+        self.Wo = nn.Linear(self.d, self.d)
+        self.g2 = nn.Parameter(torch.ones(self.d))
+        self.W1 = nn.Linear(self.d, self.ffn, bias=False)
+        self.W3 = nn.Linear(self.d, self.ffn, bias=False)
+        self.W2 = nn.Linear(self.ffn, self.d, bias=False)
+        self.Wout = nn.Linear(self.d, H)
+
+    def _rms(self, z, g):
+        return z * torch.rsqrt((z * z).mean(-1, keepdim=True) + 1e-6) * g
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.hd
+        X = self.emb(x)
+        Z = self._rms(X, self.g1)
+        q = self.Wq(Z).view(B, T, hh, dd)
+        k = self.Wk(Z).view(B, T, hh, dd)
+        v = self.Wv(Z).view(B, T, hh, dd)
+        logits = torch.einsum("bihd,bjhd->bhij", q, k) / math.sqrt(dd)
+        mask = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1)
+        logits = logits.masked_fill(mask[None, None, :, :], float("-inf"))
+        att = torch.softmax(logits, dim=-1)
+        A = torch.einsum("bhij,bjhd->bihd", att, v).reshape(B, T, self.d)
+        X1 = X + self.Wo(A)
+        Z2 = self._rms(X1, self.g2)
+        F = self.W2(torch.nn.functional.silu(self.W1(Z2)) * self.W3(Z2))
+        X2 = X1 + F
+        Y = self.Wout(X2)
+        return [Y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -6413,6 +6467,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("transblock"):
+        return TransformerBlockLite(n_in, H, **kw), "conv"
     if name.startswith("rwkv7"):
         return RWKV7Lite(n_in, H, **kw), "rnn"
     if name.startswith("entmax"):
