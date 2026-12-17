@@ -5903,6 +5903,23 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：Pay Less Attention with Lightweight and Dynamic Convolutions（Wu, Kaiser, Leviathan, Likhomanenko, Wang, Schuster, Shazeer, Dauphin & Mnih 2019，arXiv:1901.10430）的 DynamicConv。**新颖性：零。**
 
+### 4hg. §4ck dualssm 与 §4bf ssm@1 的 3-seed 复核（协议补课）：dualssm 的 seed0 mqar4 0.3465 未在 seed1/2 复现——3-seed 均值 mqar4 0.3377 vs eventc 0.3379（-0.0001）、mqar8 0.2634 vs 0.2610（+0.0024，3 个 seed 均高）；ssm@1 3-seed 0.3355 / 0.2643（-0.0024 / +0.0033）；两者 101376 参数（1/11 dense）
+
+§4ck 的 dualssm 只跑了 1 seed，且 mqar4 0.3465 高于 eventc 0.3411（+0.0054），按协议应补 seed 1/2 确认是否噪声；§4bf 的 ssm@1（同 101376 参数、同 lr=5e-4）同样只有 1 seed。本轮按 §4ck 的原 lr=5e-4 补跑 seeds 1/2（seed0 用 lr=5e-4 重跑得到 ssm@1 0.3398、dualssm 0.3465，与 §4ck 完全一致；另 probe lr=3e-4 dualssm 0.3438、lr=1e-3 0.3393，确认原 lr 为 5e-4）。数据：results/dualssm_test.json（seed 0）、dualssm_s1_test.json、dualssm_s2_test.json。
+
+| 任务 | 模型 | seed 0 | seed 1 | seed 2 | 3-seed 均值 | eventc@16 3-seed 均值 | 差 | 逐 seed 对比 |
+|---|---|---|---|---|---|---|---|---|
+| mqar4 | ssm@1 | 0.3398 | 0.3365 | 0.3302 | 0.3355 | 0.3379 | -0.0024 | 3 低 |
+| mqar4 | dualssm | 0.3465 | 0.3358 | 0.3309 | 0.3377 | 0.3379 | -0.0001 | 1 高 2 低 |
+| mqar8 | ssm@1 | 0.2639 | 0.2642 | 0.2648 | 0.2643 | 0.2610 | +0.0033 | 3 高 |
+| mqar8 | dualssm | 0.2616 | 0.2645 | 0.2641 | 0.2634 | 0.2610 | +0.0024 | 3 高 |
+
+**三条读数**：
+
+1. **dualssm 的 seed0 0.3465 是一次有利 seed，不是稳定优势**：补 seed1（0.3358）、seed2（0.3309）后 3-seed 均值 0.3377 vs eventc 0.3379（-0.0001，1 高 2 低）——打平；mqar8 3-seed 0.2634 vs 0.2610（+0.0024，3 个 seed 均略高：+0.0011 / +0.0028 / +0.0034），与 GQA/relpos/hedgehog 同档千分位噪声。
+2. **ssm@1 3-seed 同结论**：mqar4 0.3355 vs 0.3379（-0.0024，3 个 seed 全低）；mqar8 0.2643 vs 0.2610（+0.0033，3 个 seed 均略高：+0.0034 / +0.0025 / +0.0041）——两个 101k 参数的纯对角 SSM 都稳定在 mqar8 上高 0.002~0.003、mqar4 上低 0.002 左右。
+3. **真正稳定的优势是效率而不是精度**：两者 101376 参数（dense 的 1/11）、seed0 计时 11.9~17.6 ms（§4ck，比 eventc 21.6 / 32.6 ms 快 1.8 倍）；3-seed 精度打平 eventc。**结论**：§4ck 的「mqar4 略高于 eventc」记录作废（应以此 3-seed 复核为准），不构成够发表的结果。
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

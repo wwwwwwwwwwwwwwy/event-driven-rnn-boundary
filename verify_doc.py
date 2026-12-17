@@ -980,7 +980,8 @@ def main():
                "results/sinklogit_test.json", "results/sinklogit_s1_test.json",
                "results/sinklogit_s2_test.json", "results/compressive_test.json",
                "results/perceiver_test.json", "results/dynconv_test.json",
-               "results/dynconv_s1_test.json", "results/dynconv_s2_test.json"):
+               "results/dynconv_s1_test.json", "results/dynconv_s2_test.json",
+               "results/dualssm_s1_test.json", "results/dualssm_s2_test.json"):
         _dd = load(_p)
         if _dd:
             _walk_num(_dd)

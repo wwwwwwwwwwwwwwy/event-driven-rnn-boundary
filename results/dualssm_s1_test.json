@@ -1,0 +1,34 @@
+{
+ "H": 1024,
+ "steps": 600,
+ "rows": [
+  {
+   "task": "mqar4",
+   "arm": "ssm@1",
+   "ms": 17.04,
+   "acc": 0.3365,
+   "params": 101376
+  },
+  {
+   "task": "mqar4",
+   "arm": "dualssm",
+   "ms": 18.16,
+   "acc": 0.3358,
+   "params": 101376
+  },
+  {
+   "task": "mqar8",
+   "arm": "ssm@1",
+   "ms": 27.19,
+   "acc": 0.2642,
+   "params": 101376
+  },
+  {
+   "task": "mqar8",
+   "arm": "dualssm",
+   "ms": 24.74,
+   "acc": 0.2645,
+   "params": 101376
+  }
+ ]
+}
