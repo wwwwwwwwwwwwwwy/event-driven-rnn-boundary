@@ -5714,6 +5714,23 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：Addressing Some Limitations of Transformers with Feedback Memory（Fan, Grave, Joulin & Sukhbaatar 2020，arXiv:2002.09402）的 Feedback Transformer。**新颖性：零。**
 
+### 4gx. ReBased 线性注意力极简版（rebased，Aksenov et al. 2024，2402.10644）：可学习二次核 φ(x) = (γ⊙LN(x)+β)²，mqar4 0.3339 / mqar8 0.2449，均低于 eventc（−0.0072 / −0.0156）；慢 3.5~3.8 倍
+
+按 ReBased 实现：16 头、每头 d=64；q,k,v = W_q/W_k/W_v x；每头 LayerNorm（无仿射权重，只有可学习 γ、β 向量）后逐元素平方：φ(x) = (γ⊙LN(x)+β)²；S_t = S_{t−1} + φ(k_t) v_tᵀ（64×64），z_t = z_{t−1} + φ(k_t)；o_t = φ(q_t)ᵀ S_t / (φ(q_t)ᵀ z_t)；拼接各头 → W_o。无 decay、无门控。（简化：未做 ReBased 原版的 cross-term 特征提升，只保留逐维二次核。）参数 1352704（dense 1148928 的约 1.18 倍）。H=1024，600 步，1 seed（lr=1e-3；dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **rebased** |
+|---|---|---|---|
+| mqar4 | 0.2957（31.6 ms） | 0.3411（22.6 ms） | **0.3339（109.8 ms）** |
+| mqar8 | 0.0785（54.5 ms） | 0.2605（37.4 ms） | **0.2449（204.7 ms）** |
+
+**三条读数**：
+
+1. **均低于 eventc**：mqar4 0.3339 vs eventc 0.3411（-0.0072）、vs dense 0.2957（+0.0382）；mqar8 0.2449 vs eventc 0.2605（-0.0156）、vs dense 0.0785（+0.1664）。
+2. **比 elu+1 线性注意力（§4et：3-seed 0.3377 / 0.2622）还略低**：可学习二次核（γ·LN+β）² 在 mqar4 0.3339、mqar8 0.2449，没有带来超过固定核的增益；简化版缺 cross-term 特征提升，核函数表达力仍受限于逐维平方。
+3. **时间与参数**：109.8 / 204.7 ms vs dense 31.6 / 54.5 ms、eventc 22.6 / 37.4 ms（约 3.5 / 3.8 倍 dense、4.8 / 5.5 倍 eventc；本轮宿主正常，dense 31.6 ms）——逐 t 循环 + 16 头小张量 einsum 的开销；参数 1352704（dense 的约 1.18 倍）。
+
+**先例**：Linear Transformers with Learnable Kernel Functions are Better In-Context Models（Aksenov et al. 2024，arXiv:2402.10644，ACL 2024）的 ReBased；Based（Arora et al. 2024）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

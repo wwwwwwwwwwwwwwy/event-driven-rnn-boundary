@@ -6640,6 +6640,60 @@ class FeedbackTransformerLite(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class ReBasedNet(nn.Module):
+    """ReBased 线性注意力极简版（§4gx，Aksenov et al. 2024，2402.10644）：可学习二次核特征图 φ(x) = (γ⊙LN(x)+β)²。
+
+    16 头、每头 d=64；q,k,v = W_q/W_k/W_v x；每头 LayerNorm（无仿射权重，只有可学习 γ、β 向量）后逐元素平方：
+    φ(x) = (γ ⊙ LayerNorm(x) + β)²（γ、β 逐 head 逐维可学习，长 64）；
+    S_t = S_{t−1} + φ(k_t) v_tᵀ（64×64），z_t = z_{t−1} + φ(k_t)；
+    o_t = φ(q_t)ᵀ S_t / (φ(q_t)ᵀ z_t)；拼接各头 → W_o。无 decay、无门控。
+    （简化：未做 ReBased 原版的 cross-term 特征提升，只保留 (γ·norm+β)² 的逐维二次核。）
+    """
+
+    fam = "rnn"
+
+    def __init__(self, n_in, H, lam=None, heads=16):
+        super().__init__()
+        self.H, self.heads = H, int(heads)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+        self.gamma = nn.Parameter(torch.ones(self.heads, self.d))
+        self.beta = nn.Parameter(torch.zeros(self.heads, self.d))
+
+    def _phi(self, z):
+        mu = z.mean(dim=-1, keepdim=True)
+        var = z.var(dim=-1, keepdim=True, unbiased=False)
+        ln = (z - mu) / torch.sqrt(var + 1e-5)
+        return (self.gamma[None] * ln + self.beta[None]) ** 2
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        S = torch.zeros(B, hh, dd, dd, device=x.device)
+        zsum = torch.zeros(B, hh, dd, device=x.device)
+        out = []
+        for t in range(T):
+            xt = x[:, t]
+            q = self.Wq(xt).view(B, hh, dd)
+            k = self.Wk(xt).view(B, hh, dd)
+            v = self.Wv(xt).view(B, hh, dd)
+            pq = self._phi(q)
+            pk = self._phi(k)
+            S = S + pk[..., :, None] * v[..., None, :]
+            zsum = zsum + pk
+            num = torch.einsum("bhd,bhde->bhe", pq, S)
+            den = (pq * zsum).sum(-1, keepdim=True) + 1e-6
+            o = (num / den).reshape(B, self.H)
+            out.append(self.Wo(o))
+        return out
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -6704,6 +6758,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("rebased"):
+        return ReBasedNet(n_in, H, **kw), "rnn"
     if name.startswith("feedback"):
         return FeedbackTransformerLite(n_in, H, **kw), "conv"
     if name.startswith("kda"):
