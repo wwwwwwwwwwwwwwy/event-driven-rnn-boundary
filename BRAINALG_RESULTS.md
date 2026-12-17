@@ -4843,6 +4843,30 @@ mqar4 与 mqar8，H=1024，600 步，3 seeds（seed 0 / 1 / 2）：
 **先例**：Transformer Quality in Linear Time（Hua, Dai, Liu & Le，ICML 2022，2202.10447）的 GAU。
 **新颖性：零。**
 
+### 4fl. ALiBi 注意力（alibi，Press et al. 2021，非学习的线性距离偏置）：3-seed 均值 mqar4 −0.0012（2 低 1 高）、mqar8 +0.0011（3 个 seed 均略高，千分之一量级）——与 eventc 打平
+
+按指令试 ALiBi：8 头、每头 d=128；斜率 `m_h = 2^{−8(h+1)/n}`（n=8 → 1/2, 1/4, …, 1/256），不学习；
+`logits_ij = q_i·k_j/√d + m_h·(j−i)`（j ≤ i，即加 m·[0,−1,−2,…]），softmax → V → 拼接各头 → W_o。
+无位置嵌入、无 RoPE。参数 1350656（dense 1148928，约 1.18 倍）。
+mqar4 与 mqar8，H=1024，600 步，3 seeds（seed 0 / 1 / 2）：
+
+| 任务 | seed | dense | eventc@16 | **alibi** |
+|---|---|---|---|---|
+| mqar4 | 0 | 0.2957（52.9 ms） | 0.3411（38.5 ms） | **0.3393（49.2 ms）** |
+| mqar8 | 0 | 0.0785（85.6 ms） | 0.2605（64.1 ms） | **0.2607（70.0 ms）** |
+| mqar4 | 1 | 0.2993（54.3 ms） | 0.3402（40.1 ms） | **0.3363（48.8 ms）** |
+| mqar8 | 1 | 0.0720（87.2 ms） | 0.2617（63.4 ms） | **0.2620（79.7 ms）** |
+| mqar4 | 2 | 0.2939（52.8 ms） | 0.3323（41.1 ms） | **0.3344（48.3 ms）** |
+| mqar8 | 2 | 0.0708（86.3 ms） | 0.2607（64.1 ms） | **0.2635（73.9 ms）** |
+
+**三条读数**：
+
+1. **3-seed 均值与 eventc 打平（噪声内）**：mqar4 alibi 均值 0.3367 vs eventc 0.3379（-0.0012），逐 seed 差 −0.0018 / −0.0039 / +0.0021；mqar8 0.2621 vs 0.2610（+0.0011），逐 seed 差 +0.0002 / +0.0003 / +0.0028——3 个 seed 同向略高但只有千分之一量级。
+2. **速度略快于 dense、慢于 eventc**：seed0 49.2 / 70.0 ms vs dense 52.9 / 85.6 ms、eventc 38.5 / 64.1 ms；seed1 48.8 / 79.7 ms vs dense 54.3 / 87.2 ms、eventc 40.1 / 63.4 ms——本轮宿主偏慢（dense 52.9 ms vs 正常约 34）。
+3. **参数 1350656**（dense 1148928，约 1.18 倍）。
+
+**先例**：Train Short, Test Long: Attention with Linear Biases Enables Input Length Extrapolation（Press, Smith & Lewis，ICLR 2022，2108.12409）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

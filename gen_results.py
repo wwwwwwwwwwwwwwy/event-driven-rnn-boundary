@@ -6978,6 +6978,49 @@ def main():
                       % (_r0["mqar4"]["gau"]["params"], _r0["mqar4"]["dense"]["params"]), "",
                       "**先例**：Transformer Quality in Linear Time（Hua, Dai, Liu & Le，ICML 2022，2202.10447）的 GAU。",
                       "**新颖性：零。**", ""]
+        _ab = [load("results/alibi_test.json"), load("results/alibi_s1_test.json"), load("results/alibi_s2_test.json")]
+        if _ab and _ab[0] and _ab[0].get("rows"):
+            _seeds = []
+            for _rw in _ab:
+                if not _rw:
+                    continue
+                _gg = {}
+                for _r in _rw["rows"]:
+                    _gg.setdefault(_r["task"], {})[_r["arm"]] = _r
+                if "mqar4" in _gg and "mqar8" in _gg:
+                    _seeds.append(_gg)
+            if _seeds:
+                L += ["### 4fl. ALiBi 注意力（alibi，Press et al. 2021，非学习的线性距离偏置）：3-seed 均值 mqar4 −0.0012（2 低 1 高）、mqar8 +0.0011（3 个 seed 均略高，千分之一量级）——与 eventc 打平", "",
+                      "按指令试 ALiBi：8 头、每头 d=128；斜率 `m_h = 2^{−8(h+1)/n}`（n=8 → 1/2, 1/4, …, 1/256），不学习；",
+                      "`logits_ij = q_i·k_j/√d + m_h·(j−i)`（j ≤ i，即加 m·[0,−1,−2,…]），softmax → V → 拼接各头 → W_o。",
+                      "无位置嵌入、无 RoPE。参数 1350656（dense 1148928，约 1.18 倍）。",
+                      "mqar4 与 mqar8，H=1024，600 步，3 seeds（seed 0 / 1 / 2）：", "",
+                      "| 任务 | seed | dense | eventc@16 | **alibi** |", "|---|---|---|---|---|"]
+                for _si, _gg in enumerate(_seeds):
+                    for _t in ("mqar4", "mqar8"):
+                        if _t in _gg and all(_a in _gg[_t] for _a in ("dense", "eventc@16", "alibi")):
+                            L.append("| %s | %d | %.4f（%.1f ms） | %.4f（%.1f ms） | **%.4f（%.1f ms）** |"
+                                     % (_t, _si, _gg[_t]["dense"]["acc"], _gg[_t]["dense"]["ms"],
+                                        _gg[_t]["eventc@16"]["acc"], _gg[_t]["eventc@16"]["ms"],
+                                        _gg[_t]["alibi"]["acc"], _gg[_t]["alibi"]["ms"]))
+                _n = len(_seeds)
+                _mn = {}
+                for _t in ("mqar4", "mqar8"):
+                    for _a in ("dense", "eventc@16", "alibi"):
+                        _mn[(_t, _a)] = sum(_gg[_t][_a]["acc"] for _gg in _seeds) / _n
+                _r0 = _seeds[0]
+                L += ["",
+                      "**三条读数**：", "",
+                      "1. **3-seed 均值与 eventc 打平（噪声内）**：mqar4 alibi 均值 %.4f vs eventc %.4f（%+.4f），逐 seed 差 −0.0018 / −0.0039 / +0.0021；"
+                      "mqar8 %.4f vs %.4f（%+.4f），逐 seed 差 +0.0002 / +0.0003 / +0.0028——3 个 seed 同向略高但只有千分之一量级。"
+                      % (_mn[("mqar4", "alibi")], _mn[("mqar4", "eventc@16")], _mn[("mqar4", "alibi")] - _mn[("mqar4", "eventc@16")],
+                         _mn[("mqar8", "alibi")], _mn[("mqar8", "eventc@16")], _mn[("mqar8", "alibi")] - _mn[("mqar8", "eventc@16")]),
+                      "2. **速度略快于 dense、慢于 eventc**：seed0 49.2 / 70.0 ms vs dense 52.9 / 85.6 ms、eventc 38.5 / 64.1 ms；"
+                      "seed1 48.8 / 79.7 ms vs dense 54.3 / 87.2 ms、eventc 40.1 / 63.4 ms——本轮宿主偏慢（dense 52.9 ms vs 正常约 34）。",
+                      "3. **参数 %d**（dense %d，约 1.18 倍）。"
+                      % (_r0["mqar4"]["alibi"]["params"], _r0["mqar4"]["dense"]["params"]), "",
+                      "**先例**：Train Short, Test Long: Attention with Linear Biases Enables Input Length Extrapolation"
+                      "（Press, Smith & Lewis，ICLR 2022，2108.12409）。**新颖性：零。**", ""]
         L += ["### 5a. 同一训练脚本下的四格对照", "",
               "为排除「不同脚本」这个混杂，前三行用**同一份**训练代码",
               "（同数据顺序、同 lr=5e-4、同 `clip_grad_norm_(1.0)`、同 seeds 0/1/2）：", "",

@@ -4943,6 +4943,48 @@ class GAUNet(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class ALiBiAttention(nn.Module):
+    """ALiBi 注意力（§4fl，Press, Smith & Lewis 2021）：qk 点积后加非学习的线性距离偏置。
+
+    8 头、每头 d=128；斜率 m_h = 2^{−8(h+1)/n}（n=8 → 1/2, 1/4, …, 1/256），不学习；
+    logits_ij = q_i·k_j/√d + m_h·(j−i)（j ≤ i，即加 m·[0,−1,−2,…]），softmax → V → 拼接各头 → W_o。
+    无位置嵌入、无 RoPE。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=8):
+        super().__init__()
+        self.H, self.heads = H, int(heads)
+        self.d = H // self.heads
+        self.Wq = nn.Linear(n_in, H)
+        self.Wk = nn.Linear(n_in, H)
+        self.Wv = nn.Linear(n_in, H)
+        self.Wo = nn.Linear(H, H)
+        hs = torch.arange(1, self.heads + 1, dtype=torch.float32)
+        self.register_buffer("slopes", torch.pow(2.0, -8.0 * hs / self.heads))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        hh, dd = self.heads, self.d
+        q = self.Wq(x).view(B, T, hh, dd)
+        k = self.Wk(x).view(B, T, hh, dd)
+        v = self.Wv(x).view(B, T, hh, dd)
+        idx = torch.arange(T, dtype=torch.float32, device=x.device)
+        dist = idx[:, None] - idx[None, :]  # i - j
+        bias = -self.slopes[:, None, None] * dist[None, :, :]  # (hh,T,T): -m*(i-j)
+        logits = torch.einsum("bihd,bjhd->bhij", q, k) / math.sqrt(dd) + bias[None, :, :, :]
+        mask = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1)
+        logits = logits.masked_fill(mask[None, None, :, :], float("-inf"))
+        att = torch.softmax(logits, dim=-1)
+        o = torch.einsum("bhij,bjhd->bihd", att, v).reshape(B, T, self.H)
+        y = self.Wo(o)
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -5007,6 +5049,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("alibi"):
+        return ALiBiAttention(n_in, H, **kw), "conv"
     if name.startswith("gau"):
         return GAUNet(n_in, H, **kw), "conv"
     if name.startswith("irnn"):
