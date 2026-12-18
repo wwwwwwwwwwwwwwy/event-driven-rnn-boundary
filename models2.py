@@ -7706,6 +7706,46 @@ class MLPMixerLite(nn.Module):
         return {"union_frac": 1.0, "pair_rate": 1.0}
 
 
+class DenseSynthAttention(nn.Module):
+    """Dense Synthesizer-lite（§4hx，Tay et al. 2021，2005.00743）：不用 Q·K 点积，直接由每个 token 的 MLP 合成注意力权重。
+
+    X = emb(x)（Linear n_in→1024）；4 头、每头 d=256；每头：
+    B_{t,h} = W2_h(ReLU(W1_h(X_t))) ∈ R^{Tmax}（W1: 1024→128，W2: 128→Tmax=24）；
+    取前 T 列、上三角（s>t）掩 -inf 后 softmax 沿 s 得 att ∈ R^{T×T}；
+    v_h = Wv_h(X)（1024→256）；o_h = att @ v_h；拼接 4 头 → Wo（1024→1024）；y_t = Y_t。
+    无 query/key、无点积（Eq. 3 的因果版）；参数 2736736。
+    """
+
+    fam = "conv"
+
+    def __init__(self, n_in, H, lam=None, heads=4, dmid=128, tmax=24):
+        super().__init__()
+        self.H, self.heads, self.d = H, int(heads), H // int(heads)
+        self.tmax = int(tmax)
+        self.emb = nn.Linear(n_in, H)
+        self.W1 = nn.ModuleList([nn.Linear(H, dmid) for _ in range(self.heads)])
+        self.W2 = nn.ModuleList([nn.Linear(dmid, self.tmax) for _ in range(self.heads)])
+        self.Wv = nn.ModuleList([nn.Linear(H, self.d) for _ in range(self.heads)])
+        self.Wo = nn.Linear(H, H)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        X = self.emb(x)
+        mask = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1)
+        outs = []
+        for h in range(self.heads):
+            logits = self.W2[h](torch.relu(self.W1[h](X)))[:, :, :T]
+            logits = logits.masked_fill(mask[None, :, :], float("-inf"))
+            att = torch.softmax(logits, dim=-1)
+            vh = self.Wv[h](X)
+            outs.append(torch.einsum("bts,bsd->btd", att, vh))
+        y = self.Wo(torch.cat(outs, dim=-1))
+        return [y[:, t] for t in range(T)]
+
+    def extra(self):
+        return {"union_frac": 1.0, "pair_rate": 1.0}
+
+
 class ParallelSSM(nn.Module):
     """时间并行 SSM：Hillis-Steele 前缀扫描（§4bj）。
 
@@ -7770,6 +7810,8 @@ class LogDomainRNN(nn.Module):
 
 
 def build(name, n_in, H, **kw):
+    if name.startswith("densesynth"):
+        return DenseSynthAttention(n_in, H, **kw), "conv"
     if name.startswith("mlpmixer"):
         return MLPMixerLite(n_in, H, **kw), "conv"
     if name.startswith("gatedk"):

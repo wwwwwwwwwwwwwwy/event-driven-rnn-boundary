@@ -6272,6 +6272,39 @@ seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
 
 **先例**：MLP-Mixer: An all-MLP Architecture for Vision（Tolstikhin et al. 2021，arXiv:2105.01601，NeurIPS 2021）。**新颖性：零。**
 
+### 4hx. Dense Synthesizer-lite（densesynth，Tay et al. 2021，2005.00743）：不用 Q·K 点积，由每个 token 的两层 MLP 直接合成因果注意力权重；3-seed 均值 mqar4 0.3333 vs eventc 0.3379（-0.0046，3 低 0 高）、mqar8 0.2581 vs 0.2610（-0.0029，3 低 0 高）——两个任务 3 个 seed 全部低于 eventc；无重复 mqar4u/8u 掉回随机（0.2490 / 0.1214）
+
+按 Synthesizer 的 Dense 变体（因果 1D 简化，bottleneck 化）实现：X = emb(x)（Linear n_in→1024）；4 头、每头 d=256；每头 B_{t,h} = W2_h(ReLU(W1_h(X_t))) ∈ R^{Tmax=24}（W1: 1024→128，W2: 128→24）；取前 T 列、上三角（s>t）掩 −inf 后 softmax 沿 s 得 att ∈ R^{T×T}；v_h = Wv_h(X)（1024→256）；o_h = att @ v_h；拼接 4 头 → Wo（1024→1024）；y_t = Y_t。没有 query/key 与点积（原文 Eq. 3 的因果版；原文 W1: d×d，这里降为 1024→128 的 bottleneck）。参数 2736736（dense 1148928 的约 2.38 倍）。H=1024，600 步，lr=1e-3：
+
+seed 0 当轮对照（dense 1e-4、eventc@16 5e-4 同轮）：
+
+| 任务 | dense | eventc@16 | **densesynth** |
+|---|---|---|---|
+| mqar4 | 0.2957（30.9 ms） | 0.3411（19.9 ms） | **0.3379（51.7 ms）** |
+| mqar8 | 0.0785（70.9 ms） | 0.2605（60.6 ms） | **0.2576（131.9 ms）** |
+
+3-seed 复核（seed 1/2 单独补跑，results/densesynth_s1_test.json、densesynth_s2_test.json；eventc@16 取同 seed 的 §4fx 三条记录）：
+
+| 任务 | seed 0 | seed 1 | seed 2 | 3-seed 均值 | eventc@16 3-seed 均值 | 差 | 逐 seed 对比 |
+|---|---|---|---|---|---|---|---|
+| mqar4 | 0.3379 | 0.3352 | 0.3267 | 0.3333 | 0.3379 | -0.0046 | 3 低 0 高 |
+| mqar8 | 0.2576 | 0.2569 | 0.2598 | 0.2581 | 0.2610 | -0.0029 | 3 低 0 高 |
+
+**无重复值 MQAR 对照（mqar4u / mqar8u，seed 0，results/densesynth_u_test.json；1/n_pairs = 0.25 / 0.125）：**
+
+| 任务 | densesynth | 随机猜出现过的值（1/n_pairs） |
+|---|---|---|
+| mqar4u | 0.2490 | 0.25 |
+| mqar8u | 0.1214 | 0.125 |
+
+**三条读数**：
+
+1. **单 seed 接近、3-seed 全是低**：seed 0 时 mqar4 0.3379 只比 eventc 0.3411 低 0.0032、mqar8 0.2576 只低 0.0029，于是按协议补了 seed 1/2——补完后 mqar4 3-seed 均值 0.3333 vs 0.3379（-0.0046，3 低 0 高），mqar8 0.2581 vs 0.2610（-0.0029，3 低 0 高）：两个任务 3 个 seed 全部低于 eventc，是被单 seed 高值掩盖的「差一点」。
+2. **无重复对照掉回随机**：mqar4u 0.2490（≈0.25）、mqar8u 0.1214（≈0.125）——和 §4hs/§4hu 一样，标准 MQAR 的 0.33/0.26 来自重复值计数捷径；「由 token 自己合成位置权重」的 att 只是把历史 value 按位置加权，不能按内容寻址。
+3. **时间与参数**：seed 0 时 51.7 / 131.9 ms vs dense 30.9 / 70.9 ms、eventc 19.9 / 60.6 ms；参数 2736736（dense 的约 2.38 倍）。Dense Synthesizer 消除 Q·K 点积后没有带来任何超过 eventc 的迹象，反而多花时间。
+
+**先例**：Synthesizer: Rethinking Self-Attention for Transformer Models（Tay et al. 2021，arXiv:2005.00743，ICML 2021）的 Dense Synthesizer（§4fm 测过同论文的 Factorized Random Synthesizer）。**新颖性：零。**
+
 ### 5a. 同一训练脚本下的四格对照
 
 为排除「不同脚本」这个混杂，前三行用**同一份**训练代码

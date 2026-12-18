@@ -1,0 +1,20 @@
+{
+ "H": 1024,
+ "steps": 600,
+ "rows": [
+  {
+   "task": "mqar4",
+   "arm": "densesynth",
+   "ms": 52.74,
+   "acc": 0.3352,
+   "params": 2736736
+  },
+  {
+   "task": "mqar8",
+   "arm": "densesynth",
+   "ms": 91.26,
+   "acc": 0.2569,
+   "params": 2736736
+  }
+ ]
+}
